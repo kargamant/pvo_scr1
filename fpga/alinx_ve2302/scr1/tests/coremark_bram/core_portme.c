@@ -1,6 +1,12 @@
 #include "coremark.h"
 #include "core_portme.h"
 
+#ifdef COREMARK_OUTPUT_UART
+#include "uart.h"
+#else
+extern void mbox_init(void);
+extern void mbox_finish(void);
+#endif
 
 #if VALIDATION_RUN
 volatile ee_s32 seed1_volatile = 0x3415;
@@ -53,14 +59,16 @@ secs_ret time_in_secs(CORE_TICKS ticks)
     return (secs_ret)(ticks / (CORE_TICKS)RTC_HZ);
 }
 
-extern void mbox_init(void);
 void portable_init(core_portable *p, int *argc, char *argv[])
 {
     (void)argc;
     (void)argv;
 
-    extern void mbox_init(void);
+#ifdef COREMARK_OUTPUT_UART
+    sc1f_uart_init();
+#else
     mbox_init();                 /* reset mailbox BEFORE the first print (else banner is clipped) */
+#endif
 
     ee_printf("CoreMark 1.0 for SCR1 FPGA\n");
 
@@ -80,5 +88,9 @@ void portable_init(core_portable *p, int *argc, char *argv[])
 void portable_fini(core_portable *p)
 {
     p->portable_id = 0;
-    extern void mbox_finish(void); mbox_finish();
+#ifdef COREMARK_OUTPUT_UART
+    sc1f_uart_tx_flush();
+#else
+    mbox_finish();
+#endif
 }
