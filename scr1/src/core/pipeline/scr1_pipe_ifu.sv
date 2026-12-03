@@ -280,6 +280,19 @@ logic                               bp_any_taken;       // predicted taken (bran
 logic [`SCR1_XLEN-1:0]              bp_any_target;      // predicted target (PC+imm OR RAS top)
 logic                               bp_is_branch;       // instr at queue output is a branch/jump (B2)
 `ifdef SCR1_BP_BTB
+logic                              btb_hit_fetch;      // BTB hit for the word being fetched
+logic [`SCR1_XLEN-1:0]             btb_target_fetch;   // its cached taken target
+logic                              btb_safe_fetch;     // cached branch ends on word boundary
+logic                              btb_is_cond_fetch;  // cached entry is a conditional branch
+logic [SCR1_BP_BHT_IDX_W-1:0]      btb_bht_index_fetch; // cached branch's BHT index
+logic                              btb_bht_valid_fetch; // fetch-side BHT read (at the cached index)
+logic                              btb_bht_taken_fetch;
+logic                              btb_steer_req;      // steer the next fetch this cycle
+logic                              steer_resp;         // steer flag for the response being written
+logic                              steer_unal_resp;    // steer target[1] for the response being written
+logic                              bp_steer_commit;    // ... predictor agrees taken -> no flush
+logic                              bp_steer_misfetch;  // ... predictor says not-taken -> flush to seq
+logic [`SCR1_XLEN-1:0]             bp_seq_pc;          // sequential fall-through PC
 logic                               q_steered [SCR1_IFU_Q_SIZE_HALF]; // per-halfword: word was BTB-steered
 // steer-flag FIFO (fetch-time steer decision, request -> response)
 localparam int unsigned SCR1_STEER_FIFO_DEPTH = 8;
@@ -901,13 +914,6 @@ scr1_pipe_bht #(
 // Early Branch Target Buffer
 //------------------------------------------------------------------------------
 // Trained from the EXU on resolved taken direct branches/jumps; read at the fetch address
-logic                              btb_hit_fetch;      // BTB hit for the word being fetched
-logic [`SCR1_XLEN-1:0]             btb_target_fetch;   // its cached taken target
-logic                              btb_safe_fetch;     // cached branch ends on word boundary
-logic                              btb_is_cond_fetch;  // cached entry is a conditional branch
-logic [SCR1_BP_BHT_IDX_W-1:0]      btb_bht_index_fetch; // cached branch's BHT index
-logic                              btb_bht_valid_fetch; // fetch-side BHT read (at the cached index)
-logic                              btb_bht_taken_fetch;
 
 scr1_pipe_btb #(
     .SCR1_BTB_SIZE  (SCR1_BP_BTB_SIZE ),
@@ -929,7 +935,6 @@ scr1_pipe_btb #(
 );
 
 // Early-BTB fetch steer: on a BTB hit, steer only the NEXT fetch address (no flush)
-logic                              btb_steer_req;      // steer the next fetch this cycle
 // Steer only safe branches; gate the direction by the BHT (jumps always steer,
 // conditional branches only when the BHT counter is trained-and-taken)
 logic btb_dir_ok;
@@ -939,15 +944,10 @@ assign btb_steer_req = btb_hit_fetch & btb_safe_fetch & btb_dir_ok
                      & ~pc_new_req_i2;                 // an architectural redirect wins
 
 // Steer flag rides a FIFO from request to response, marking q_steered
-logic                              steer_resp;         // steer flag for the response being written
-logic                              steer_unal_resp;    // steer target[1] for the response being written
 logic                              q_steered_head;     // head instruction belongs to a steered word
 // ends-on-word-boundary: consumed branch ends at a word boundary
 logic                              bp_ends_on_word;
 logic                              bp_steer_hit;       // a safe BTB-steered branch is at the queue output
-logic                              bp_steer_commit;    // ... predictor agrees taken -> no flush
-logic                              bp_steer_misfetch;  // ... predictor says not-taken -> flush to seq
-logic [`SCR1_XLEN-1:0]             bp_seq_pc;          // sequential fall-through PC
 assign bp_ends_on_word    = ~(ifu_head_pc[1] ^ q_head_is_rvc);
 assign bp_steer_hit       = q_steered_head & bp_ends_on_word & bp_is_branch & bp_instr_consumed;
 assign bp_steer_commit    = bp_steer_hit &  bp_predict_taken;

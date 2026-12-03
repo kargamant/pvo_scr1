@@ -155,6 +155,8 @@ parameter int unsigned SCR1_TDU_TRIG_NUM = 2;   // number of hardware triggers
 // CORE INTEGRATION OPTIONS
 //------------------------------------------------------------------------------
 
+// Profiles defining SCR1_BP_CUSTOM provide their own enables and table sizes.
+`ifndef SCR1_BP_CUSTOM
 // Static branch predictor (BTFN). Requires nothing.
 `define SCR1_BPRED_EN
 
@@ -165,11 +167,13 @@ parameter int unsigned SCR1_RAS_DEPTH = 4;   // RAS depth
 // Dynamic branch predictor (BHT direction). Requires SCR1_BPRED_EN.
 `define SCR1_BP_DYNAMIC
 parameter int unsigned SCR1_BP_BHT_SIZE  = 1024;                     // BHT entries (2-bit saturating counters)
-parameter int unsigned SCR1_BP_BHT_IDX_W = $clog2(SCR1_BP_BHT_SIZE); // BHT index width
 
 // Early Branch Target Buffer (fetch-PC-indexed target cache). Requires SCR1_BPRED_EN.
 `define SCR1_BP_BTB
 parameter int unsigned SCR1_BP_BTB_SIZE  = 256;                      // BTB entries (directly-mapped)
+`endif // SCR1_BP_CUSTOM
+
+parameter int unsigned SCR1_BP_BHT_IDX_W = $clog2(SCR1_BP_BHT_SIZE); // BHT index width
 parameter int unsigned SCR1_BP_BTB_IDX_W = $clog2(SCR1_BP_BTB_SIZE); // BTB index width
 
 // IFU fetch-queue depth in 32-bit words
