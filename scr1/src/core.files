@@ -23,3 +23,6 @@ core/scr1_core_top.sv
 core/scr1_dm.sv
 core/scr1_dmi.sv
 core/scr1_scu.sv
+core/cache/scr1_icache.sv
+core/cache/scr1_dcache.sv
+core/cache/scr1_cache_wrapper.sv
