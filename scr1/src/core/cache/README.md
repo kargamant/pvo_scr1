@@ -58,6 +58,13 @@ flowchart LR
     class IC,DC cache;
 ```
 
+### Диаграммы протоколов
+
+- [Ядро <=> I-cache](./docs/core_icache_protocol.md)
+- [Ядро <=> D-cache](./docs/core_dcache_protocol.md)
+- [I-cache <=> IMEM](./docs/icache_imem_protocol.md)
+- [D-cache <=> DMEM](./docs/dcache_dmem_protocol.md)
+
 ## Файлы
 
 | Файл | Назначение |
