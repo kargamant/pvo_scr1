@@ -24,6 +24,36 @@ sequenceDiagram
     W-->>CPU: imem2core_resp_o, imem2core_rdata_o
 ```
 
-Порты `icache_invalidate_i` / `icache_invalidate_ack_o` на обёртке
-соответствуют `invalidate_i` / `invalidate_ack_o` на I-cache. Это отдельный
-интерфейс обслуживания. Сигнатуры не определяют, кто подаёт запрос инвалидации.
+### Протокол
+
+IFU выставляет `req`, команду `RD` и адрес выровненного слова. Запрос принят на
+фронте `clk` при `req && req_ack`. IFU учитывает ответ при `RDY_OK` или `RDY_ER`
+без отдельного подтверждения ответа. При обычной выборке успешный ответ несёт
+слово инструкции в `rdata`. [IFU](../../pipeline/scr1_pipe_ifu.sv#L585)
+
+Коды `resp` — `NOTRDY = 00`, `RDY_OK = 01`, `RDY_ER = 10`.
+
+### Временная диаграмма
+
+Номер такта обозначает восходящий фронт `clk` в центре столбца.
+В примере IFU выставляет запрос в такте 1. Запрос принимается в такте 2, ответ
+считывается в такте 4. Ожидание приёма занимает 1 такт, от приёма до ответа
+проходит 2 такта. Оба интервала условные и зависят от сигналов кэша.
+
+![waveform](./core_icache_protocol_waveform.png)
+
+**Исходный код диаграммы в нотации wavedrom**:
+```wavedrom
+{
+  "signal": [
+    {"name": "clk", "wave": "n......"},
+    {"name": "core2imem_req_i", "wave": "01.0..."},
+    {"name": "cmd, addr", "wave": "x3.x...", "data":["RD, A"]},
+    {"name": "imem2core_req_ack_o", "wave": "0.10..."},
+    {"name": "imem2core_resp_o", "wave": "2...32.", "data":["NOTRDY", "RDY_OK", "NOTRDY"]},
+    {"name": "imem2core_rdata_o", "wave": "x...3x.", "data":["Q"]}
+  ],
+  "head": {"tock": 0},
+  "config": {"hscale": 2}
+}
+```
