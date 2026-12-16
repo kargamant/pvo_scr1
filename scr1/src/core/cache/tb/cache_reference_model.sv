@@ -51,7 +51,7 @@ module cache_reference_model #(
         filling = 0;
         write_hit = 0;
 
-        if (request.addr <= 32'h07ff_ffff) begin
+        if (is_cacheable(request.addr)) begin
             if (request.cmd == WR) begin
                 write_hit = hit;
             end else if (hit) begin

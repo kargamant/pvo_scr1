@@ -75,6 +75,11 @@ flowchart LR
 
 Интеграция выполнена в `scr1_top_axi.sv`
 
+## Блочная верификация
+
+- [Устройство тестового окружения](./docs/cache_verification_environment.md)
+- [План верификации](./cache_verification_plan.md)
+
 ## Текущая конфигурация
 
 | Кэш | Строк | Размер строки | Ёмкость данных | Cacheable |

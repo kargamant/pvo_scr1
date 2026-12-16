@@ -5,6 +5,10 @@ package cache_tb_pkg;
     localparam int LINE_WORDS = 4;
     localparam logic [31:0] DDR_MASK = 32'hf800_0000;
 
+    // Keep the reference address range independent of the DUT mask.
+    localparam logic [31:0] DDR_START = 32'h0000_0000;
+    localparam logic [31:0] DDR_END   = 32'h07ff_ffff;
+
     // SCR1 bus encodings. The RTL enum types live in $unit, outside this package.
     localparam logic RD = 1'b0;
     localparam logic WR = 1'b1;
@@ -72,6 +76,10 @@ package cache_tb_pkg;
         cache_request_t memory;
         cache_result_t  cpu;
     } cache_prediction_t;
+
+    function automatic logic is_cacheable(input word_t addr);
+        return addr >= DDR_START && addr <= DDR_END;
+    endfunction
 
     function automatic logic completed(input status_t status);
         return status == RDY_OK || status == RDY_ER;
