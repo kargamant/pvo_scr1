@@ -80,12 +80,10 @@ scr1/sim/bpu_l2/run_l2.sh -t <tests_dir> -n <name>
   `ifdef SCR1_RVFI_TAP`-инстансом тапа. RTL не изменяется.
 - `run_l2.sh` запускает образ на `build/l2`, строит `iss_main` в каталоге сборки (если его
   нет), запускает standalone ISS и строго сравнивает потоки через `l2_compare.py`:
-  (ограничение: для trap-теста tail проверяется по конверту — первый PC `0x1C0`, отсутствие
-  повторного trap, конец на `SIM_EXIT`; пооперационное сравнение handler-потока с ISS не
-  выполняется, т.к. компактный ISS останавливается на первом trap).
   все поля каждой записи включая `trap`, **точное равенство длин** (никакого `min`), для
   trap-теста — совпадение trap-записи и явная проверка trap tail (`pc=0x1C0` → `SIM_EXIT`, без
-  повторного trap).
+  повторного trap). Ограничение envelope-режима BPU: handler-поток не сравнивается
+  пооперационно с ISS (только конверт); для ISA-тестов используется полный режим (ниже).
 - Гейт проходит только при `simrc==0` (timeout — ошибка), `issrc==0`, `cmp_rc==0`,
   `mem_rc==0` и `res.txt` с `OK PASS` (TB `a0==0`); `res.txt` очищается перед каждым тестом.
   После сравнения потоков сравнивается **финальный образ памяти 1 MiB** (`mem_compare.py`,
@@ -113,6 +111,24 @@ random-ack) через тот же строгий lock-step-гейт; архит
 включается `SWEEP_IMEM=1`, см. план §4.1/T-C27). Полный 6×27 sweep — регрессионный
 прогон (несколько минут).
 
+## ISA pretests (T-C26): `build_isa_tests.sh`, `run_isa.sh`
+
+```bash
+bash scr1/sim/build_isa_tests.sh        # 56 riscv-tests -> scr1/build/isa_tests (xpack gcc)
+bash scr1/sim/bpu_l2/build_l2.sh        # Verilator L2 build (commit-bound)
+bash scr1/sim/bpu_l2/run_isa.sh         # 56 ISA: DUT vs ISS в full-trap режиме + memory compare
+```
+
+`build_isa_tests.sh` собирает 56 тестов `sim/tests/riscv_isa/rv32_tests.inc` из локального
+`riscv-tests` (override через `RISCV_TESTS`, без правки Makefile в рабочем дереве;
+`RISCV_OBJCOPY` обязан передавать `-O verilog` — скрипт это гарантирует).
+`run_isa.sh` использует `iss_main --full-traps` + `l2_compare.py --full-traps` (сравнение
+**всех** записей, включая handler-инструкции и все trap-записи), `mem_compare.py` для 1 MiB
+образа, TB PASS (`a0==0`) и commit-check. Результат: **56/56 PASS**, 14 592 инструкции,
+68 trap-записей, 0 mismatches, 56/56 memory images идентичны; детали и ограничения —
+[isa_tests.md](../../../../../bpd_docs/isa_tests.md). Отдельный envelope-режим `run_l2.sh`
+для 27 BPU-тестов не изменён: **27/27 PASS**.
+
 ## Тесты
 
 ```bash
@@ -122,6 +138,7 @@ RISCV_GCC=riscv-none-elf-gcc RISCV_OBJCOPY=riscv-none-elf-objcopy \
 
 `build_bpu_tests.sh` собирает `sim/tests/bpu/*.S` (crt.S + link.ld, без libc); xpack-тулчейн
 берётся из `ext/` (вне git). Условия тестов — в [test_conditions](../test_conditions.md).
+56 ISA pretests — см. `build_isa_tests.sh`/`run_isa.sh` выше и `scr1/bpd_docs/isa_tests.md`.
 
 ## Что важно помнить
 
