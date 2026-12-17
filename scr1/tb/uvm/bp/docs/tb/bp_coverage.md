@@ -170,7 +170,9 @@ Baseline — исторический 26-тестовый набор без `bpu
 **533/962 = 55.41% бинов**, xcrg `Coverage Score` 65.28. Итог после directed-тестов,
 `bpu_misfetch` и хуков (41 прогон): **642/962 = 66.74% бинов**, `Coverage Score`
 79.96. Все 41 прогон: `UVM_ERROR=0`, `UVM_FATAL=0`, `BPU_SVA_SUMMARY CORE
-failures=0`, `sb_l2 0 mismatches`.
+failures=0`, `sb_l2 0 mismatches`. Чистый прогон на закоммиченном HEAD `dc97c65`
+(`run_cov.sh -o /tmp/uvm_cov_final`) повторил те же числа: 41/41 PASS, 642/962,
+score 79.962.
 
 | CG | Baseline covered/total (bin%) | Итог covered/total (bin%) | Score baseline → итог | Waived | Reachable | Remaining | Adjusted covered/reachable |
 |---|---|---|---|---|---|---|---|
