@@ -85,7 +85,9 @@ trap-tail записей у `bpu_trap`). `bpu_safe` дополнительно �
 - Сравнение таблиц в конце теста на core-уровне не делается (оно есть в L1); на core-уровне
   состояние проверяется через независимо выведенные обучения/RAS и запросы на каждом такте,
   а также SVA BPU-A-005..011/A-019/A-031/A-032 на L1 и A-023/A-024/A-032 на ядре.
-- Полная модель покрытия 13 CG в core-харнессе ещё не подключена; сейчас `bp_pred_monitor`
-  только считает проверки/расхождения.
+- Полная модель покрытия 13 CG подключена в `bp_pred_monitor` через `bp_cov_pkg.sv`
+  (13 CG / 84 CP / 39 cross / 962 бина; события выборки, источники, отличия от Appendix B
+  и текущие hits — в [bp_coverage](./bp_coverage.md)). `bp_assertions`/`bp_core_assertions`
+  не менялись; новые пробы `pred_if` — observation-only.
 - xsim требует `xvlog --relax` для `scr1_pipe_ifu.sv` из-за forward-деклараций; RTL не
   менялся. Верификация на Verilator-сборке baseline — отдельный L2 lock-step flow.

@@ -811,6 +811,41 @@ assign rip_vif.rst_n  = rst_n;
 assign rip_vif.a0     = i_top.i_core_top.i_pipe_top.i_pipe_mprf.mprf_int[10];
 assign pred_vif.rvfi_valid = rip_vif.valid;
 
+//-------------------------------------------------------------------------------
+// Coverage observation probes (CG-01..CG-13): observation only, no DUT drive.
+// fetch_instr/fetch_instr_next read the program-image bytes at the current fetch
+// word from the TB memory model (used only to classify the fetched transfer).
+//-------------------------------------------------------------------------------
+logic [31:0] cov_fetch_instr, cov_fetch_instr_next;
+always_comb begin
+    cov_fetch_instr      = 32'h0;
+    cov_fetch_instr_next = 32'h0;
+    if (!$isunknown(pred_vif.fetch_pc) && (pred_vif.fetch_pc < (SCR1_MEM_SIZE - 8))) begin
+        cov_fetch_instr = {i_memory_tb.memory[pred_vif.fetch_pc + 3],
+                           i_memory_tb.memory[pred_vif.fetch_pc + 2],
+                           i_memory_tb.memory[pred_vif.fetch_pc + 1],
+                           i_memory_tb.memory[pred_vif.fetch_pc + 0]};
+        cov_fetch_instr_next = {i_memory_tb.memory[pred_vif.fetch_pc + 7],
+                                i_memory_tb.memory[pred_vif.fetch_pc + 6],
+                                i_memory_tb.memory[pred_vif.fetch_pc + 5],
+                                i_memory_tb.memory[pred_vif.fetch_pc + 4]};
+    end
+end
+assign pred_vif.fetch_instr      = cov_fetch_instr;
+assign pred_vif.fetch_instr_next = cov_fetch_instr_next;
+assign pred_vif.exu_rd_addr      = `PEXU.exu_queue.rd_addr;
+assign pred_vif.exu_rs1_addr     = `PEXU.exu_queue.rs1_addr;
+assign pred_vif.exu_take_exc     = `PEXU.exu2csr_take_exc_o;
+assign pred_vif.exu_take_irq     = `PEXU.exu2csr_take_irq_o;
+assign pred_vif.exu_mret         = `PEXU.exu_queue.mret_req;
+assign pred_vif.exu_fencei       = `PEXU.exu_queue.fencei_req;
+assign pred_vif.exu_exc_code     = `PEXU.exu2csr_exc_code_o;
+assign pred_vif.exu_trap_val     = `PEXU.exu2csr_trap_val_o;
+assign pred_vif.imem_wait        = `PIFU.ifu_fsm_fetch & ~`PIFU.imem_handshake_done &
+                                   ~`PIFU.imem_resp_vd;
+assign pred_vif.dmem_wait        = i_top.i_core_top.i_pipe_top.pipe2dmem_req_o &
+                                   ~dmem_hready;
+
 // Core-level BPU-A-xxx SVA set (observation only; see bp_core_assertions.sv).
 bp_core_assertions u_bp_core_assertions (
     .clk  (clk),
@@ -856,6 +891,7 @@ initial begin
     cfg.btb_size  = SCR1_BP_BTB_SIZE;   cfg.btb_w  = SCR1_BP_BTB_IDX_W;
     cfg.ibtb_size = SCR1_BP_IBTB_SIZE;  cfg.ibtb_w = SCR1_BP_IBTB_IDX_W;
     cfg.ras_depth = SCR1_RAS_DEPTH;
+    cfg.queue_depth = SCR1_IFU_QUEUE_SIZE_WORD;
     uvm_config_db #(bp_cfg)::set(null, "*", "bp_cfg", cfg);
     uvm_config_db #(virtual pred_if)::set(null, "*", "pred_vif", pred_vif);
     uvm_config_db #(virtual rip_if)::set(null, "*", "rip_vif", rip_vif);

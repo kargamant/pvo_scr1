@@ -116,4 +116,22 @@ interface pred_if (input logic clk);
 
     // RVFI retire-stream tap (used for the TB perf-counter consistency check)
     logic        rvfi_valid;
+
+    // -------------------------------------------------------------------------
+    // Additional observation-only probes for the coverage model (CG-01..CG-13).
+    // Wired in tb/uvm/core/tb_top.sv; nothing here drives the DUT.
+    // -------------------------------------------------------------------------
+    // Program-memory words at the fetch word (from the TB memory model; used to
+    // classify the fetched transfer and assemble a word-straddling RVI instruction).
+    logic [31:0] fetch_instr;
+    logic [31:0] fetch_instr_next;
+    // EXU queue fields for ABI call/return classification and illegal-mtval decode
+    logic [4:0]  exu_rd_addr;
+    logic [4:0]  exu_rs1_addr;
+    // Trap / exception / fence / mret observation (functional coverage only)
+    logic        exu_take_exc, exu_take_irq, exu_mret, exu_fencei;
+    logic [3:0]  exu_exc_code;
+    logic [31:0] exu_trap_val;
+    // Fetch/data-memory wait events for stall coverage
+    logic        imem_wait, dmem_wait;
 endinterface

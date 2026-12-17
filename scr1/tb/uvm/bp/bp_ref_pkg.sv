@@ -15,13 +15,14 @@ class bp_cfg;
     int unsigned ibtb_size = 64;
     int unsigned ibtb_w    = 6;
     int unsigned ras_depth = 4;
+    int unsigned queue_depth = 4;
 
     function new();
     endfunction
 
     function string sprint();
-        return $sformatf("BHT=%0d/%0d BTB=%0d/%0d IBTB=%0d/%0d RAS=%0d",
-                         bht_size, bht_w, btb_size, btb_w, ibtb_size, ibtb_w, ras_depth);
+        return $sformatf("BHT=%0d/%0d BTB=%0d/%0d IBTB=%0d/%0d RAS=%0d Q=%0d",
+                         bht_size, bht_w, btb_size, btb_w, ibtb_size, ibtb_w, ras_depth, queue_depth);
     endfunction
 endclass
 

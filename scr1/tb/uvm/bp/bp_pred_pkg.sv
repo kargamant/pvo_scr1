@@ -13,12 +13,14 @@
 package bp_pred_pkg;
     import uvm_pkg::*;
     import bp_ref_pkg::*;
+    import bp_cov_pkg::*;
 
     class bp_pred_monitor extends uvm_component;
         `uvm_component_utils(bp_pred_monitor)
         virtual pred_if vif;
         bp_ref_model    m;
         bp_cfg          cfg;
+        bp_pred_cov     cov;
         int unsigned    n_checks, n_err, n_cycles;
         int unsigned    n_train_bht, n_train_btb, n_train_ibtb, n_ras_events;
 
@@ -30,6 +32,7 @@ package bp_pred_pkg;
             if (!uvm_config_db #(bp_cfg)::get(this, "", "bp_cfg", cfg)) cfg = new();
             m = new();
             m.configure(cfg);
+            cov = new(cfg);
             `uvm_info("BP_PRED", $sformatf("predictor monitor: %s", cfg.sprint()), UVM_LOW)
         endfunction
 
@@ -94,6 +97,10 @@ package bp_pred_pkg;
                 c_sum2_op      = vif.exu_sum2_op;
                 c_exu_rvc      = vif.exu_instr_rvc;
                 c_jb_taken     = vif.jb_taken;
+
+                // Event-qualified functional coverage sampling on the pre-edge view
+                // (RM-01 still holds the pre-update state here).
+                cov.sample_cycle(vif, m);
 
                 @(posedge vif.clk); #1;
                 n_cycles++;
@@ -312,6 +319,7 @@ package bp_pred_pkg;
             `uvm_info("BP_PRED", $sformatf("%0d cycles, %0d checks, %0d mismatches (events: BHT=%0d BTB=%0d IBTB=%0d RAS=%0d)",
                       n_cycles, n_checks, n_err, n_train_bht, n_train_btb, n_train_ibtb, n_ras_events), UVM_LOW)
             if (n_checks == 0) `uvm_error("BP_PRED", "predictor monitor executed no checks")
+            cov.report();
         endfunction
     endclass
 endpackage

@@ -41,7 +41,8 @@ run.sh run <image.hex> PRELOAD UVM_TESTNAME=<test>
 ```
 
 - Собирает полное ядро (`core.files` + `ahb_top.files` + TB + tap + `bp_ref_pkg` +
-  `pred_if` + `bp_core_assertions` + `bp_pred_pkg` + `bpu_uvm_pkg` + `tb_top`) под xsim 2023.2.
+  `pred_if` + `bp_cov_pkg` + `bp_core_assertions` + `bp_pred_pkg` + `bpu_uvm_pkg` + `tb_top`)
+  под xsim 2023.2.
 - DPI-ISS: `dpi_iss.c` + `rv32_iss.c` собираются в `libiss.so` (`gcc -fPIC -shared`), грузятся
   через `xelab --sv_root <out> --sv_lib libiss`.
 - `--relax` обязателен для baseline IFU; RTL не меняется.
@@ -57,6 +58,10 @@ run.sh run <image.hex> PRELOAD UVM_TESTNAME=<test>
   (если не `ALLOW_COMMIT_MISMATCH=1`), дублирует лог в `$OUT/run.log`, возвращает 1 при
   `UVM_ERROR/UVM_FATAL > 0` или `BPU_SVA_SUMMARY ... failures!=0`.
 - В лог идёт `bp_pred_monitor` (проверки RM-01) и `sb_l2` (сверка retire-потока с ISS).
+  В `report_phase` монитор печатает сводку покрытия: `BPU_COV_CG` (13 строк), `BPU_COV_SUMMARY`
+  и `BPU_COV_NOTE`; с плюсаргом `BPU_COV_VERBOSE` — `BPU_COV_CP` по всем 84 coverpoint'ам и
+  39 cross'ам. `BPU_WORKLOAD=<...>` / `BPU_BASE_CYCLES=<n>` подключают CG-10; детали —
+  [bp_coverage](./bp_coverage.md).
 - `run` дублирует вывод в `$OUT/run.log` и возвращает ненулевой код при
   `BPU_SVA_SUMMARY ... failures=[1-9]`; core-утверждения BPU-A-012..036 и их cover-счётчики
   печатаются в `final` (`BPU_SVA_SUMMARY CORE`, `BPU_SVA_COVER CORE`, `BPU_SVA_DETAIL CORE`,

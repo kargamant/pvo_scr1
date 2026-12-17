@@ -24,6 +24,7 @@ build() {
             "$SCR1/tb/uvm/core/rip_if.sv"
             "$SCR1/tb/uvm/bp/bp_ref_pkg.sv"
             "$SCR1/tb/uvm/bp/pred_if.sv"
+            "$SCR1/tb/uvm/bp/bp_cov_pkg.sv"
             "$SCR1/tb/uvm/bp/bp_core_assertions.sv"
             "$SCR1/tb/uvm/bp/bp_pred_pkg.sv"
             "$SCR1/tb/uvm/core/bpu_uvm_pkg.sv"
