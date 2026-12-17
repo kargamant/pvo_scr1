@@ -1,0 +1,155 @@
+# Extra formal evidence for M4 (RAS triage, IFU integration, default sizes)
+# Worktree: <repo-root>/pvo_verif_bpd (scr1/bpd_docs/formal), RTL scr1/src/** unchanged.
+# Tools: yosys 0.71 (YoWASP), yosys-smtbmc (YoWASP), z3 5.4.1, python 3.12.3.
+# Dates UTC 2026-12-17; repo_head at time of each run is noted below.
+
+================================================================================
+1. RAS P_DEPTH=2 triage (root cause: Yosys 0.71 unit-scope parameter shadowing)
+================================================================================
+repo_head=4d5a0a15333dccdff7bad0b15f2578fa5f224259 (branch verif_bpd)
+Setup: scratch dir /tmp/ras_triage.*, copies made by rtl_prepare.py (ras, ras_inc).
+
+Repro of old failure (prepared ras.sv, original include, chparam P_DEPTH=2):
+  yosys -p "read_verilog -formal -sv -Iinc rtl/ras.sv harness/fv_ras.sv;
+            chparam -set P_DEPTH 2 fv_ras; hierarchy -top fv_ras; proc; flatten;
+            connect -set probe_valid_q dut.stack_q_valid;
+            connect -set probe_ra_q dut.stack_q_ra;
+            prep -top fv_ras; async2sync; dffunmap; write_smt2 -wires ras2.smt2"
+  yosys-smtbmc -s z3 -t 7 ras2.smt2
+Result: FAIL at step 6, Assert failed fv_ras.sv:108/109/131/132.
+Root cause: elaborated DUT was depth 4, not 2:
+  - RTLIL: module $paramod\scr1_pipe_ras\SCR1_RAS_DEPTH=...10 has
+    stack_q_valid[3:0] (4 bits) and stack_q_ra[127:0] (4*32 bits);
+  - VCD (step ~6): stack_q_valid=4'b0000, stack_q_ra has 4 entries;
+    harness probe_valid_q/probe_ra_q and model m_valid/m_ra are 2 entries.
+Reason: scr1_arch_description.svh (unit scope, line 163) declares
+  parameter int unsigned SCR1_RAS_DEPTH = 4;
+and Yosys 0.71 resolves SCR1_RAS_DEPTH inside scr1_pipe_ras to that unit-scope
+parameter instead of the module's own parameter (scr1_pipe_ras.sv:14). Minimal repro:
+  parameter int unsigned D = 4;
+  module m #(parameter int unsigned D = 8) (input logic [D-1:0] x, output logic [D-1:0] y);
+  ...
+  read_verilog -sv; chparam -set D 2 m; hierarchy -top m; proc; write_rtlil
+  => wire width 4 (unit-scope D), not 2 or 8.
+Therefore `chparam -set P_DEPTH 2` (via .SCR1_RAS_DEPTH(P_DEPTH)) never changed the
+DUT width: tool/harness artefact, NOT an RTL bug at RAS_DEPTH=2.
+
+Fix in this directory (RTL untouched):
+  python3 rtl_prepare.py ras_inc inc/scr1_arch_description.svh inc_ras/scr1_arch_description.svh
+  # removes only the unit-scope SCR1_RAS_DEPTH line from the RAS include copy;
+  # run_formal.sh builds RAS with -Iinc_ras; fv_ras.sv unchanged.
+After fix (same commands, -Iinc_ras):
+  P_DEPTH=2: BMC depth 12 PASS (3030ms) + k-induction PASS (656ms) + covers 10/10 (298ms)
+  P_DEPTH=4: BMC depth 12 PASS (9882ms) + k-induction PASS (1179ms) + covers 10/10 (489ms)
+  P_DEPTH=8: BMC depth 12 PASS (44211ms) + k-induction PASS (3472ms) + covers 10/10 (6100ms)
+(see RESULTS.log for the full run).
+Independent simulator check of the UNMODIFIED RTL at SCR1_RAS_DEPTH=2
+(iverilog -g2012, directed TB in /tmp): push A,B,C -> valid,top C; pop -> B;
+pop -> empty; pop on empty -> empty; push+pop -> replaces top; flush clears.
+=> depth-2 LIFO/overflow/underflow work as specified; no RTL defect.
+
+================================================================================
+2. Default-size attempts (BHT 1024, BTB 256, IBTB 64)
+================================================================================
+repo_head=4d5a0a15333dccdff7bad0b15f2578fa5f224259
+Built with the same commands as run_formal.sh (small-config sources otherwise):
+  /tmp/def_exp/bht1024.smt2 (2017571 B), btb256.smt2 (4120108 B), ibtb64.smt2 (882237 B)
+  yosys-smtbmc -s z3 -i -t 2 <file>   # k-induction
+- BHT 1024 : timeout 200 s, max RSS 576712 KB, no answer (rc=124).
+  (diagnostic: -i -t 1 finishes in 3.3 s but FAILs at fv_bht.sv:154-157 reset checks,
+   3.3 s -> not a valid check: reset/prev properties need 2 history steps.)
+- BTB 256  : timeout 200 s, max RSS 1615496 KB (~1.6 GB), no answer (rc=124).
+- IBTB 64  : timeout 300 s, max RSS 369144 KB, no answer (rc=124).
+Only solver present: z3 5.4.1 (boolector/bitwuzla/yices/cvc4/cvc5/mathsat not installed).
+=> default sizes remain NOT PROVEN; small configs only (BHT16/BTB8/IBTB8).
+
+================================================================================
+3. IFU integration miter (FV-007/008/009-IFU/011/014-IFU, reset part of FV-012)
+================================================================================
+Files: fv_ifu.sv, run_integration.sh, rtl_prepare.py kinds `ifu` and `ifu_inc`.
+RTL: real scr1_pipe_ifu.sv + scr1_pipe_bpred.sv + bht/btb/ibtb/ras;
+config BHT16/BTB8/IBTB8/RAS4 (via ifu_inc); probes via `connect -set`.
+
+CONFIGURATION — TARGET BASELINE:
+  Build flag: -DSCR1_CFG_RV32IMC_MAX (same as scr1/sim/bpu_l2/build_l2.sh:25 and
+  scr1/tb/uvm/core/run.sh:34).  In scr1_arch_description.svh this selects the
+  recommended RV32IMC_MAX block, where SCR1_NO_DEC_STAGE is NOT defined (nor
+  SCR1_NO_EXE_STAGE / SCR1_NEW_PC_REG / SCR1_CLKCTRL_EN).
+  Script check on the generated smt2: instr_bypass_hits=0,
+  ifu2pipe_imem_txns_pnd_hits=0 (custom build with NO_DEC_STAGE has 10
+  instr_bypass hits).  SCR1_NO_DEC_STAGE + BPU is the excluded F18/OI-02
+  configuration (verification_plan.md A-02/CFG-16/OI-02), not the target baseline.
+
+Assumptions (all in fv_ifu.sv; REPORT.md section 5):
+  A-env-1 initial reset;
+  A-env-2 IMEM response only when a pending transaction exists;
+  A-env-3 EXU trains legal BTB classes (safe & rvclo not both);
+  A-env-4 hdu2ifu_pbuf_fetch_i=0 (debug Program Buffer path out of scope);
+  A-env-5 legal PC alignment: bit0=0 for exu2ifu_pc_new_i and BTB/IBTB training
+          PC/target (RISC-V with RVC = 2-byte alignment; bit1 may be 1; RTL:
+          scr1_pipe_exu.sv:204,805,844 SCR1_JUMP_MASK=32'hFFFF_FFFE,
+          scr1_pipe_bpred.sv:64-70,111 LSB-0 immediates). Alignment invariants
+          asserted (head_pc/pc_new_i2/bp_any_target/bp_predict_pc/bp_seq_pc,
+          BTB hit target, RAS/IBTB target, imem addr [1:0]).
+  A-env-6 core-level stop_fetch / IDU contract: pipe2ifu_stop_fetch_i =
+          wfi_run2halt | fetch_pbuf (scr1_pipe_top.sv:304-307; fetch_pbuf is
+          hdu2ifu_pbuf_fetch_i, off by A-env-4) = one-cycle WFI run->halt pulse
+          (exu.sv:732); during halt EXU queue barrier keeps exu2idu_rdy_o=0
+          (exu.sv:385,1025) => idu2ifu_rdy_i=0; fetch resumes only via EXU
+          redirect (wfi_run_start_ff, exu.sv:802). Formal: after stop_fetch
+          pulse and until EXU redirect, assume(!idu2ifu_rdy_i).
+
+TARGET-CONFIG RESULTS (repo_head 84a257765ad8fce2b4eff7b8aea27ba65cd2f854,
+date 2026-12-17T23:15..23:20Z):
+  Build: 580113 B smt2, rc=0; config check: instr_bypass_hits=0,
+  ifu2pipe_imem_txns_pnd_hits=0.
+  DEPTH=6 (steps 0..5): PASSED, 15208 ms; covers 13/13 at depth 8, 16789 ms.
+  DEPTH=7 (steps 0..6): PASSED bounded, 41899 ms; covers 13/13 at depth 10, 19645 ms.
+  DEPTH=8 (steps 0..7): FAILED, 134960 ms at step 7:
+    Assert failed in fv_ifu: harness/fv_ifu.sv:389: assert !(q_ocpd_h > 8).
+    Trace (VCD, 8 steps): head ifu_head_pc=0x68e (bit0=0, bit1=1 — legal odd-half
+    RVI), q_wptr=6, q_rptr=4, q_ocpd_h=2 (2 halfwords in queue),
+    q_steered_straddle_head=1, bp_straddle_squash=1, bp_steer_commit=1,
+    q_rptr_next = 4+3 = 7 while q_wptr_next = 6 (no write);
+    after edge q_rptr=7 > q_wptr=6 => q_ocpd_h = (6-7) mod 16 = 15 > 8.
+    No stop_fetch/pbuf in the trace; EXU redirects are even (e.g. 0x70).
+    OPEN TRIAGE: looks like the same straddle-squash +3 vs 2 queued halfwords
+    pattern as F18, but now in the TARGET config (no bypass, no stop_fetch);
+    not yet confirmed as a defect (needs RTL-owner triage of which halfword is
+    missing and legality of steer-commit on odd-half target + squash).
+  => bounded PASS through depth 7; depth 8 counterexample open.
+
+HISTORY (superseded traces):
+  (a) Custom config (SCR1_NO_DEC_STAGE defined = excluded F18/OI-02),
+      initial trace at repo_head 17910f6: pc_new_i2=0x3 / ifu_head_pc=0x3
+      (bit0=1) — OUT-OF-CONTRACT odd byte PC. A-env-5 added; alignment
+      invariants asserted; trace superseded.
+  (b) Custom config (F18) with A-env-5: DEPTH=6 PASS 10352 ms; DEPTH=7 FAIL
+      50452 ms at step 6, q_ocpd_h=15 with legal PC ifu_head_pc=0xb02b6
+      (bit0=0, bit1=1): bypass SCR1_BYPASS_RVI_RDATA_QUEUE assembles the RVI
+      from {resp_lo, q_data_head}, straddle squash +3 with only 2 queued
+      halfwords -> rptr=3 > wptr=2. Observation for the EXCLUDED F18 config
+      (NO_DEC_STAGE+BPU), not a target-baseline defect.
+  (c) Target config without A-env-6: DEPTH=7 FAIL 44917 ms at step 6 —
+      one-cycle pipe2ifu_stop_fetch_i=1 together with idu2ifu_rdy_i=1 (not
+      possible in the core: WFI halt => EXU barrier => idu2ifu_rdy=0).
+      With A-env-6 DEPTH=7 PASSES.
+  (d) Target config with A-env-1..6: DEPTH=6,7 PASS; DEPTH=8 FAIL (above).
+
+Reproduce:
+  ./run_integration.sh          # target config, DEPTH=7 -> PASSED (bounded)
+  DEPTH=8 ./run_integration.sh  # -> FAIL/counterexample (open triage)
+  DEPTH=6 ./run_integration.sh  # -> PASSED (bounded)
+
+================================================================================
+4. Notes / limits
+================================================================================
+- pbuf/debug path: with FV_IFU_ALLOW_PBUF (A-env-4 off) the harness also reaches a
+  state where bp_straddle_squash fires on a pbuf instruction using stale q_steered
+  flags at an empty queue; not triaged, left out of scope (documented A-env-4).
+- PC alignment: A-env-5 excludes bit0=1 (odd byte PC). The original depth-7 trace
+  (pc_new_i2=0x3) was out-of-contract; the legal-A-env-5 trace uses
+  ifu_head_pc=0xb02b6 (bit0=0, bit1=1) and still exhibits the queue underflow.
+- Yosys 0.71 immediate-assert parser does not accept "->" (implications written as !A || B).
+- All integration results are BOUNDED (BMC); no unbounded claim for IFU.
+- FV-010 (EXU/training) not attempted.

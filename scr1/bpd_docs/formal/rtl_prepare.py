@@ -13,8 +13,23 @@ exactly once; the diff is shown/logged by run_formal.sh):
   ras   : packed-struct array -> two packed vectors (valid/ra); a pure
           flattening of the same stack logic because Yosys 0.71 cannot
           elaborate member access on arrays of packed structs
+  ras_inc: copy of the architecture include with the *unit-scope* parameter
+          `SCR1_RAS_DEPTH` removed (commented out).  Yosys 0.71 resolves the
+          identifier `SCR1_RAS_DEPTH` inside scr1_pipe_ras to the
+          compilation-unit parameter from the include (default 4) and ignores
+          the module's own parameter of the same name, so `chparam -set
+          SCR1_RAS_DEPTH N` silently kept the DUT at depth 4 while the
+          harness model used depth N (root cause of the P_DEPTH=2 FAIL; see
+          REPORT.md section 6).  Only the RAS build uses this include copy;
+          no other module references the unit-scope parameter.  The module
+          source, its parameter and the stack logic are untouched.
   ifu   : unpacked queue/steer flag arrays -> packed arrays; assignment
-          patterns to '0 (only used by the optional integration harness)
+          patterns to '0 (needed by the integration harness, Yosys 0.71 cannot
+          write member access on unpacked arrays)
+  ifu_inc: configuration copy of the architecture include for the integration
+          harness with small alias-friendly predictor tables (BHT 16, BTB 8,
+          IBTB 8; RAS stays 4).  Only the four *unit-scope* config parameters
+          used by scr1_pipe_ifu are changed; no RTL logic is touched.
 
 All transforms are non-behavioural representation changes; no logic,
 condition, priority, or width is altered.
@@ -83,6 +98,21 @@ def prep_ras(src, dst):
         pass
     open(dst, "w").write(s)
 
+def prep_ras_inc(src, dst):
+    """Remove the unit-scope SCR1_RAS_DEPTH parameter from the include copy.
+
+    Yosys 0.71 binds SCR1_RAS_DEPTH inside scr1_pipe_ras to this
+    compilation-unit parameter instead of the module parameter, which makes
+    chparam on the module a no-op.  The module's own parameter then takes
+    effect (as in any standard SV tool).  Representation-only.
+    """
+    s = open(src).read()
+    old = "parameter int unsigned SCR1_RAS_DEPTH = 4;   // RAS depth\n"
+    new = ("// FORMAL PREP: unit-scope SCR1_RAS_DEPTH removed; it shadows the\n"
+           "// scr1_pipe_ras module parameter of the same name in Yosys 0.71.\n")
+    s = replace_once(s, old, new, "ras_inc.SCR1_RAS_DEPTH")
+    open(dst, "w").write(s)
+
 def prep_ifu(src, dst):
     s = open(src).read()
     reps = [
@@ -116,10 +146,32 @@ def prep_ifu(src, dst):
         s = replace_once(s, old, new, f"ifu.{i}")
     open(dst, "w").write(s)
 
+def prep_ifu_inc(src, dst):
+    """Small-config include copy for the IFU integration harness.
+
+    The IFU instantiates BHT/BTB/IBTB with the *unit-scope* table sizes from the
+    include; a small alias-friendly configuration keeps the bounded integration
+    proof tractable (same configuration family as the leaf proofs).  RAS depth
+    stays at its default 4.  Configuration-only.
+    """
+    s = open(src).read()
+    reps = [
+        ("parameter int unsigned SCR1_BP_BHT_SIZE  = 1024;",
+         "parameter int unsigned SCR1_BP_BHT_SIZE  = 16;  // FORMAL PREP: small config"),
+        ("parameter int unsigned SCR1_BP_BTB_SIZE  = 256;",
+         "parameter int unsigned SCR1_BP_BTB_SIZE  = 8;   // FORMAL PREP: small config"),
+        ("parameter int unsigned SCR1_BP_IBTB_SIZE  = 64;",
+         "parameter int unsigned SCR1_BP_IBTB_SIZE  = 8;  // FORMAL PREP: small config"),
+    ]
+    for old, new in reps:
+        s = replace_once(s, old, new, "ifu_inc:" + old.split("=")[0].strip())
+    open(dst, "w").write(s)
+
 def main():
     kind, src, dst = sys.argv[1], sys.argv[2], sys.argv[3]
     fn = {"bht": lambda a,b: shutil.copyfile(a,b), "btb": prep_btb, "ibtb": prep_ibtb,
-          "ras": prep_ras, "ifu": prep_ifu}.get(kind)
+          "ras": prep_ras, "ras_inc": prep_ras_inc, "ifu": prep_ifu,
+          "ifu_inc": prep_ifu_inc}.get(kind)
     if fn is None:
         raise SystemExit(f"unknown kind {kind}")
     fn(src, dst)

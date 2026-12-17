@@ -1,7 +1,11 @@
 // Formal miter for scr1_pipe_ras — BPU-FV-006, BPU-FV-012 (RAS part)
 // Independent reference model from verification_plan.md §7.2 / §2.4(8) / A-05.
 // NOTE: run_formal.sh uses rtl_prepare.py to flatten the packed-struct array
-// (Yosys 0.71 limitation); the stack policy is untouched.
+// (Yosys 0.71 limitation) and a RAS include copy without the unit-scope
+// SCR1_RAS_DEPTH parameter (it shadows the module parameter of the same name
+// in Yosys 0.71; see REPORT.md section 6); the stack policy is untouched.
+// P_DEPTH is a real parameter of the DUT: 2, 4 and 8 are all elaborated and
+// proven by run_formal.sh.
 module fv_ras #(
     parameter int unsigned P_DEPTH = 4
 );

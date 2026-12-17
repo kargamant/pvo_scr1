@@ -147,8 +147,11 @@ compare, 41/41 BPU (full-trap), 56/56 ISA (full-trap, 0 mismatches), sweep 6×41
 даёт 55.4% бинов (533/962) / 65.3% score; M2-цель ≥95% не достигнута — в работе: directed-
 тесты под дыры, waivers, mid-run reset (CG-11), negative/illegal (CG-12), config matrix
 (CG-09), perf (CG-10), dmem wait-state (CG-08), B10 trace replay. Formal M4: листовые
-FV-001..006/013 доказаны на малых конфигурациях, FV-012 partial; FV-007..011/014, default
-размеры и RAS P_DEPTH=2 anomaly — открыты (см. `bpd_docs/formal/REPORT.md`). A-028/A-035/
+FV-001..006/013 доказаны unbounded на малых конфигурациях (RAS 2/4/8; `P_DEPTH=2` — артефакт
+Yosys, не RTL), FV-012 partial; в целевом `CFG_RV32IMC_MAX` IFU-интеграция FV-007/008/009(IFU)/
+011/014(IFU) bounded PASS до depth 7, depth 8 FAIL (`q_ocpd_h=15` после straddle-squash) —
+открытый триаж кандидата в дефект target baseline; F18/`NO_DEC_STAGE` excluded config — отдельный
+counterexample; FV-010, default размеры — открыты (см. `bpd_docs/formal/REPORT.md`). A-028/A-035/
 trap-tail envelope/default-formal-size остаются открытыми пунктами.
 
 Ограничение RAS (вопрос 10) — осознанное, не дефект.

@@ -1,27 +1,38 @@
 # Отчёт: формальная верификация BPU (M4, BPU-FV-001..014)
 
 **Статус:** частичное закрытие M4. Доказаны (unbounded) листовые свойства BHT, BTB, IBTB, RAS
-на малых конфигурациях (RAS — на дефолтной глубине); FV-012 закрыто только для листовых
-блоков (2-state reset); интеграционные свойства FV-007..011 и FV-014 **не доказаны**.
-M4 sign-off не готов — см. «Остатки до M4».
+на малых конфигурациях; RAS дополнительно доказан unbounded на `P_DEPTH=2` и `8` (триаж
+`P_DEPTH=2` FAIL закрыт: это артефакт Yosys, не баг RTL — §6). FV-012 закрыто для листовых
+блоков и для reset-части IFU (bounded). Интеграционный miter IFU (`fv_ifu.sv`,
+`run_integration.sh`) собран в **целевой** конфигурации `-DSCR1_CFG_RV32IMC_MAX`
+(`SCR1_NO_DEC_STAGE` не определён — как в `sim/bpu_l2/build_l2.sh` и `tb/uvm/core/run.sh`):
+**bounded BMC PASS на глубине 7** (шаги 0..6; 41.9 с, covers 13/13 на depth 10) при
+A-env-1..6; на глубине 8 (шаг 7) получен контрпример к `q_ocpd_h <= 8` (открытый триаж, §5).
+Первый контрпример (depth 7, `pc_new_i2=0x3`) был **out-of-contract** (нечётный байтовый PC;
+добавлен A-env-5). Контрпример на depth 7 в custom-конфигурации (`SCR1_NO_DEC_STAGE`
+определён, `ifu_head_pc=0xb02b6`, bit0=0) относится к **исключённой конфигурации F18/OI-02**
+(план A-02/CFG-16), а не к целевому baseline. FV-010 (EXU) не реализован. Дефолтные размеры
+BHT/BTB/IBTB не доказаны (таймаут z3). M4 sign-off не готов — см. «Остатки до M4».
 
 ## 1. База, инструменты, границы
 
-- Worktree: `<repo-root>/pvo_verif_bpd`, ветка `verif_bpd`, RTL baseline `bpd@8b25359` (same RTL as `8749fb1`; verified at `81b3d72`)
-  (`scr1/src/**` не изменялся; sha256 проверены и совпадают с `bpd@8b25359`).
-  Во время работы другие агенты двигали HEAD ветки (доки/скрипты вне `scr1/src`), поэтому
-  `repo_head` в [`RESULTS.log`](./RESULTS.log) — текущий HEAD на момент запуска; доказательства
-  относятся к перечисленным ниже sha256 RTL-файлов.
+- Worktree: `<repo-root>/pvo_verif_bpd`, ветка `verif_bpd`, RTL baseline `bpd@8b25359`
+  (same RTL as `8749fb1`; `scr1/src/**` не изменялся; sha256 проверены и совпадают).
+  Во время работы другие агенты двигали HEAD ветки (доки/скрипты/тесты вне `scr1/src`),
+  поэтому `repo_head` в [`RESULTS.log`](./RESULTS.log) и [`RESULTS_extra.log`](./RESULTS_extra.log)
+  — HEAD на момент каждого прогона; доказательства относятся к перечисленным ниже sha256
+  RTL-файлов.
 - Инструменты (проверены реальным запуском):
   - `yosys` 0.71 (YoWASP/WASI wrapper `/home/toast/.local/bin/yosys`)
-  - `z3` 5.4.1
+  - `z3` 5.4.1 (единственный установленный SMT-солвер: `boolector`, `bitwuzla`, `yices`,
+    `cvc4/5`, `mathsat` отсутствуют)
   - `yosys-smtbmc` (YoWASP, тот же пакет)
-  - `sby`/`smtbmc` отсутствуют; `yowasp-sby` есть, но не использовался — прямой поток
+  - `sby`/`smtbmc` отсутствуют; `yowasp-sby` не использовался — прямой поток
     `yosys -> write_smt2 -> yosys-smtbmc -s z3` работает и воспроизводим.
-  - Python 3.12.3.
-- Ограничение YoWASP/Yosys: WASI видит только CWD, поэтому скрипт копирует RTL, includes и
-  harness в `/tmp/bpu_formal.*` и запускает yosys оттуда. Оригинальные `scr1/src/**` только
-  читаются.
+  - Python 3.12.3; `iverilog` использован только для независимой directed-проверки RAS.
+- Ограничение YoWASP/Yosys: WASI видит только CWD, поэтому скрипты копируют RTL, includes и
+  harness в `/tmp/bpu_formal.*` (или `/tmp/bpu_formal_ifu.*`) и запускают yosys оттуда.
+  Оригинальные `scr1/src/**` только читаются.
 
 sha256 RTL baseline:
 
@@ -36,15 +47,20 @@ sha256 RTL baseline:
 
 ```bash
 cd <repo-root>/pvo_verif_bpd/scr1/bpd_docs/formal
-./run_formal.sh                    # листовые доказательства + covers + мутации
+./run_formal.sh                    # листовые доказательства (RAS 2/4/8) + covers + мутации
 # опционально: WITH_DEFAULT=1 ./run_formal.sh   # попытки дефолтных размеров (могут уйти в timeout)
+
+./run_integration.sh               # IFU integration miter, BMC depth 7 -> ожидаемый FAIL/контрпример
+DEPTH=6 ./run_integration.sh       # IFU integration miter, BMC depth 6 + covers -> PASSED (bounded)
 ```
 
-Полный лог последнего прогона: [`RESULTS.log`](./RESULTS.log). Скрипт возвращает 0 только если
-все доказательства/cover/мутации в ожидаемом статусе. Временный каталог удаляется; при
-`KEEP_WORK=1` остаётся.
+Полные логи: [`RESULTS.log`](./RESULTS.log) (листовой прогон), [`RESULTS_extra.log`](./RESULTS_extra.log)
+(триаж RAS, интеграционный IFU, дефолтные размеры). Скрипт `run_formal.sh` возвращает 0 только
+если все доказательства/cover/мутации в ожидаемом статусе; временный каталог удаляется
+(`KEEP_WORK=1` оставляет). `run_integration.sh` возвращает 1, если BMC нашёл контрпример
+(это и есть текущий ожидаемый результат на depth 7).
 
-Что делает скрипт для каждого harness:
+Что делает `run_formal.sh` для каждого harness:
 
 ```bash
 # пример для BTB (аналогично для BHT/IBTB/RAS)
@@ -59,27 +75,34 @@ yosys-smtbmc -s z3 -c -t 8 btb8.smt2 # covers
 
 ## 3. Устройство harness и независимость моделей
 
-- Эталонные модели написаны заново по спецификации плана (§7.2, §2.4, Приложение C) и не
-  используют выражения/структуры RTL; для каждого блока своя модель:
+- Эталонные модели листовых блоков написаны заново по спецификации плана (§7.2, §2.4,
+  Приложение C) и не используют выражения/структуры RTL; для каждого блока своя модель:
   BHT (`fv_bht.sv`), BTB (`fv_btb.sv`), IBTB (`fv_ibtb.sv`), RAS (`fv_ras.sv`).
 - Наблюдение внутреннего состояния: после `flatten` Yosys-ом подключаются probe-шины
   (`connect -set probe_* dut.*`) — RTL не инструментируется.
-- [`rtl_prepare.py`](./rtl_prepare.py) готовит **только представленческие** копии RTL в `/tmp`
-  (оригинал не меняется):
+- [`rtl_prepare.py`](./rtl_prepare.py) готовит **только представленческие/конфигурационные**
+  копии RTL в `/tmp` (оригинал не меняется):
   - BHT — без изменений;
   - BTB/IBTB — unpacked-массивы регистров переводятся в packed-массивы (та же поэлементная
     семантика), чтобы состояние можно было наблюдать probe-шинами;
   - RAS — `type_..._entry_s [D-1:0]` заменяется двумя packed-векторами `valid`/`ra`
-    (Yosys 0.71 не умеет member access к массиву packed-структур); логика стека не меняется.
+    (Yosys 0.71 не умеет member access к массиву packed-структур); логика стека не меняется;
+  - `ras_inc` (новое) — копия `scr1_arch_description.svh` для RAS-сборки, в которой удалён
+    **unit-scope** параметр `SCR1_RAS_DEPTH` (он затеняет одноимённый параметр модуля в
+    Yosys 0.71; см. §6). Сам `scr1_pipe_ras.sv` и его параметр не тронуты;
+  - `ifu`/`ifu_inc` (новое, только для интеграционного harness) — unpacked массивы
+    очереди/steer-FIFO -> packed и assignment patterns -> `'0`; конфигурационная копия include
+    с малыми таблицами BHT=16, BTB=8, IBTB=8 (RAS=4). RTL-логика не меняется.
   Каждая замена проверяется на ровно одно вхождение; diff печатается в provenance-лог.
-- **Assumptions:** единственное предположение в каждом harness — начальный сброс
+- **Assumptions (листовые):** единственное предположение в каждом harness — начальный сброс
   (`past_valid == 0 -> assume(!rst_n)`). Никаких ограничений на входные данные, индексы,
   PC, последовательности чтения/обновления, момент повторного сброса нет. Все входы
   произвольны каждый такт. Свойства проверяются при `rst_n=1` (после сброса), reset-свойства —
   на следующем такте после `rst_n=0` (`rst_d`).
+- **Assumptions (интеграционный IFU):** см. §5 (A-env-1..4); все остальные входы произвольны.
 - **Vacuity/over-constraint:** все cover-свойства достигнуты под теми же assumptions; cover-
-  режим `yosys-smtbmc -c` завершился `Status: PASSED`. Отдельных `assume` на протокол/память
-  нет, поэтому ложных PROVEN из-за over-constraint в листовой части нет.
+  режим `yosys-smtbmc -c` завершился `Status: PASSED`. Для листовой части ложных PROVEN
+  из-за over-constraint нет.
 - **4-state X:** формальный поток 2-state; X-free проверки — отдельная симуляционная
   ответственность (существующие SVA BPU-A-001..004 и др., см.
   [`assertions.md`](../../tb/uvm/bp/docs/assertions.md)); в этом прогоне симуляция не
@@ -87,102 +110,205 @@ yosys-smtbmc -s z3 -c -t 8 btb8.smt2 # covers
 
 ## 4. Результаты по BPU-FV-001..014
 
-Конфигурации доказательств: BHT `P_SIZE=16`, BTB `P_SIZE=8`, IBTB `P_SIZE=8`,
-RAS `P_DEPTH=4` (дефолтная глубина). Все доказательства ниже — **unbounded**:
+Конфигурации листовых доказательств: BHT `P_SIZE=16`, BTB `P_SIZE=8`, IBTB `P_SIZE=8`,
+RAS `P_DEPTH=2/4/8`. Все листовые доказательства ниже — **unbounded**:
 BMC base + `yosys-smtbmc -i -t 2` (k-induction, `Temporal induction successful`).
 
 | ID | Свойство | Где реализовано | Тип / результат | Assumptions | Cover | Ограничения |
 |---|---|---|---|---|---|---|
-| BPU-FV-001 | Выходы и состояние BHT = независимой модели при произвольных read/update (2 порта) | [`fv_bht.sv`](./fv_bht.sv) строки 105–118 (модель 45–68), probes 49–50 | **PROVEN unbounded**: BMC depth 12 (4.2 с) + induction (0.5 с), `P_SIZE=16` | только нач. reset | 11/11 (включая оба порта, first taken/not-taken, sat 11/00, reset, trained) | Дефолт `P_SIZE=1024` не доказан (timeout >120 с, см. §6) |
-| BPU-FV-002 | Насыщение BHT 11/00, warm start (10/01), sticky valid до сброса | [`fv_bht.sv`](./fv_bht.sv) строки 121–147 | **PROVEN unbounded**: тот же прогон, BMC depth 12 + induction | только нач. reset | 11/11 | Дефолтный размер — не доказан |
-| BPU-FV-003 | BTB hit ⇔ valid & tag; target/safe/is_cond/rvclo/bht_index = запись | [`fv_btb.sv`](./fv_btb.sv) строки 144–173 (модель 65–97) | **PROVEN unbounded**: BMC depth 4 (3.1 с) + induction (22.3 с), `P_SIZE=8` | только нач. reset | 10/10 (hit, tag-alias miss, все классы, bht_index, reset) | BMC base только depth 4 (solver scaling); дефолт `256` не завершён. Поля невалидных записей — don't-care (маска по `m_valid`) |
+| BPU-FV-001 | Выходы и состояние BHT = независимой модели при произвольных read/update (2 порта) | [`fv_bht.sv`](./fv_bht.sv) строки 105–118 (модель 45–68), probes 49–50 | **PROVEN unbounded**: BMC depth 12 (4.7 с) + induction (0.5 с), `P_SIZE=16` | только нач. reset | 11/11 (включая оба порта, first taken/not-taken, sat 11/00, reset, trained) | Дефолт `P_SIZE=1024` не доказан (timeout, см. §6) |
+| BPU-FV-002 | Насыщение BHT 11/00, warm start (10/01), sticky valid до сброса | [`fv_bht.sv`](./fv_bht.sv) строки 121–148 | **PROVEN unbounded**: тот же прогон, BMC depth 12 + induction | только нач. reset | 11/11 | Дефолтный размер — не доказан |
+| BPU-FV-003 | BTB hit ⇔ valid & tag; target/safe/is_cond/rvclo/bht_index = запись | [`fv_btb.sv`](./fv_btb.sv) строки 144–173 (модель 65–97) | **PROVEN unbounded**: BMC depth 4 (2.8 с) + induction (17.7 с), `P_SIZE=8` | только нач. reset | 10/10 (hit, tag-alias miss, все классы, bht_index, reset) | BMC base только depth 4 (solver scaling); дефолт `256` не завершён. Поля невалидных записей — don't-care (маска по `m_valid`) |
 | BPU-FV-004 | BTB update пишет ровно обученную запись/поля; иначе не пишет | [`fv_btb.sv`](./fv_btb.sv) строки 176–194 | **PROVEN unbounded**: в составе FV-003 (state equality + явные проверки записи) | только нач. reset | 10/10 (классы safe/is_cond/rvclo, bht_index) | «No write otherwise» доказано для `valid` и полей валидных записей; данные невалидных записей не сбрасываются и не специфицированы (don't-care) |
 | BPU-FV-005 | BTB: нет false hit при совпадении индекса и различии тега | [`fv_btb.sv`](./fv_btb.sv) строки 197–210 | **PROVEN unbounded**: в составе FV-003 | только нач. reset | 10/10 (alias miss + alias query после train) | — (для `P_SIZE=8`; дефолт — см. §6) |
-| BPU-FV-006 | RAS: LIFO, overflow (вытеснение нижней), underflow (pop empty), push+pop, flush = модели | [`fv_ras.sv`](./fv_ras.sv) строки 106–135 (модель 45–87) | **PROVEN unbounded**: BMC depth 12 (9.7 с) + induction (1.2 с), `P_DEPTH=4` (дефолт) | только нач. reset | 10/10 (push/pop/pop-empty/push+pop/overflow/flush/full/empty/reset) | RAS в IFU вызывается с `flush=0` (принятое ограничение A-05); harness проверяет и flush-политику RAS-блока. Доп. прогон `P_DEPTH=2` дал FAIL на depth 7 — не триажирован, в доказательства не входит (см. §7) |
-| BPU-FV-007 | Steer request ⇒ все условия steer, никогда при redirect | — | **NOT PROVEN** | — | — | Интеграция в `scr1_pipe_ifu.sv` (нет harness; см. §5) |
-| BPU-FV-008 | EXU redirect выигрывает у predictor redirect/steer в том же такте | — | **NOT PROVEN** | — | — | Арбитраж в IFU/EXU (нет harness; см. §5) |
-| BPU-FV-009 | Нет потерянного EXU redirect | — | **NOT PROVEN** | — | — | Арбитраж/очередь IFU (нет harness; см. §5) |
-| BPU-FV-010 | Training только на retired control transfer; инвариант индекса | — | **NOT PROVEN** | — | — | EXU/training (нет harness; см. §5) |
-| BPU-FV-011 | Head PC shadow consistency и границы очереди | — | **NOT PROVEN** | — | — | IFU (нет harness; см. §5) |
-| BPU-FV-012 | Reset очищает valid state; 4-state X-free | BHT: [`fv_bht.sv`](./fv_bht.sv):150–158; BTB: [`fv_btb.sv`](./fv_btb.sv):214–220; IBTB: [`fv_ibtb.sv`](./fv_ibtb.sv):141–147; RAS: [`fv_ras.sv`](./fv_ras.sv):139–146 | **PARTIAL / PROVEN для листовых (2-state reset)**: BHT/BTB/IBTB/RAS — reset очищает valid (BHT также счётчики; RAS весь стек); `hit`/`valid_o`=0. 4-state X — **не проверялось здесь** | только нач. reset + `rst_d` | 11/10/8/10 (включая reset) | IFU/EXU reset не формализованы; 4-state X-проверки — симуляция (BPU-A-001..004 в существующем наборе, не перезапускались). Данные BTB/IBTB не сбрасываются (валидность стробирует), что соответствует RTL |
-| BPU-FV-013 | IBTB hit/tag/target/update = независимой модели; нет false hit при index/tag alias | [`fv_ibtb.sv`](./fv_ibtb.sv) строки 101–138 (модель 47–67) | **PROVEN unbounded**: BMC depth 4 (3.3 с) + induction (10.3 с), `P_SIZE=8` | только нач. reset | 8/8 (hit, alias miss, alias после train, aligned/odd halfword, reset) | BMC base depth 4; дефолт `64` не завершён; данные невалидных записей don't-care |
-| BPU-FV-014 | Steer-классы safe/rvc_low/straddle: arm/apply, приоритеты, commit/squash | — | **NOT PROVEN** | — | — | Интеграция в IFU (нет harness; см. §5) |
+| BPU-FV-006 | RAS: LIFO, overflow (вытеснение нижней), underflow (pop empty), push+pop, flush = модели | [`fv_ras.sv`](./fv_ras.sv) строки 106–135 (модель 45–87) | **PROVEN unbounded** для `P_DEPTH=2` (BMC 12 3.0 с + ind 0.7 с), `P_DEPTH=4` (9.9 с + 1.2 с, дефолт), `P_DEPTH=8` (44.2 с + 3.5 с) | только нач. reset | 10/10 на каждой из 2/4/8 | `P_DEPTH=2` FAIL из прошлого прогона триажирован: артефакт Yosys (unit-scope параметр), не RTL-баг; исправлено в `ras_inc`, доказательство включено в `run_formal.sh` (§6). RAS в IFU вызывается с `flush=0` (ограничение A-05) |
+| BPU-FV-007 | Steer request ⇒ все условия steer, никогда при redirect | [`fv_ifu.sv`](./fv_ifu.sv): assert-блок FV-007/A-012/A-017; `run_integration.sh` | **BOUNDED PASS, target config** (`-DSCR1_CFG_RV32IMC_MAX`): BMC depth 6 PASS (15.2 с), depth 7 PASS (41.9 с), depth 8 FAIL (134.9 с) по FV-011-инварианту; отдельные steer-условия FV-007 не нарушены | A-env-1..6 (см. §5) | 13/13 covers на depth 10 (19.6 с) | Не unbounded; BHT16/BTB8/IBTB8/RAS4. Конфигурация F18 (NO_DEC_STAGE) исключена (A-02/OI-02); см. §5 |
+| BPU-FV-008 | EXU redirect выигрывает у predictor redirect/steer в том же такте | [`fv_ifu.sv`](./fv_ifu.sv): блок FV-008 | **BOUNDED PASS, target config**: без контрпримера на depth ≤7; depth 8 FAIL по FV-011-инварианту | A-env-1..6 | 13/13 | Не unbounded; target mux/priority проверены на реальном IFU RTL |
+| BPU-FV-009 | Нет потерянного EXU redirect | [`fv_ifu.sv`](./fv_ifu.sv): временной блок (head_pc/fetch addr/очередь) | **BOUNDED PASS, target config** (IFU-сторона: head_pc/fetch addr/очередь после EXU redirect); EXU-сторона не формализована | A-env-1..6 | 13/13 | Не unbounded; «pending EXU redirect» в EXU не проверялся |
+| BPU-FV-010 | Training только на retired control transfer; инвариант индекса | — | **NOT PROVEN** | — | — | EXU harness не реализован (бюджет времени); см. §5 |
+| BPU-FV-011 | Head PC shadow consistency и границы очереди | [`fv_ifu.sv`](./fv_ifu.sv): блок A-env-5/очереди/head-PC + временной блок | **BOUNDED PASS до depth 7** в target config; **depth 8 FAIL**: `q_ocpd_h <= 8` нарушен (`q_ocpd_h == 15`, `q_rptr=7 > q_wptr=6`) при straddle-squash на легальном PC `ifu_head_pc=0x68e` (bit0=0, bit1=1), очередь 2 полу-слова; открытый триаж (§5) | A-env-1..6 | 13/13 | depth-8 контрпример — кандидат в дефект target baseline, не триажирован до конца; RTL read-only |
+| BPU-FV-012 | Reset очищает valid state; 4-state X-free | BHT: [`fv_bht.sv`](./fv_bht.sv):150–158; BTB: [`fv_btb.sv`](./fv_btb.sv):214–220; IBTB: [`fv_ibtb.sv`](./fv_ibtb.sv):141–147; RAS: [`fv_ras.sv`](./fv_ras.sv):139–146; IFU: [`fv_ifu.sv`](./fv_ifu.sv) reset-блок | **PARTIAL / PROVEN для листовых (2-state reset)**: BHT/BTB/IBTB/RAS — reset очищает valid (BHT также счётчики; RAS весь стек); `hit`/`valid_o`=0. IFU reset-часть (head_pc, очередь/указатели, straddle pend) — **BOUNDED PASS до depth 7** (target config). 4-state X — **не проверялось здесь** | только нач. reset + `rst_d` (+ A-env-1..6 для IFU) | 11/10/8/10; IFU 13/13 | EXU reset не формализован; 4-state X-проверки — симуляция (BPU-A-001..004, не перезапускалась). Данные BTB/IBTB не сбрасываются (валидность стробирует), что соответствует RTL |
+| BPU-FV-013 | IBTB hit/tag/target/update = независимой модели; нет false hit при index/tag alias | [`fv_ibtb.sv`](./fv_ibtb.sv) строки 101–138 (модель 47–67) | **PROVEN unbounded**: BMC depth 4 (2.7 с) + induction (8.6 с), `P_SIZE=8` | только нач. reset | 8/8 (hit, alias miss, alias после train, aligned/odd halfword, reset) | BMC base depth 4; дефолт `64` не завершён; данные невалидных записей don't-care |
+| BPU-FV-014 | Steer-классы safe/rvc_low/straddle: arm/apply, приоритеты, commit/squash | [`fv_ifu.sv`](./fv_ifu.sv): блок FV-014 + временной блок | **BOUNDED PASS до depth 7** в target config (rvclo/straddle gating, arm/apply/pend, FIFO class flags, rvclo +2, straddle squash); depth 8 FAIL по FV-011-инварианту (straddle-squash при 2 полу-словах в очереди) | A-env-1..6 | 13/13 | Не unbounded; depth-8 контрпример — открытый триаж (§5) |
 
-Итог по листовым: FV-001..006, FV-013 — PROVEN unbounded (на указанных конфигурациях),
-FV-012 — PROVEN для reset-состояния листовых блоков; FV-007..011, FV-014 — not proven.
-Cover-трассы: 39 cover-свойств, все достигнуты (11+10+8+10); вакуумности нет.
+Итог: FV-001..006, FV-013 — PROVEN unbounded (на указанных конфигурациях; RAS — 2/4/8),
+FV-012 — PROVEN для reset-состояния листовых блоков + bounded IFU reset; FV-007/008/009/011/014
+— **bounded PASS до depth 7 включительно** в целевом baseline `CFG_RV32IMC_MAX` (при A-env-1..6),
+depth 8 — контрпример к инварианту очереди (открытый триаж); FV-010 — not proven.
+Cover-трассы листовых: 39/39 (11+10+8+10); интеграционный IFU: 13/13 (depth 10).
 
-## 5. Что не доказано и почему (FV-007..011, FV-014)
+## 5. Интеграция IFU (FV-007/008/009/011/014) — что сделано и что найдено
 
-Интеграционная логика steer/redirect/очередь/обучение живёт в `scr1_pipe_ifu.sv` и
-`scr1_pipe_exu.sv`; отдельной обёртки предсказателя в baseline RTL нет (см. CO-01 в плане и
-`verification_questions.md`). В отведённое время harness для IFU/EXU не реализован:
+**Сделано.** Yosys 0.71 после представленческих правок `rtl_prepare.py prep_ifu` (packed-массивы
+очереди/steer-FIFO) и `ifu_inc` (малые таблицы BHT 16/BTB 8/IBTB 8/RAS 4) разбирает и
+элаборирует **реальный** `scr1_pipe_ifu.sv` вместе с `scr1_pipe_bpred.sv` и листовыми
+`bht/btb/ibtb/ras` (≈832 клетки до BMC). Построен miter [`fv_ifu.sv`](./fv_ifu.sv) и скрипт
+[`run_integration.sh`](./run_integration.sh): IFU инстанцируется без изменений, внутренние
+сигналы наблюдаются probe-шинами после `flatten`.
 
-- Yosys 0.71 не разбирает исходный `scr1_pipe_ifu.sv` без представленческих правок
-  (unpacked-массивы очереди/steer-FIFO, assignment patterns `'{...}`, packed-struct RAS);
-  заготовка `rtl_prepare.py prep_ifu` не доведена/не валидирована, `scr1_pipe_exu.sv`
-  содержит дополнительные SV-конструкции (struct/enum/always_comb), требующие отдельной
-  проверки парсинга.
-- Для содержательного bounded-доказательства нужна модель окружения: легальные ответы IMEM
-  (включая задержки/ошибки), handshake IDU/EXU, redirect/train-протокол; без неё свойства
-  steer/redirect либо тривиальны, либо over-constrained.
-- Существующие симуляционные SVA BPU-A-012/A-013/A-014/A-017/A-029/A-034/A-035/A-036
-  (см. [`assertions.md`](../../tb/uvm/bp/docs/assertions.md)) покрывают эти сценарии в xsim,
-  но это **не** формальное доказательство и в данном отчёте не засчитывается как FV.
+**Конфигурация — целевая.** Сборка идёт с `-DSCR1_CFG_RV32IMC_MAX` (как
+`scr1/sim/bpu_l2/build_l2.sh` и `scr1/tb/uvm/core/run.sh`): в
+`scr1_arch_description.svh` выбирается рекомендованный раздел, где **`SCR1_NO_DEC_STAGE` не
+определён** (а также нет `SCR1_NO_EXE_STAGE`, `SCR1_NEW_PC_REG`, `SCR1_CLKCTRL_EN`). Скрипт
+проверяет это по собранному smt2: `instr_bypass_hits=0`, `ifu2pipe_imem_txns_pnd_hits=0`
+(в custom-сборке с `NO_DEC_STAGE` было бы 10 вхождений `instr_bypass`). Custom-конфигурация
+(`SCR1_NO_DEC_STAGE` определён, bypass-путь `SCR1_BYPASS_RVI_RDATA_QUEUE`) — это исключённая
+комбинация **F18/OI-02** (план A-02, CFG-16), не целевой baseline.
 
-План до M4:
-1. Довести представленческие трансформации IFU/EXU (unpacked→packed, assignment patterns,
-   struct/enum), проверить сборку `yosys prep` и совпадение с RTL по hash/diff.
-2. Построить constrained env для IFU (IMEM/IDU/EXU) и доказать:
-   - FV-007: `btb_steer_req -> hit & steerable & dir_ok & handshake & fsm_fetch & ~pc_new_req_i2 & ~straddle_pend_ff`, `exu_redirect -> !btb_steer_req & !btb_straddle_arm`;
-   - FV-008/009: `exu_redirect -> pc_new_req_i2 & pc_new_i2==exu_pc`, `!exu_redirect -> bp_redirect_req -> pc_new_i2==...`; инвариант «pending EXU redirect не теряется»;
-   - FV-010: training-каналы BHT/BTB/IBTB зависят только от `exu_queue_vd & exu_rdy` и корректного класса;
-   - FV-011: `ifu_head_pc` shadow = PC инструкции на голове; `q_ocpd_h <= QUEUE_SIZE_HALF`, `q_wptr/q_rptr` инварианты;
-   - FV-014: arm/apply straddle, rvclo/straddle squash и приоритеты на модели классов.
-3. Либо доказать редукцией к листовым инвариантам с явной симуляционной связкой, либо
-   bounded BMC на 8–16 тактах с cover-трассами.
+Проверяемые свойства (на реальных уравнениях RTL):
+- FV-007/A-012/A-017: `btb_steer_req` ⇒ `hit & (safe | (rvclo & ~entered_high)) & dir_ok &
+  handshake & ifu_fsm_fetch & ~pc_new_req_i2 & ~straddle_pend_ff`; steer никогда не выдаётся
+  при EXU/predictor redirect и при `straddle_pend_ff`; `exu_redirect ⇒ !bp_redirect_req &
+  !btb_steer_req & !btb_straddle_arm & !straddle_apply`.
+- FV-008: `exu_redirect ⇒ pc_new_req_i2 & pc_new_i2 == exu_pc`; без EXU redirect
+  `pc_new_req_i2 == bp_redirect_req`, `pc_new_i2` = `bp_seq_pc` (misfetch) или `bp_any_target`;
+  `bp_steer_commit` не вызывает flush.
+- FV-009 (IFU-сторона): на следующем такте после EXU redirect `ifu_head_pc == exu_pc`, очередь
+  пуста, `imem_addr_ff` = `exu_pc[31:2]` (+1 слово при handshake в такте redirect в целевом
+  конфиге без `SCR1_NEW_PC_REG`, либо ровно `exu_pc[31:2]` при `SCR1_NEW_PC_REG`); аналогично
+  для любого `pc_new_req_i2`.
+- FV-011: `q_ocpd_h <= 8`, `q_is_empty == (q_wptr == q_rptr)`, `q_ocpd_h == q_wptr - q_rptr`,
+  `q_wr_en -> !q_flush_req`, `q_rd_vd -> !q_is_empty & vd & rdy`; правило обновления
+  `ifu_head_pc` (приоритет EXU > predictor redirect > steer commit > seq) и сохранение при
+  `!ifu_head_pc_upd`; инварианты выравнивания PC (A-env-5).
+- FV-014: `btb_straddle_arm` (класс rvi_unaligned, handshake, fsm_fetch, без redirect/pend);
+  rvclo-гейт `entered_high_ff`; `straddle_pend` блокирует steer/arm; `straddle_apply`;
+  `bp_rvclo_squash`/`bp_straddle_squash` ⇒ commit+consumed+класс+позиция; advance `q_rptr_next`
+  +2/+3 (без flush); содержимое steer-FIFO по классам; arm/apply, захват target/unaligned,
+  сохранение/очистка pend.
+- FV-012 (IFU reset): после сброса `ifu_head_pc==0`, очередь пуста, указатели 0,
+  `straddle_pend_ff==0`.
 
-## 6. Дефолтные конфигурации и ограничения инструментов
+**Assumptions (все задокументированы в `fv_ifu.sv`):**
+- A-env-1: только начальный reset (`past_valid==0 -> assume(!rst_n)`).
+- A-env-2: IMEM отвечает только при наличии pending-запроса
+  (`imem_resp_received -> imem_pnd_txns_cnt != 0`).
+- A-env-3: EXU обучает только легальные классы BTB (`safe` и `rvclo` не одновременно).
+- A-env-4: `hdu2ifu_pbuf_fetch_i == 0` — debug-only путь Program Buffer выведен за скобки
+  (при включённом pbuf был виден отдельный нетриажированный эффект со stale `q_steered`).
+- A-env-5: **легальное выравнивание PC (bit0=0)** для `exu2ifu_pc_new_i` и PC/target обучения
+  BTB/IBTB. Обоснование: RISC-V с RVC — 2-байтное выравнивание (bit1 может быть 1);
+  `scr1_pipe_exu.sv:204,805,844` маскирует target'ы `SCR1_JUMP_MASK=32'hFFFF_FFFE`;
+  `scr1_pipe_bpred.sv:64-70,111` — immediate с LSB 0. Проверяются инварианты
+  `ifu_head_pc[0]=0`, `pc_new_i2[0]=0`, `bp_any_target[0]=0`, `bp_predict_pc[0]=0`,
+  `bp_seq_pc[0]=0`, BTB hit target[0]=0, RAS/IBTB target[0]=0, `ifu2imem_addr_o[1:0]=0`.
+- A-env-6: **контракт stop_fetch/IDU уровня ядра**: `pipe2ifu_stop_fetch_i = wfi_run2halt |
+  fetch_pbuf` (`scr1_pipe_top.sv:304-307`, при A-env-4 pbuf выключен → только импульс WFI
+  run→halt, `exu.sv:732`); пока WFI halt активен, EXU queue barrier держит
+  `exu2idu_rdy_o = 0` (`exu.sv:385,1025`) ⇒ `idu2ifu_rdy_i = 0`, а возобновление — только
+  через EXU redirect (`wfi_run_start_ff`, `exu.sv:802`). Формально: после импульса
+  `stop_fetch` и до EXU redirect `assume(!idu2ifu_rdy_i)`.
+Все остальные входы (IMEM data/ack/response, IDU ready вне halt, EXU redirect/training data)
+произвольны каждый такт.
 
-- **BHT default (`P_SIZE=1024`)**: BMC depth 8 и induction (`-i -t 2`) не завершились за
-  >120 с (z3) — timeout, не контрпример. Причина: packed-массивы 1024×2 бит в RTL/модели
-  после `write_smt2` превращаются в широкие сдвиговые/мультиплексные схемы; z3 5.4.1 плохо
-  масштабируется по глубине/размеру.
-- **BTB default (`256`) и IBTB default (`64`)**: не завершались; в отчётной базе только
+**Результаты в целевой конфигурации (`-DSCR1_CFG_RV32IMC_MAX`, A-env-1..6):**
+- `DEPTH=6`: **PASSED** (15.2 с); covers 13/13 на depth 8 (16.8 с).
+- `DEPTH=7`: **PASSED bounded** (41.9 с); covers 13/13 на depth 10 (19.6 с).
+- `DEPTH=8`: **FAILED** (134.9 с) на шаге 7: `assert (!(q_ocpd_h > 8))` (`fv_ifu.sv:389`).
+  След (сохранён в [`RESULTS_extra.log`](./RESULTS_extra.log)): легальные PC (`ifu_head_pc=0x68e`,
+  bit0=0, bit1=1), `q_wptr=6, q_rptr=4, q_ocpd_h=2`, голова — RVI на нечётном полу-слове,
+  `q_steered_straddle_head=1`, `bp_straddle_squash=1`, `bp_steer_commit=1`,
+  `q_rptr_next = 4 + 3 = 7` при `q_wptr_next = 6` (записи в очередь нет) → после такта
+  `q_rptr=7 > q_wptr=6`, `q_ocpd_h = 15 > 8`. Без stop_fetch/pbuf, EXU redirects чётные
+  (`0x70` и др.). Похоже на ту же природу, что и F18-наблюдение (straddle-squash +3 при
+  фактических 2 полу-словах в очереди — fall-through полу-слово ещё не пришло/не записано),
+  но теперь в **целевой** конфигурации; полный триаж (какое слово не записано и легальна ли
+  комбинация steer-commit на odd-half target + squash до прихода fall-through) не завершён.
+  **Это открытый кандидат в дефект target baseline на depth 8; до триажа не заявляется как
+  подтверждённый дефект.**
+
+**История контрпримеров (для прозрачности):**
+1. Custom-конфигурация (`SCR1_NO_DEC_STAGE` определён = исключённая F18/OI-02), первый след:
+   `pc_new_i2=0x3` / `ifu_head_pc=0x3` — **out-of-contract** нечётный байтовый PC; A-env-5
+   добавлен, след заменён.
+2. Custom-конфигурация (F18), с A-env-5: depth 7 FAIL (50.5 с), легальный PC
+   `ifu_head_pc=0xb02b6` (bit0=0, bit1=1): bypass `SCR1_BYPASS_RVI_RDATA_QUEUE` + straddle
+   squash +3 → `q_rptr=3 > q_wptr=2`, `q_ocpd_h=15`. Это наблюдение для **исключённой**
+   конфигурации F18 (не baseline-дефект).
+3. Целевая конфигурация без A-env-6: depth 7 FAIL (44.9 с, 50.5 с) на шаге 6 — импульс
+   `pipe2ifu_stop_fetch_i=1` при `idu2ifu_rdy_i=1` (в ядре невозможно: halt ⇒ rdy=0);
+   после A-env-6 depth 7 PASS.
+4. Целевая конфигурация с A-env-1..6: depth 7 PASS, depth 8 FAIL (см. выше).
+
+**Не сделано:** FV-010 (EXU/training — `scr1_pipe_exu.sv` читается Yosys 0.71 в RTLIL, но
+harness/окружение не строились); EXU-сторона FV-009; FV-014 safe-класс commit проверен
+частично (через общие `bp_steer_commit`/`bp_redir` свойства); unbounded-доказательство
+интеграции (k-induction не запускался); 4-state X-checks; полный триаж depth-8 контрпримера.
+
+## 6. Дефолтные конфигурации, таймауты и триаж RAS `P_DEPTH=2`
+
+- **RAS `P_DEPTH=2` FAIL — триаж закрыт: артефакт harness/инструмента, НЕ баг RTL.**
+  Причина: `scr1_pipe_ras.sv` включает `scr1_arch_description.svh`, где на unit-scope объявлен
+  `parameter int unsigned SCR1_RAS_DEPTH = 4;` (строка 163). Yosys 0.71 разрешает имя
+  `SCR1_RAS_DEPTH` внутри `scr1_pipe_ras` в пользу unit-scope параметра и игнорирует
+  одноимённый параметр модуля (`parameter ... SCR1_RAS_DEPTH = 4` в заголовке). В результате
+  `chparam -set P_DEPTH 2` (через `.SCR1_RAS_DEPTH(P_DEPTH)` в `fv_ras`) элаборировал DUT
+  по-прежнему на 4 записи (`stack_q_valid[3:0]`, `stack_q_ra[127:0]`), тогда как модель и
+  probe harness были на 2 записи → FAIL `fv_ras.sv:108/109/131/132` на шаге 6 (depth 7).
+  Минимальный репро: `parameter int unsigned D=4; module m #(parameter int unsigned D=8)
+  (input [D-1:0] x, output [D-1:0] y); ...` + `chparam -set D 2 m` → ширина провода 4.
+  Исправление: `rtl_prepare.py ras_inc` удаляет unit-scope `SCR1_RAS_DEPTH` только в копии
+  include для RAS-сборки (`-Iinc_ras`); параметр/логика модуля не тронуты. После правки
+  `P_DEPTH=2`, `4`, `8` проходят BMC depth 12 + k-induction unbounded (времена в таблице §4)
+  и 10/10 covers. Независимая directed-проверка неизменённого RTL в `iverilog` при
+  `SCR1_RAS_DEPTH=2` подтверждает LIFO/overflow/underflow: push A,B,C → top C, pop → B,
+  pop → empty (старейшая запись A вытеснена). Вывод: для config-matrix RAS 2/4/8 доказаны;
+  дефекта RTL нет. Примечание: в IFU глубина RAS задаётся unit-scope `SCR1_RAS_DEPTH`
+  (`.SCR1_RAS_DEPTH(SCR1_RAS_DEPTH)`), т.е. смена только дефолта модуля на IFU не влияет.
+- **BHT default (`P_SIZE=1024`)**: `-i -t 2` не завершился за 200 с (z3, max RSS 577 МБ,
+  rc=124; `RESULTS_extra.log`); `-i -t 1` завершается за 3.3 с FAIL на reset-проверках
+  `fv_bht.sv:154–157`, т.к. reset/prev-свойствам нужны 2 шага истории — это не результат по
+  существу. Причина: packed-массивы 1024×2 бит в RTL/модели после `write_smt2` дают широкие
+  мультиплексоры; z3 5.4.1 плохо масштабируется. Размер smt2: bht1024 — 2.0 МБ.
+- **BTB default (`256`) и IBTB default (`64`)**: `-i -t 2` не завершились (btb256: 200 с,
+  max RSS 1.62 ГБ; ibtb64: 300 с, max RSS 369 МБ; rc=124); в отчётной базе только
   малые конфигурации (`P_SIZE=8`). `WITH_DEFAULT=1 ./run_formal.sh` воспроизводит попытки с
   `DEFAULT_TIMEOUT` (по умолчанию 90 с) и фиксирует TIMEOUT/INCOMPLETE.
-- **RAS**: `P_DEPTH=4` — это дефолтная глубина, доказана unbounded. Дополнительный
-  вне-скриптовый прогон `P_DEPTH=2` дал FAIL на depth 7 (state equality `m_ra`/`probe_ra_q`,
-  строка 109); ручная iverilog-симуляция flattened RAS и default `P_DEPTH=4` проходят.
-  Причина не триажирована (возможен артефакт Yosys/модели при D=2 или особенность
-  конфигурации); результат не скрывается и не входит в доказательную базу M4.
+  Параметрическое доказательство для произвольного `P_SIZE` Yosys не поддерживает; доказаны
+  только конкретные размеры, что не является полным параметрическим аргументом.
 - **Инструменты**: обычные `sby`/`smtbmc` отсутствуют; `yowasp-sby` не использовался;
-  Yosys 0.71 (WASI) требует `async2sync; dffunmap` перед `write_smt2` при асинхронном сбросе
-  и не умеет member access к массиву packed-структур (обход — flatten RAS в
-  `rtl_prepare.py`). `yosys-smtbmc` не всегда возвращает ненулевой код при FAIL — скрипт
-  проверяет `Status: PASSED/FAILED` в логе.
+  других SMT-солверов нет. Yosys 0.71 (WASI) требует `async2sync; dffunmap` перед
+  `write_smt2` при асинхронном сбросе; не умеет member access к массиву packed-структур
+  (обход — flatten RAS в `rtl_prepare.py`) и не поддерживает `->` в immediate-assert
+  парсере (в `fv_ifu.sv` импликации записаны как `!A || B`); неверно разрешает
+  unit-scope/модульные одноимённые параметры (см. RAS выше). `yosys-smtbmc` не всегда
+  возвращает ненулевой код при FAIL — скрипты проверяют `Status: PASSED/FAILED` в логе.
 
 ## 7. Мутационные проверки («зубы»)
 
 Мутации вносятся только в копии RTL в `/tmp` (скрипт делает это автоматически); оригинал
-`scr1/src/**` не меняется. Все 4 мутации пойманы (BMC counterexample):
+`scr1/src/**` не меняется. Все 4 листовые мутации пойманы (BMC counterexample):
 
 | Мутация | Где (копия в `/tmp`) | Прогон | Результат |
 |---|---|---|---|
 | Снят предохранитель насыщения BHT (`11 -> 00` при taken) | `rtl/bht_mut.sv` | `bht16` BMC depth 8 | **CAUGHT**: `Assert failed fv_bht.sv:108` (state equality), также 110/112/131 (saturation/sticky) |
 | BTB: `btb_hit_o = valid_q[rd_idx]` (игнор тега) | `rtl/btb_mut.sv` | `btb8` BMC depth 4 | **CAUGHT**: `fv_btb.sv:147,148,150,202` (hit/alias) |
 | IBTB: `ibtb_hit_o = valid_q[rd_idx]` (игнор тега) | `rtl/ibtb_mut.sv` | `ibtb8` BMC depth 4 | **CAUGHT**: `fv_ibtb.sv:103,104,106` |
-| RAS: push не сдвигает старые записи вниз | `rtl/ras_mut.sv` | `ras4` BMC depth 8 | **CAUGHT**: `fv_ras.sv:108` (state equality) |
+| RAS: push не сдвигает старые записи вниз | `rtl/ras_mut.sv` | `ras4` BMC depth 8 | **CAUGHT**: `fv_ras.sv:112` (state equality) |
+
+Интеграционный `fv_ifu.sv` не мутировался (бюджет времени); его «зубы» косвенно подтверждены
+тем, что он нашёл реальный контрпример на depth 7 и проходит covers.
 
 ## 8. Остатки до M4 sign-off
 
-- [ ] FV-007, FV-008, FV-009, FV-010, FV-011, FV-014 — реализовать и доказать (см. §5).
-- [ ] FV-012 — формальный reset для IFU/EXU и 4-state X-checks (сейчас только листовые
-      reset-свойства + существующая симуляционная база).
+- [ ] **Триаж depth-8 контрпримера target-конфигурации (FV-011/014, `ifu_head_pc=0x68e`,
+      straddle-squash `q_rptr_next=+3` при `q_ocpd_h=2` → `q_rptr=7 > q_wptr=6`):** подтвердить
+      владельцем RTL, какое полу-слово (fall-through) не записано к моменту squash, и
+      легальность комбинации steer-commit на odd-half target; исправить/уточнить контракт,
+      перепроверить `run_integration.sh` на depth 8+. (F18-контрпример в excluded-конфигурации
+      `SCR1_NO_DEC_STAGE` — отдельное наблюдение для OI-02, не baseline-дефект; первый след
+      `0x3` был out-of-contract.)
+- [ ] FV-007/008/009/011/014 — после исправления/триажа: довести до unbounded (k-induction)
+      или явно обосновать bound; добавить EXU-сторону FV-009/FV-010 (training legality/index
+      invariant) на `scr1_pipe_exu.sv`; расширить FV-014 (safe-класс commit, rvclo/straddle
+      приоритеты на независимой модели классов).
+- [ ] FV-012 — формальный reset для EXU и 4-state X-checks (сейчас листовые + bounded IFU
+      reset + существующая симуляционная база).
 - [ ] Повторить листовые доказательства на дефолтных размерах (`BHT 1024`, `BTB 256`,
-      `IBTB 64`) — либо оптимизировать представление/солвер, либо обосновать параметрический
-      аргумент и задокументировать; сейчас small-config only.
-- [ ] Триаж `P_DEPTH=2` FAIL (RAS), подтвердить, является ли это артефактом/дефектом
-      конфигурации.
-- [ ] Утвердить assumptions (единственное — начальный reset) и cover-трассы на ревью;
-      обновить таблицу Приложения C плана после закрытия интеграционных FV.
+      `IBTB 64`) — либо оптимизировать представление/солвер (SymbiYosys/Yosys-Slang,
+      bitwuzla/boolector, иерархическая/симметрийная редукция), либо обосновать
+      параметрический аргумент; сейчас small-config only.
+- [ ] Решить по pbuf/debug-пути (A-env-4): проверить head-steer-флаги при
+      `hdu2ifu_pbuf_fetch_i` (наблюдалось чтение stale `q_steered` при пустой очереди).
+- [ ] Утвердить assumptions (листовые: начальный reset; IFU: A-env-1..4) и cover-трассы на
+      ревью; обновить таблицу Приложения C плана после закрытия интеграционных FV.
