@@ -5,6 +5,7 @@ module tb_bp_top;
     import bp_ref_pkg::*;
     import bp_pkg::*;
     import bp_sva_pkg::*;
+    import bp_tests_pkg::*;
 
     logic clk = 1'b0;
     always #5 clk = ~clk;

@@ -76,6 +76,7 @@ flowchart LR
 | `bp_scoreboard` | Потактовая сверка с RM-01 и сравнение таблиц в конце теста | [`bp_pkg.sv`](../bp_pkg.sv) | [bp_scoreboard](./tb/bp_scoreboard.md) |
 | `bp_coverage` | Скелет функционального покрытия | [`bp_pkg.sv`](../bp_pkg.sv) | [bp_coverage](./tb/bp_coverage.md) |
 | `bp_smoke_seq`, `bp_smoke` | smoke-стимул и вердикт теста | [`bp_pkg.sv`](../bp_pkg.sv) | [bp_sequences](./tb/bp_sequences.md) |
+| `bp_tests_pkg` | L1 directed/random тесты B02–B04/B07/B09/B11/B12 | [`bp_tests_pkg.sv`](../bp_tests_pkg.sv) | [bp_tests](./tb/bp_tests.md) |
 | `pred_if`, `bp_pred_monitor` | Общий харнесс предсказателя на уровне ядра | [`pred_if.sv`](../pred_if.sv), [`bp_pred_pkg.sv`](../bp_pred_pkg.sv) | [bp_pred_harness](./tb/bp_pred_harness.md) |
 | `bp_assertions`, `bp_core_assertions` | SVA-набор BPU-A-001..036 (L1 и ядро), cover-счётчики, сводка `BPU_SVA_*` | [`bp_assertions.sv`](../bp_assertions.sv), [`bp_core_assertions.sv`](../bp_core_assertions.sv) | [assertions](./assertions.md) |
 | `bp_sva_pkg` | Directed-стимул `bp_sva_directed` для L1-утверждений | [`bp_sva_pkg.sv`](../bp_sva_pkg.sv) | [bp_sequences](./tb/bp_sequences.md) |
@@ -107,6 +108,7 @@ flowchart LR
 | Core UVM: `PRELOAD` и активная загрузка через `prog_if` | Оба режима проверены на `bpu_safe`: `PRELOAD=1024` слова; без `PRELOAD` — 1024 слова через sequencer при удерживаемом reset, 0 mismatches, 0 SVA failures; `a0==0` проверяется на завершении |
 | Полная модель покрытия 13 CG | Не реализована; в L1 только скелет, в core-мониторе — без покрытия |
 | SVA (36) и formal (14) | SVA BPU-A-001..036 реализованы на L1 и ядре; 0 отказов на `bp_smoke`, `bp_sva_directed`, `bpu_safe/rvclo/straddle/ibtb`; счётчики покрытия печатаются в логе. A-016 (steer misfetch) пока без cover-попаданий — нужен directed-тест. Formal (14) — не реализован |
-| Остальные L1-тесты B02–B04, B07, B09–B12; матрица конфигураций; полная 13-CG модель | В работе |
+| L1 leaf directed/random (B02–B04, B07, B09, B11, B12) — [`bp_tests_pkg`](./tb/bp_tests.md) | Реализованы; все PASS (0 mismatches, SVA failures=0). `bp_random_test` SEED=1..4; `bp_stress_test` 20k циклов = 181 788 проверок; полный 1M-прогон B12 — регрессия |
+| B10 (trace replay, P2); матрица конфигураций; полная 13-CG модель | В работе |
 | Directed-тест SVA `bp_sva_directed` | Реализован; PASS: 2967 проверок, 0 расхождений, SVA failures=0 |
 | Документация SVA | [assertions.md](./assertions.md): таблица 36 ID, cover-счётчики, мутационные проверки «зубов», fallback'и xsim |

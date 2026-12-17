@@ -26,6 +26,10 @@ run.sh run UVM_TESTNAME=<test>    # выбор теста
   `BPU_SVA_SUMMARY ... failures=[1-9]` (отказ SVA — ошибка прогона). Сводка и cover-счётчики
   печатаются в `final` строками `BPU_SVA_*` (см. [assertions](../assertions.md)).
 - `run UVM_TESTNAME=bp_sva_directed` — directed-тест SVA-сценариев L1.
+- L1 directed/random: `run UVM_TESTNAME=bp_loop_directed` (B02), `bp_pattern_directed`
+  (B03), `bp_callret_directed` (B04), `bp_alias_directed` (B07), `bp_reset_directed` (B09),
+  `bp_random_test SEED=<n> CYCLES=<n>` (B11), `bp_stress_test SEED=<n> CYCLES=<n>` (B12,
+  default 1M циклов; быстрый прогон `CYCLES=20000`); см. [bp_tests](./bp_tests.md).
 
 ## Core UVM: `scr1/tb/uvm/core/run.sh`
 

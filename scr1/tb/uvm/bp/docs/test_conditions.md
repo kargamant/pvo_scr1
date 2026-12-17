@@ -28,5 +28,18 @@ ISS (все поля, включая `trap`; точная длина поток�
 | `bpu_stress` | LFSR seed `0x1234`, 20000 итераций, вспомогательный вызов с циклом 4 итерации; ~302k инструкций; self-check `s2=108750`, `s3=1250`, `a0=0` | длинная ветвистая нагрузка, метрики MPKI/IPC, стабильность предсказания; реальный checksum self-check |
 | `bpu_rand1..12` | генератор `gen_bpu_random.py`, сиды 1..12; внешний цикл 40–120 итераций (в `rand1` — 57); случайная смесь taken/NT, forward-прыжков, RVC и вызовов; структурное завершение; `a0=0` — только маркер выхода | случайные комбинации классов, алиасинг, косвенные цели; проверка — ISS lock-step (содержательного self-check нет) |
 
+## L1 — листовые тесты (`tb/uvm/bp`, CO-01)
+
+| Тест (ID) | Конкретные условия | Проверка |
+|---|---|---|
+| `bp_smoke` (B01) | 12 циклов: reset, idle, BHT warm+read, BTB/IBTB train+query, RAS push/top/pop | RM-01 + table compare + SVA; 2568 проверок |
+| `bp_loop_directed` (B02) | 4×taken→11, затем taken/NT-выход 11→10→01→00; BTFN backward/forward/jal/c.beqz; BTB miss/train/hit/tag-miss | RM-01 + SVA (35 циклов) |
+| `bp_pattern_directed` (B03) | BHT TT/TN/NT/NN, alternating 6 пар, серия taken; BTB safe/unsafe cond и jump/rvclo | RM-01 + SVA (57 циклов) |
+| `bp_callret_directed` (B04) | RAS unmatched pop, push 1..6 (overflow), 7 pop, push+pop, flush; BTFN jal/jalr/c.jal/c.jr | RM-01 + SVA (51 цикл) |
+| `bp_alias_directed` (B07) | BTB near `0x200`/far `0x600`; BHT `0x400`/`0xC00`; IBTB `0x300`/`0x380`; hit/miss/overwrite | RM-01 + SVA (34 цикла) |
+| `bp_reset_directed` (B09) | train → reset 2 цикла → post-reset untrained/miss/empty → retrain | RM-01 + SVA (37 циклов) |
+| `bp_random_test` (B11) | LCG `SEED` (default 1), `CYCLES` (default 600), reset каждые 257 циклов | RM-01 + table compare; проверены SEED=1..4×1000 |
+| `bp_stress_test` (B12) | тот же LCG, default `CYCLES=1 000 000` (`SEED=7`); быстрый прогон `CYCLES=20000` | RM-01 + table compare; 20k — 181 788 проверок, 0 mismatches |
+
 Дополнительно: 56 ISA-претестов, wait-state sweep и trap/exception сценарии — предмет M3
 (см. план §4); в этот набор они не входят.
