@@ -678,7 +678,7 @@ end
 initial begin
     uvm_config_db #(virtual rip_if)::set(null, "*", "rip_vif", rip_vif);
     uvm_config_db #(virtual prog_if)::set(null, "*", "prog_vif", prog_vif);
-    run_test("bpu_l2_test");
+    run_test();
 end
 
 endmodule

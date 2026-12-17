@@ -92,6 +92,6 @@ module tb_bp_top;
 
     initial begin
         uvm_config_db #(virtual bp_if)::set(null, "*", "bp_vif", bp);
-        run_test("bp_smoke");
+        run_test();
     end
 endmodule

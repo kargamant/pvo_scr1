@@ -27,17 +27,17 @@ package bp_pkg;
         bit [31:0] btf_instr, btf_pc;
         bit        btf_vd, btf_bht_valid, btf_bht_taken;
 
-        // observed outputs
-        bit        bht_valid_o, bht_taken_o, bht_valid2_o, bht_taken2_o;
-        bit        btb_hit_o, btb_safe_o, btb_is_cond_o, btb_rvclo_o;
-        bit [31:0] btb_target_o;
-        bit [BPU_BHT_IDX_W-1:0] btb_bht_index_o;
-        bit        ibtb_hit_o;
-        bit [31:0] ibtb_target_o;
-        bit        ras_valid_o;
-        bit [31:0] ras_data_o;
-        bit        btf_predict_taken_o, btf_is_branch_o;
-        bit [31:0] btf_predict_pc_o;
+        // observed outputs: 4-state so X/Z from the DUT is preserved and compared
+        logic        bht_valid_o, bht_taken_o, bht_valid2_o, bht_taken2_o;
+        logic        btb_hit_o, btb_safe_o, btb_is_cond_o, btb_rvclo_o;
+        logic [31:0] btb_target_o;
+        logic [BPU_BHT_IDX_W-1:0] btb_bht_index_o;
+        logic        ibtb_hit_o;
+        logic [31:0] ibtb_target_o;
+        logic        ras_valid_o;
+        logic [31:0] ras_data_o;
+        logic        btf_predict_taken_o, btf_is_branch_o;
+        logic [31:0] btf_predict_pc_o;
 
         function new(string name = "bp_cycle"); super.new(name); endfunction
     endclass
@@ -287,10 +287,12 @@ package bp_pkg;
         `uvm_component_utils(bp_agent)
         uvm_sequencer #(bp_cycle) sqr;
         bp_driver drv;
+        bp_monitor mon;
         function new(string name, uvm_component parent); super.new(name, parent); endfunction
         function void build_phase(uvm_phase phase);
             sqr = uvm_sequencer #(bp_cycle)::type_id::create("sqr", this);
             drv = bp_driver::type_id::create("drv", this);
+            mon = bp_monitor::type_id::create("mon", this);
         endfunction
         function void connect_phase(uvm_phase phase);
             drv.seq_item_port.connect(sqr.seq_item_export);
@@ -300,19 +302,17 @@ package bp_pkg;
     class bp_env extends uvm_env;
         `uvm_component_utils(bp_env)
         bp_agent agt;
-        bp_monitor mon;
         bp_scoreboard sb;
         bp_coverage cov;
         function new(string name, uvm_component parent); super.new(name, parent); endfunction
         function void build_phase(uvm_phase phase);
             agt = bp_agent::type_id::create("agt", this);
-            mon = bp_monitor::type_id::create("mon", this);
             sb  = bp_scoreboard::type_id::create("sb", this);
             cov = bp_coverage::type_id::create("cov", this);
         endfunction
         function void connect_phase(uvm_phase phase);
-            mon.ap.connect(sb.analysis_export);
-            mon.ap.connect(cov.analysis_export);
+            agt.mon.ap.connect(sb.analysis_export);
+            agt.mon.ap.connect(cov.analysis_export);
         endfunction
     endclass
 
@@ -320,10 +320,6 @@ package bp_pkg;
     class bp_smoke_seq extends uvm_sequence #(bp_cycle);
         `uvm_object_utils(bp_smoke_seq)
         function new(string name = "bp_smoke_seq"); super.new(name); endfunction
-
-        task send_cycle();
-            // helper: create, start, finish one item with current fields
-        endtask
 
         task body();
             bp_cycle t;

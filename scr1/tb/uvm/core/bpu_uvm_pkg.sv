@@ -32,9 +32,9 @@ package bpu_uvm_pkg;
 
     class retire_item extends uvm_sequence_item;
         `uvm_object_utils(retire_item)
-        bit [31:0] pc, pc_next, rd_wdata;
-        bit [4:0]  rd_addr;
-        bit        trap;
+        logic [31:0] pc, pc_next, rd_wdata;
+        logic [4:0]  rd_addr;
+        logic        trap;
         function new(string name = "retire_item"); super.new(name); endfunction
         function string convert2string();
             return $sformatf("pc=0x%08h next=0x%08h rd=%0d data=0x%08h trap=%0b",
@@ -180,8 +180,9 @@ package bpu_uvm_pkg;
                 done = 1;
                 return;
             end
-            if (t.pc != m.pc || t.pc_next != m.pc_next ||
-                t.rd_addr != m.rd_addr || t.rd_wdata != m.rd_wdata) begin
+            // strict 4-state compare: an X/Z on any retired field is a mismatch
+            if (t.pc !== m.pc || t.pc_next !== m.pc_next ||
+                t.rd_addr !== m.rd_addr || t.rd_wdata !== m.rd_wdata) begin
                 n_err++;
                 if (n_err <= 10)
                     `uvm_error("L2", $sformatf("mismatch #%0d: dut %s | iss %s",

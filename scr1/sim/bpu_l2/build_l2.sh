@@ -29,3 +29,5 @@ rm -rf "$OUT/verilator"
 make -C "$OUT/verilator" -f Vscr1_top_tb_ahb.mk -j"$(nproc)" > "$OUT/mk.log" 2>&1 \
     || { echo "make failed"; tail -10 "$OUT/mk.log"; exit 1; }
 echo "built: $OUT/verilator/Vscr1_top_tb_ahb"
+git -C "$SCR1" rev-parse HEAD > "$OUT/verification_commit.txt" 2>/dev/null || true
+echo "baseline: design bpd@8b25359; verification commit $(git -C "$SCR1" rev-parse --short HEAD 2>/dev/null || echo n/a)"

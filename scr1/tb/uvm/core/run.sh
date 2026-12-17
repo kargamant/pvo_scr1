@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # run.sh - build and run the L2 core UVM testbench on xsim 2023.2.
 #   run.sh build
-#   run.sh run <image.hex> [+PRELOAD] [+UVM_VERBOSITY=...]
+#   run.sh run <image.hex> [PRELOAD] [UVM_VERBOSITY=...] [UVM_TESTNAME=...]
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 SCR1=$(cd "$HERE/../../.." && pwd)
@@ -32,14 +32,20 @@ build() {
     xelab -L uvm tb_top -s tb --sv_root "$OUT" --sv_lib libiss > xelab.log 2>&1 \
         || { echo "xelab failed"; tail -20 xelab.log; exit 1; }
     echo "built: $OUT"
+    git -C "$SCR1" rev-parse HEAD > "$OUT/verification_commit.txt" 2>/dev/null || true
 }
 
 run() {
     local hex=$1; shift
     cp "$hex" "$OUT/prog.hex"
     cd "$OUT"
-    local args=(--testplusarg "PROG=prog.hex")
-    for a in "$@"; do args+=(--testplusarg "$a"); done
+    local args=(--testplusarg "PROG=prog.hex") has_test=0
+    for a in "$@"; do
+        args+=(--testplusarg "$a")
+        case "$a" in UVM_TESTNAME=*) has_test=1 ;; esac
+    done
+    [ "$has_test" = 1 ] || args+=(--testplusarg "UVM_TESTNAME=bpu_l2_test")
+    echo "baseline: design bpd@8b25359; verification commit $(git -C "$SCR1" rev-parse --short HEAD 2>/dev/null || echo n/a)"
     xsim tb -R "${args[@]}"
 }
 
