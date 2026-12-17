@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# run_l2.sh - L2 architectural equivalence: DUT retire stream vs the ISS reference.
+#
+# For every test (a .hex in the TB build dir or an .elf image) it
+#   1) runs the DUT with -DSCR1_RVFI_TAP, logging the rvfi-lite retire stream,
+#   2) runs the ISS on the same image,
+#   3) diffs the two streams (pc, pc_next, rd_addr, rd_wdata, trap per instruction).
+#
+# Usage: run_l2.sh [-b <build_dir>] [-t <test_dir>] [-n <name>] [-k]
+#   -b  Verilator build dir (must be built with -DSCR1_RVFI_TAP)
+#   -t  dir with .hex or .elf images (default: scr1/build/bpu_tests)
+#   -n  run a single test name
+#   -k  keep going on failures (default: report and continue anyway)
+set -uo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd)
+SCR1=$(cd "$HERE/../.." && pwd)
+GCC=${HOST_CC:-cc}
+
+BUILD=""; TESTS=""; ONLY=""
+while getopts "b:t:n:kh" o; do case $o in
+  b) BUILD=$OPTARG ;; t) TESTS=$OPTARG ;; n) ONLY=$OPTARG ;;
+  k) ;; *) sed -n '2,16p' "$0"; exit 2 ;; esac; done
+[ -n "$BUILD" ] || BUILD=$(ls -dt "$SCR1"/build/l2 2>/dev/null | head -1)
+BUILD=$(cd "$BUILD" && pwd)
+[ -x "$BUILD/verilator/Vscr1_top_tb_ahb" ] || { echo "run_l2: no simulator in $BUILD" >&2; exit 2; }
+[ -n "$TESTS" ] || TESTS=$SCR1/build/bpu_tests
+TESTS=$(cd "$TESTS" && pwd)
+
+OBJCOPY=${RISCV_OBJCOPY:-riscv64-unknown-elf-objcopy}
+ISS=$BUILD/iss_main
+[ -x "$ISS" ] || "$GCC" -O2 -I"$SCR1/sim/rvfi_coverif" -o "$ISS" "$HERE/iss_main.c" "$SCR1/sim/rvfi_coverif/rv32_iss.c" || exit 2
+
+work=$BUILD/l2; mkdir -p "$work"
+names=""
+if [ -n "$ONLY" ]; then names=$ONLY; else
+  for f in "$TESTS"/*.elf; do [ -f "$f" ] && names="$names $(basename "$f" .elf)"; done
+  for f in "$TESTS"/*.hex; do n=$(basename "$f" .hex); case " $names " in *" $n "*) ;; *) names="$names $n" ;; esac; done
+fi
+
+pass=0; fail=0; failed=""
+for n in $names; do
+  hex=""
+  if [ -f "$TESTS/$n.hex" ]; then hex=$TESTS/$n.hex
+  elif [ -f "$TESTS/$n.elf" ]; then hex=$work/$n.hex; "$OBJCOPY" -O verilog "$TESTS/$n.elf" "$hex" || { failed="$failed $n"; fail=$((fail+1)); continue; }; fi
+  [ -n "$hex" ] || { failed="$failed $n"; fail=$((fail+1)); continue; }
+  echo "$n.hex" > "$work/ti.txt"; cp "$hex" "$BUILD/$n.hex"
+  ( cd "$BUILD" && timeout 900 ./verilator/Vscr1_top_tb_ahb \
+        +test_info="$work/ti.txt" +test_results="$work/res.txt" \
+        +imem_pattern=FFFFFFFF +dmem_pattern=FFFFFFFF \
+        +rvfi_log="$work/$n.dut.log" >/dev/null 2>&1 )
+  "$ISS" "$hex" --reset 0x200 --stop 0xf8 > "$work/$n.ref.log" 2>/dev/null
+  out=$(python3 "$HERE/l2_compare.py" "$work/$n.dut.log" "$work/$n.ref.log" 2>&1 | tail -2)
+  if echo "$out" | grep -q " 0 mismatches"; then
+    pass=$((pass+1)); echo "L2 PASS $n: $(echo "$out" | head -1)"
+  else
+    fail=$((fail+1)); failed="$failed $n"; echo "L2 FAIL $n:"; echo "$out" | sed 's/^/    /'
+  fi
+done
+echo "L2 summary: $pass passed, $fail failed${failed:+ (failed:$failed)}"
+[ "$fail" = 0 ]

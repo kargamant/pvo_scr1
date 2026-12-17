@@ -1,0 +1,443 @@
+// bp_pkg.sv - L1 block-level UVM environment for the SCR1 branch predictor.
+//
+// Structure: driver applies one stimulus cycle per sequence item; monitor samples the
+// interface every cycle; scoreboard compares the DUT against the RM-01 behavioural
+// reference model (bp_ref_pkg); coverage collects the skeleton functional bins.
+`include "uvm_macros.svh"
+`include "scr1_arch_description.svh"
+package bp_pkg;
+    import uvm_pkg::*;
+    import bp_ref_pkg::*;
+
+    localparam int unsigned BPU_BHT_IDX_W = 10;
+
+    //---------------------------------------------------------------- cycle item
+    class bp_cycle extends uvm_sequence_item;
+        `uvm_object_utils(bp_cycle)
+        // stimulus (inputs)
+        bit        rst_n;
+        bit [BPU_BHT_IDX_W-1:0] bht_rindex, bht_rindex2, bht_upd_index;
+        bit        bht_upd_vd, bht_upd_taken;
+        bit [31:0] btb_query_pc, btb_upd_pc, btb_upd_target;
+        bit        btb_upd_vd, btb_upd_safe, btb_upd_is_cond, btb_upd_rvclo;
+        bit [31:0] ibtb_query_pc, ibtb_upd_pc, ibtb_upd_target;
+        bit        ibtb_upd_vd;
+        bit        ras_flush, ras_push, ras_pop;
+        bit [31:0] ras_data_i;
+        bit [31:0] btf_instr, btf_pc;
+        bit        btf_vd, btf_bht_valid, btf_bht_taken;
+
+        // observed outputs
+        bit        bht_valid_o, bht_taken_o, bht_valid2_o, bht_taken2_o;
+        bit        btb_hit_o, btb_safe_o, btb_is_cond_o, btb_rvclo_o;
+        bit [31:0] btb_target_o;
+        bit [BPU_BHT_IDX_W-1:0] btb_bht_index_o;
+        bit        ibtb_hit_o;
+        bit [31:0] ibtb_target_o;
+        bit        ras_valid_o;
+        bit [31:0] ras_data_o;
+        bit        btf_predict_taken_o, btf_is_branch_o;
+        bit [31:0] btf_predict_pc_o;
+
+        function new(string name = "bp_cycle"); super.new(name); endfunction
+    endclass
+
+    //---------------------------------------------------------------- coverage
+    class bp_coverage extends uvm_subscriber #(bp_cycle);
+        `uvm_component_utils(bp_coverage)
+        int unsigned n_samples;
+        covergroup cg_bp_ops;
+            option.per_instance = 1;
+            cp_bht_upd:  coverpoint tr.bht_upd_vd  { bins off = {0}; bins on = {1}; }
+            cp_btb_upd:  coverpoint tr.btb_upd_vd  { bins off = {0}; bins on = {1}; }
+            cp_ibtb_upd: coverpoint tr.ibtb_upd_vd { bins off = {0}; bins on = {1}; }
+            cp_ras_op:   coverpoint {tr.ras_flush, tr.ras_push, tr.ras_pop} {
+                bins none = {3'b000}; bins push = {3'b100}; bins pop = {3'b010};
+                bins push_pop = {3'b110}; bins flush = {3'b001};
+            }
+            cp_btb_hit:   coverpoint tr.btb_hit_o  { bins miss = {0}; bins hit = {1}; }
+            cp_ibtb_hit:  coverpoint tr.ibtb_hit_o { bins miss = {0}; bins hit = {1}; }
+            cp_bht_valid: coverpoint tr.bht_valid_o { bins untrained = {0}; bins trained = {1}; }
+            cp_ras_valid: coverpoint tr.ras_valid_o { bins empty = {0}; bins valid = {1}; }
+            cp_btf_taken: coverpoint tr.btf_predict_taken_o { bins nt = {0}; bins taken = {1}; }
+            cp_rst:       coverpoint tr.rst_n { bins low = {0}; bins high = {1}; }
+        endgroup
+        bp_cycle tr;
+
+        function new(string name, uvm_component parent);
+            super.new(name, parent);
+            cg_bp_ops = new();
+        endfunction
+        function void write(bp_cycle t);
+            tr = t;
+            n_samples++;
+            cg_bp_ops.sample();
+        endfunction
+    endclass
+
+    //---------------------------------------------------------------- monitor
+    class bp_monitor extends uvm_monitor;
+        `uvm_component_utils(bp_monitor)
+        virtual bp_if vif;
+        uvm_analysis_port #(bp_cycle) ap;
+        function new(string name, uvm_component parent); super.new(name, parent); endfunction
+        function void build_phase(uvm_phase phase);
+            ap = new("ap", this);
+            if (!uvm_config_db #(virtual bp_if)::get(this, "", "bp_vif", vif))
+                `uvm_fatal("BP/MON", "no bp_vif in config_db")
+        endfunction
+        task run_phase(uvm_phase phase);
+            bp_cycle t;
+            forever begin
+                @(posedge vif.clk);
+                #1; // let sequential updates and combinational outputs settle
+                t = bp_cycle::type_id::create("t");
+                t.rst_n           = vif.rst_n;
+                t.bht_rindex      = vif.bht_rindex;
+                t.bht_rindex2     = vif.bht_rindex2;
+                t.bht_upd_vd      = vif.bht_upd_vd;
+                t.bht_upd_index   = vif.bht_upd_index;
+                t.bht_upd_taken   = vif.bht_upd_taken;
+                t.btb_query_pc    = vif.btb_query_pc;
+                t.btb_upd_vd      = vif.btb_upd_vd;
+                t.btb_upd_pc      = vif.btb_upd_pc;
+                t.btb_upd_target  = vif.btb_upd_target;
+                t.btb_upd_safe    = vif.btb_upd_safe;
+                t.btb_upd_is_cond = vif.btb_upd_is_cond;
+                t.btb_upd_rvclo   = vif.btb_upd_rvclo;
+                t.ibtb_query_pc   = vif.ibtb_query_pc;
+                t.ibtb_upd_vd     = vif.ibtb_upd_vd;
+                t.ibtb_upd_pc     = vif.ibtb_upd_pc;
+                t.ibtb_upd_target = vif.ibtb_upd_target;
+                t.ras_flush       = vif.ras_flush;
+                t.ras_push        = vif.ras_push;
+                t.ras_pop         = vif.ras_pop;
+                t.ras_data_i      = vif.ras_data_i;
+                t.btf_instr       = vif.btf_instr;
+                t.btf_pc          = vif.btf_pc;
+                t.btf_vd          = vif.btf_vd;
+                t.btf_bht_valid   = vif.btf_bht_valid;
+                t.btf_bht_taken   = vif.btf_bht_taken;
+                // observed outputs
+                t.bht_valid_o     = vif.bht_valid;
+                t.bht_taken_o     = vif.bht_taken;
+                t.bht_valid2_o    = vif.bht_valid2;
+                t.bht_taken2_o    = vif.bht_taken2;
+                t.btb_hit_o       = vif.btb_hit;
+                t.btb_target_o    = vif.btb_target;
+                t.btb_safe_o      = vif.btb_safe;
+                t.btb_is_cond_o   = vif.btb_is_cond;
+                t.btb_rvclo_o     = vif.btb_rvclo;
+                t.btb_bht_index_o = vif.btb_bht_index;
+                t.ibtb_hit_o      = vif.ibtb_hit;
+                t.ibtb_target_o   = vif.ibtb_target;
+                t.ras_valid_o     = vif.ras_valid;
+                t.ras_data_o      = vif.ras_data_o;
+                t.btf_predict_taken_o = vif.btf_predict_taken;
+                t.btf_predict_pc_o    = vif.btf_predict_pc;
+                t.btf_is_branch_o     = vif.btf_is_branch;
+                ap.write(t);
+            end
+        endtask
+    endclass
+
+    //---------------------------------------------------------------- scoreboard
+    class bp_scoreboard extends uvm_subscriber #(bp_cycle);
+        `uvm_component_utils(bp_scoreboard)
+        bp_ref_model m;
+        int unsigned n_checks, n_err;
+
+        function new(string name, uvm_component parent); super.new(name, parent); endfunction
+        function void build_phase(uvm_phase phase);
+            m = new();
+            m.reset();
+        endfunction
+
+        function void chk(bit cond, string msg);
+            n_checks++;
+            if (!cond) begin
+                n_err++;
+                if (n_err <= 20) `uvm_error("BP/SB", msg)
+            end
+        endfunction
+
+        function void write(bp_cycle t);
+            bit e_v, e_v2, e_t, e_t2;
+            bit e_hit, e_safe, e_cond, e_rvclo;
+            bit [31:0] e_target;
+            bit [BPU_BHT_IDX_W-1:0] e_bidx;
+            bit e_ihit;
+            bit [31:0] e_itarget;
+            bp_ref_model::btf_result_t er;
+
+            // sequential state update at this clock edge
+            if (!t.rst_n) begin
+                m.reset();
+            end else begin
+                if (t.bht_upd_vd)
+                    m.bht_update(t.bht_upd_index, t.bht_upd_taken);
+                if (t.btb_upd_vd)
+                    m.btb_update(t.btb_upd_pc, t.btb_upd_target, t.btb_upd_safe,
+                                 t.btb_upd_is_cond, t.btb_upd_rvclo);
+                if (t.ibtb_upd_vd)
+                    m.ibtb_update(t.ibtb_upd_pc, t.ibtb_upd_target);
+                m.ras_update(t.ras_flush, t.ras_push, t.ras_pop, t.ras_data_i);
+            end
+
+            // BHT read port 1
+            m.bht_read(t.bht_rindex, e_v, e_t);
+            chk(t.bht_valid_o === e_v, $sformatf("BHT valid: dut=%b exp=%b (idx=%0d)", t.bht_valid_o, e_v, t.bht_rindex));
+            if (e_v) chk(t.bht_taken_o === e_t, $sformatf("BHT taken: dut=%b exp=%b (idx=%0d)", t.bht_taken_o, e_t, t.bht_rindex));
+            // BHT read port 2
+            m.bht_read(t.bht_rindex2, e_v2, e_t2);
+            chk(t.bht_valid2_o === e_v2, $sformatf("BHT2 valid: dut=%b exp=%b (idx=%0d)", t.bht_valid2_o, e_v2, t.bht_rindex2));
+            if (e_v2) chk(t.bht_taken2_o === e_t2, $sformatf("BHT2 taken: dut=%b exp=%b (idx=%0d)", t.bht_taken2_o, e_t2, t.bht_rindex2));
+
+            // BTB query
+            m.btb_read(t.btb_query_pc, e_hit, e_target, e_safe, e_cond, e_rvclo, e_bidx);
+            chk(t.btb_hit_o === e_hit, $sformatf("BTB hit: dut=%b exp=%b (pc=%08h)", t.btb_hit_o, e_hit, t.btb_query_pc));
+            if (e_hit) begin
+                chk(t.btb_target_o === e_target, $sformatf("BTB target: dut=%08h exp=%08h", t.btb_target_o, e_target));
+                chk(t.btb_safe_o === e_safe, $sformatf("BTB safe: dut=%b exp=%b", t.btb_safe_o, e_safe));
+                chk(t.btb_is_cond_o === e_cond, $sformatf("BTB is_cond: dut=%b exp=%b", t.btb_is_cond_o, e_cond));
+                chk(t.btb_rvclo_o === e_rvclo, $sformatf("BTB rvclo: dut=%b exp=%b", t.btb_rvclo_o, e_rvclo));
+                chk(t.btb_bht_index_o === e_bidx, $sformatf("BTB bht_index: dut=%0d exp=%0d", t.btb_bht_index_o, e_bidx));
+            end
+
+            // IBTB query
+            m.ibtb_read(t.ibtb_query_pc, e_ihit, e_itarget);
+            chk(t.ibtb_hit_o === e_ihit, $sformatf("IBTB hit: dut=%b exp=%b (pc=%08h)", t.ibtb_hit_o, e_ihit, t.ibtb_query_pc));
+            if (e_ihit) chk(t.ibtb_target_o === e_itarget, $sformatf("IBTB target: dut=%08h exp=%08h", t.ibtb_target_o, e_itarget));
+
+            // RAS outputs
+            chk(t.ras_valid_o === m.ras_valid[0], $sformatf("RAS valid: dut=%b exp=%b", t.ras_valid_o, m.ras_valid[0]));
+            if (m.ras_valid[0]) chk(t.ras_data_o === m.ras_ra[0], $sformatf("RAS data: dut=%08h exp=%08h", t.ras_data_o, m.ras_ra[0]));
+
+            // BTFN combinational prediction
+            er = m.btfn_eval(t.btf_instr, t.btf_pc, t.btf_vd, t.btf_bht_valid, t.btf_bht_taken);
+            chk(t.btf_predict_taken_o === er.taken, $sformatf("BTFN taken: dut=%b exp=%b (instr=%08h pc=%08h)", t.btf_predict_taken_o, er.taken, t.btf_instr, t.btf_pc));
+            chk(t.btf_predict_pc_o === er.target, $sformatf("BTFN target: dut=%08h exp=%08h", t.btf_predict_pc_o, er.target));
+            chk(t.btf_is_branch_o === er.is_branch, $sformatf("BTFN is_branch: dut=%b exp=%b", t.btf_is_branch_o, er.is_branch));
+        endfunction
+
+        function void report_phase(uvm_phase phase);
+            `uvm_info("BP/SB", $sformatf("%0d checks, %0d mismatches", n_checks, n_err), UVM_LOW)
+        endfunction
+    endclass
+
+    //---------------------------------------------------------------- driver
+    class bp_driver extends uvm_driver #(bp_cycle);
+        `uvm_component_utils(bp_driver)
+        virtual bp_if vif;
+        function new(string name, uvm_component parent); super.new(name, parent); endfunction
+        function void build_phase(uvm_phase phase);
+            if (!uvm_config_db #(virtual bp_if)::get(this, "", "bp_vif", vif))
+                `uvm_fatal("BP/DRV", "no bp_vif in config_db")
+        endfunction
+        task run_phase(uvm_phase phase);
+            bp_cycle t;
+            // deterministic time-0 defaults: reset active, all stimulus idle
+            vif.rst_n        <= 1'b0;
+            vif.bht_rindex   <= '0; vif.bht_rindex2 <= '0; vif.bht_upd_index <= '0;
+            vif.bht_upd_vd   <= 1'b0; vif.bht_upd_taken <= 1'b0;
+            vif.btb_query_pc <= '0; vif.btb_upd_vd <= 1'b0; vif.btb_upd_pc <= '0;
+            vif.btb_upd_target <= '0; vif.btb_upd_safe <= 1'b0; vif.btb_upd_is_cond <= 1'b0;
+            vif.btb_upd_rvclo <= 1'b0;
+            vif.ibtb_query_pc <= '0; vif.ibtb_upd_vd <= 1'b0; vif.ibtb_upd_pc <= '0;
+            vif.ibtb_upd_target <= '0;
+            vif.ras_flush <= 1'b0; vif.ras_push <= 1'b0; vif.ras_pop <= 1'b0; vif.ras_data_i <= '0;
+            vif.btf_instr <= '0; vif.btf_pc <= '0; vif.btf_vd <= 1'b0;
+            vif.btf_bht_valid <= 1'b0; vif.btf_bht_taken <= 1'b0;
+            forever begin
+                seq_item_port.get_next_item(t);
+                @(negedge vif.clk);
+                vif.rst_n            <= t.rst_n;
+                vif.bht_rindex       <= t.bht_rindex;
+                vif.bht_rindex2      <= t.bht_rindex2;
+                vif.bht_upd_vd       <= t.bht_upd_vd;
+                vif.bht_upd_index    <= t.bht_upd_index;
+                vif.bht_upd_taken    <= t.bht_upd_taken;
+                vif.btb_query_pc     <= t.btb_query_pc;
+                vif.btb_upd_vd       <= t.btb_upd_vd;
+                vif.btb_upd_pc       <= t.btb_upd_pc;
+                vif.btb_upd_target   <= t.btb_upd_target;
+                vif.btb_upd_safe     <= t.btb_upd_safe;
+                vif.btb_upd_is_cond  <= t.btb_upd_is_cond;
+                vif.btb_upd_rvclo    <= t.btb_upd_rvclo;
+                vif.ibtb_query_pc    <= t.ibtb_query_pc;
+                vif.ibtb_upd_vd      <= t.ibtb_upd_vd;
+                vif.ibtb_upd_pc      <= t.ibtb_upd_pc;
+                vif.ibtb_upd_target  <= t.ibtb_upd_target;
+                vif.ras_flush        <= t.ras_flush;
+                vif.ras_push         <= t.ras_push;
+                vif.ras_pop          <= t.ras_pop;
+                vif.ras_data_i       <= t.ras_data_i;
+                vif.btf_instr        <= t.btf_instr;
+                vif.btf_pc           <= t.btf_pc;
+                vif.btf_vd           <= t.btf_vd;
+                vif.btf_bht_valid    <= t.btf_bht_valid;
+                vif.btf_bht_taken    <= t.btf_bht_taken;
+                seq_item_port.item_done();
+            end
+        endtask
+    endclass
+
+    //---------------------------------------------------------------- agent / env
+    class bp_agent extends uvm_agent;
+        `uvm_component_utils(bp_agent)
+        uvm_sequencer #(bp_cycle) sqr;
+        bp_driver drv;
+        function new(string name, uvm_component parent); super.new(name, parent); endfunction
+        function void build_phase(uvm_phase phase);
+            sqr = uvm_sequencer #(bp_cycle)::type_id::create("sqr", this);
+            drv = bp_driver::type_id::create("drv", this);
+        endfunction
+        function void connect_phase(uvm_phase phase);
+            drv.seq_item_port.connect(sqr.seq_item_export);
+        endfunction
+    endclass
+
+    class bp_env extends uvm_env;
+        `uvm_component_utils(bp_env)
+        bp_agent agt;
+        bp_monitor mon;
+        bp_scoreboard sb;
+        bp_coverage cov;
+        function new(string name, uvm_component parent); super.new(name, parent); endfunction
+        function void build_phase(uvm_phase phase);
+            agt = bp_agent::type_id::create("agt", this);
+            mon = bp_monitor::type_id::create("mon", this);
+            sb  = bp_scoreboard::type_id::create("sb", this);
+            cov = bp_coverage::type_id::create("cov", this);
+        endfunction
+        function void connect_phase(uvm_phase phase);
+            mon.ap.connect(sb.analysis_export);
+            mon.ap.connect(cov.analysis_export);
+        endfunction
+    endclass
+
+    //---------------------------------------------------------------- smoke sequence
+    class bp_smoke_seq extends uvm_sequence #(bp_cycle);
+        `uvm_object_utils(bp_smoke_seq)
+        function new(string name = "bp_smoke_seq"); super.new(name); endfunction
+
+        task send_cycle();
+            // helper: create, start, finish one item with current fields
+        endtask
+
+        task body();
+            bp_cycle t;
+            // reset: 3 cycles low
+            repeat (3) begin
+                t = bp_cycle::type_id::create("t");
+                start_item(t);
+                t.rst_n = 1'b0;
+                finish_item(t);
+            end
+            // idle after reset: BHT/BTB/IBTB/RAS outputs clean, no updates
+            t = bp_cycle::type_id::create("t");
+            start_item(t);
+            t.rst_n = 1'b1;
+            t.bht_rindex = '0; t.bht_rindex2 = '0;
+            t.btb_query_pc = 32'h0000_0200;
+            t.ibtb_query_pc = 32'h0000_0300;
+            t.btf_instr = 32'h0080_006f; // jal x0, +8
+            t.btf_pc = 32'h0000_0200; t.btf_vd = 1'b1;
+            finish_item(t);
+
+            // one fetch-like query: BTFN static JAL taken, BHT untrained, BTB/IBTB miss, RAS empty
+            t = bp_cycle::type_id::create("t");
+            start_item(t);
+            t.rst_n = 1'b1;
+            t.bht_rindex = 10'h100; t.bht_rindex2 = 10'h140;
+            t.btb_query_pc = 32'h0000_0200;
+            t.ibtb_query_pc = 32'h0000_0200;
+            t.btf_instr = 32'h0080_006f; t.btf_pc = 32'h0000_0200; t.btf_vd = 1'b1;
+            t.btf_bht_valid = 1'b0; t.btf_bht_taken = 1'b0;
+            finish_item(t);
+
+            // BHT warm start: first taken outcome -> weak taken; read in the same cycle
+            t = bp_cycle::type_id::create("t");
+            start_item(t);
+            t.rst_n = 1'b1;
+            t.bht_upd_vd = 1'b1; t.bht_upd_index = 10'h100; t.bht_upd_taken = 1'b1;
+            t.bht_rindex = 10'h100; t.bht_rindex2 = 10'h100;
+            t.btb_query_pc = 32'h0000_0200; t.ibtb_query_pc = 32'h0000_0200;
+            t.btf_instr = 32'h0000_0463; t.btf_pc = 32'h0000_0200; t.btf_vd = 1'b1;
+            t.btf_bht_valid = 1'b0; t.btf_bht_taken = 1'b0;
+            finish_item(t);
+
+            // BTB train + query: pc 0x200 -> target 0x208, safe, conditional, bht_index 0x100
+            t = bp_cycle::type_id::create("t");
+            start_item(t);
+            t.rst_n = 1'b1;
+            t.bht_rindex = 10'h100; t.bht_rindex2 = 10'h100;
+            t.btb_upd_vd = 1'b1; t.btb_upd_pc = 32'h0000_0200;
+            t.btb_upd_target = 32'h0000_0208; t.btb_upd_safe = 1'b1;
+            t.btb_upd_is_cond = 1'b1; t.btb_upd_rvclo = 1'b0;
+            t.btb_query_pc = 32'h0000_0200;
+            t.ibtb_query_pc = 32'h0000_0300;
+            t.btf_instr = 32'h0000_0463; t.btf_pc = 32'h0000_0200; t.btf_vd = 1'b1;
+            t.btf_bht_valid = 1'b1; t.btf_bht_taken = 1'b1;
+            finish_item(t);
+
+            // IBTB train + query: pc 0x300 -> target 0x380
+            t = bp_cycle::type_id::create("t");
+            start_item(t);
+            t.rst_n = 1'b1;
+            t.ibtb_upd_vd = 1'b1; t.ibtb_upd_pc = 32'h0000_0300;
+            t.ibtb_upd_target = 32'h0000_0380;
+            t.ibtb_query_pc = 32'h0000_0300;
+            t.btb_query_pc = 32'h0000_0400;
+            finish_item(t);
+
+            // RAS push 0xABC
+            t = bp_cycle::type_id::create("t");
+            start_item(t);
+            t.rst_n = 1'b1;
+            t.ras_push = 1'b1; t.ras_data_i = 32'h0000_0ABC;
+            finish_item(t);
+
+            // RAS top visible
+            t = bp_cycle::type_id::create("t");
+            start_item(t);
+            t.rst_n = 1'b1;
+            finish_item(t);
+
+            // RAS pop -> empty
+            t = bp_cycle::type_id::create("t");
+            start_item(t);
+            t.rst_n = 1'b1;
+            t.ras_pop = 1'b1;
+            finish_item(t);
+
+            // idle one more cycle
+            t = bp_cycle::type_id::create("t");
+            start_item(t);
+            t.rst_n = 1'b1;
+            finish_item(t);
+        endtask
+    endclass
+
+    //---------------------------------------------------------------- tests
+    class bp_smoke extends uvm_test;
+        `uvm_component_utils(bp_smoke)
+        bp_env e;
+        function new(string name, uvm_component parent); super.new(name, parent); endfunction
+        function void build_phase(uvm_phase phase);
+            e = bp_env::type_id::create("e", this);
+        endfunction
+        task run_phase(uvm_phase phase);
+            bp_smoke_seq seq;
+            phase.raise_objection(this);
+            seq = bp_smoke_seq::type_id::create("seq");
+            seq.start(e.agt.sqr);
+            #100ns;
+            if (e.sb.n_err == 0 && e.sb.n_checks > 0)
+                `uvm_info("BP_SMOKE", $sformatf("PASS: %0d checks, 0 mismatches", e.sb.n_checks), UVM_NONE)
+            else
+                `uvm_error("BP_SMOKE", $sformatf("FAIL: %0d checks, %0d mismatches", e.sb.n_checks, e.sb.n_err))
+            phase.drop_objection(this);
+        endtask
+    endclass
+endpackage

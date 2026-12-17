@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# run.sh - build and run the L1 block-level UVM predictor environment on xsim 2023.2.
+#   run.sh build
+#   run.sh run [UVM_VERBOSITY=UVM_LOW] [extra plusargs]
+set -euo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd)
+SCR1=$(cd "$HERE/../../.." && pwd)
+OUT=${OUT:-$SCR1/build/uvm_bp}
+: "${VIVADO_SETTINGS:=/home/toast/Vivado_2023/Vivado/2023.2/settings64.sh}"
+# shellcheck disable=SC1090
+source "$VIVADO_SETTINGS" >/dev/null 2>&1
+
+build() {
+    mkdir -p "$OUT"; cd "$OUT"
+    rm -rf xsim.dir *.log
+    xvlog -sv --relax -L uvm -d SCR1_CFG_RV32IMC_MAX \
+        -i "$SCR1/src/includes" -i "$HERE" \
+        "$SCR1/src/core/pipeline/scr1_pipe_bht.sv" \
+        "$SCR1/src/core/pipeline/scr1_pipe_btb.sv" \
+        "$SCR1/src/core/pipeline/scr1_pipe_ibtb.sv" \
+        "$SCR1/src/core/pipeline/scr1_pipe_ras.sv" \
+        "$SCR1/src/core/pipeline/scr1_pipe_bpred.sv" \
+        "$HERE/bp_if.sv" "$HERE/bp_ref_pkg.sv" "$HERE/bp_pkg.sv" "$HERE/tb_bp_top.sv" \
+        > xvlog.log 2>&1 || { echo "xvlog failed"; tail -20 xvlog.log; exit 1; }
+    xelab -L uvm tb_bp_top -s tb --relax > xelab.log 2>&1 \
+        || { echo "xelab failed"; tail -25 xelab.log; exit 1; }
+    echo "built: $OUT"
+}
+
+run() {
+    cd "$OUT"
+    local args=()
+    for a in "$@"; do args+=(--testplusarg "$a"); done
+    xsim tb -R "${args[@]}"
+}
+
+case ${1:-} in
+    build) build ;;
+    run)   shift; run "$@" ;;
+    *) sed -n '2,6p' "$0"; exit 2 ;;
+esac
