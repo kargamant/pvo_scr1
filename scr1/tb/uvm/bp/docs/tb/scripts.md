@@ -94,12 +94,12 @@ scr1/sim/bpu_l2/run_l2.sh -t <tests_dir> -n <name>
 - Переменные: `VERILATOR`, `RISCV_OBJCOPY` (для `.elf`), `HOST_CC` (для `iss_main`),
   `ALLOW_COMMIT_MISMATCH`, `IMEM_PATTERN`/`DMEM_PATTERN` (32-битные AHB wait-state маски,
   по умолчанию `FFFFFFFF` = без задержек).
-- По умолчанию `BUILD=scr1/build/l2`, `TESTS=scr1/build/bpu_tests` (27 тестов).
+- По умолчанию `BUILD=scr1/build/l2`, `TESTS=scr1/build/bpu_tests` (28 тестов).
 
 ### Wait-state sweep (T-C27 / TP-072)
 
 ```bash
-bash scr1/sim/bpu_l2/run_l2_sweep.sh                      # 6 dmem-паттернов × 27 тестов
+bash scr1/sim/bpu_l2/run_l2_sweep.sh                      # 6 dmem-паттернов × 28 тестов
 bash scr1/sim/bpu_l2/run_l2_sweep.sh -n bpu_safe          # быстрый прогон одного теста
 SWEEP_IMEM=1 bash scr1/sim/bpu_l2/run_l2_sweep.sh         # дополнительно imem-паттерны
 ```
@@ -108,7 +108,7 @@ SWEEP_IMEM=1 bash scr1/sim/bpu_l2/run_l2_sweep.sh         # дополнител
 `7FFFFFFF`, `FFFFFEFE`, `00000000` — immediate-ack, чередования, burst+stall, stall+burst,
 random-ack) через тот же строгий lock-step-гейт; архитектурный retire-поток должен быть
 идентичен при любых wait states. `IMEM_PATTERN` по умолчанию `FFFFFFFF` (I-side sweep
-включается `SWEEP_IMEM=1`, см. план §4.1/T-C27). Полный 6×27 sweep — регрессионный
+включается `SWEEP_IMEM=1`, см. план §4.1/T-C27). Полный 6×28 sweep — регрессионный
 прогон (несколько минут).
 
 ## ISA pretests (T-C26): `build_isa_tests.sh`, `run_isa.sh`
@@ -133,7 +133,7 @@ bash scr1/sim/bpu_l2/run_isa.sh         # 56 ISA: DUT vs ISS в full-trap реж
 
 ```bash
 RISCV_GCC=riscv-none-elf-gcc RISCV_OBJCOPY=riscv-none-elf-objcopy \
-  bash scr1/sim/build_bpu_tests.sh          # -> scr1/build/bpu_tests (27 тестов)
+  bash scr1/sim/build_bpu_tests.sh          # -> scr1/build/bpu_tests (28 тестов)
 ```
 
 `build_bpu_tests.sh` собирает `sim/tests/bpu/*.S` (crt.S + link.ld, без libc); xpack-тулчейн

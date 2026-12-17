@@ -752,11 +752,11 @@ RM-01 checkers, core SVA and ISS lock-step; they are not re-implemented as leaf-
 |---|---|---|
 | BPU-T-B05 | `bpu_safe`, `bpu_btb_alias`, `bpu_entered_high`, `bpu_straddle` | BTB hit/miss/tag/safe/class fields, steer request, steer commit/misfetch |
 | BPU-T-B06 | `bpu_rvclo`, `bpu_straddle`, `bpu_midword`, `bpu_entered_high`, `bpu_rvc_loop` | RVC/RVI transfer classes, halfword PCs/targets, straddle, entered-high |
-| BPU-T-B08 | `bpu_btb_alias`, `bpu_straddle`, `bpu_rvclo`, `bpu_rand*` (mispredict/recovery runs) | wrong-path fetch/recovery, no stale predictor training, architectural equality |
+| BPU-T-B08 | `bpu_btb_alias`, `bpu_straddle`, `bpu_rvclo`, `bpu_alias_loop`, `bpu_misfetch`, `bpu_rand*` (mispredict/recovery runs) | wrong-path fetch/recovery, no stale predictor training, architectural equality |
 | BPU-T-B13 | leaf IBTB unit + `bpu_ibtb`, `bpu_indirect` (harness) | IBTB hit/miss, halfword index/tag, training, RAS priority/wrong-target recovery |
 | BPU-T-B14 | `bpu_straddle` (harness) | RVI straddle arm/apply, target alignment, commit squash, no steer on redirect |
 | BPU-T-B15 | `bpu_rvclo`, `bpu_entered_high` (harness) | RVC-low entered-high gate, steer marking, commit squash, alignment |
-| BPU-T-B16 | `bpu_safe`, `bpu_rvclo`, `bpu_straddle`, `bpu_btb_alias` (harness) + A-034..036 | steer class x outcome matrix, no double steer/conflict |
+| BPU-T-B16 | `bpu_safe`, `bpu_rvclo`, `bpu_straddle`, `bpu_btb_alias`, `bpu_misfetch` (harness) + A-034..036 | steer class x outcome matrix, no double steer/conflict |
 
 B01–B04, B07, B09–B12 remain L1 leaf tests (`bp/uvm/bp`); B10 (trace replay, P2) is an offline
 RM-01 replay of captured predictor events. The full L1/L2 status is tracked in the verification

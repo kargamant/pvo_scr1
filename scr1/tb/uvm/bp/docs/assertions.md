@@ -91,7 +91,7 @@ hits/fails).
 | BPU-A-013 | Ядро: `btb_steer_req`, `q_flush_req`, `bp_steer_commit/misfetch`, `q_steered*_head`, `head_consumed`, `btf_is_branch` | Steer не флашит очередь; слово ветви доставляется к голове с маркером и коммитится/misfetch | SVA (2 свойства) | `cp_bpu_a_013` + `cov_c[13]` | 198/0; 198/0; 198/0; 5/0 |
 | BPU-A-014 | Ядро: `sh_*` (теневой FIFO), `steer_resp/rvclo/straddle/unal`, `straddle_tgt_unal_resp`, `q_wr_en/full/none`, `q_wptr`, `q_steered*_vec` | Флаг steer привязан ровно к слову запроса: голова FIFO совпадает с теневым FIFO; маркеры записи в очередь равны флагам ответа (full — обе половины, HI — записанная) | SVA + теневой FIFO | `cp_bpu_a_014` + `cov_c[14]` | 200/0; 200/0; 199/0; 10/0 |
 | BPU-A-015 | Ядро: `bp_redirect_req`, `head_consumed/vd/err`, независимый декод `head_instr`, `bp_any_taken/target`, `pc_new_req_i2/i2`, `btf_taken`, `bp_steer_misfetch` | Редирект по предсказанию taken только для валидной управляющей инструкции на голове; для misfetch — not-taken; цель = `any_target`/seq | SVA | `cp_bpu_a_015` + `cov_c[15]` | 10/0; 10/0; 10/0; 22/0 |
-| BPU-A-016 | Ядро: `bp_steer_misfetch`, `bp_predict_taken/any_taken`, `pc_new_i2`, `bp_seq_pc`, `head_pc/rvc` | Steered-голова с предсказанием not-taken редиректит на последовательный PC с учётом RVC (+2/+4) | SVA | `cp_bpu_a_016` + `cov_c[16]` | **0 попаданий во всех прогонах** (см. «Остатки») |
+| BPU-A-016 | Ядро: `bp_steer_misfetch`, `bp_predict_taken/any_taken`, `pc_new_i2`, `bp_seq_pc`, `head_pc/rvc` | Steered-голова с предсказанием not-taken редиректит на последовательный PC с учётом RVC (+2/+4) | SVA | `cp_bpu_a_016` + `cov_c[16]` | **покрыто `bpu_misfetch`**: hits=1, fails=0; 82 инструкции, 117 циклов, 0 mismatches, SVA failures=0 |
 | BPU-A-017 | Ядро: `exu_redirect`, `bp_redirect_req`, `btb_steer_req`, `btb_straddle_arm`, `straddle_apply`, `pc_new_i2 == exu_redirect_pc` | EXU-редирект подавляет предсказательный редирект/steer в том же такте и выигрывает цель | SVA | `cp_bpu_a_017` + `cov_c[17]`; деталь conflict | 4/0; 4/0; 4/0; 12/0 |
 | BPU-A-018 | Ядро: `exu_redirect`, `exu_queue_vd`, `branch/jump_req`, `mispredict`, `jb_taken/new_pc`, `exu_pc`, `instr_rvc`, `exu_redirect_pc` | Цель редиректа промаха = взятая цель или последовательный PC (RVC-aware), адрес полуword-выровнен | SVA | `cp_bpu_a_018` + `cov_c[18]`, детали taken/seq | 3/0; 3/0; 3/0; 11/0 |
 | BPU-A-019 | L1: `bp.ras_*`, `state.ras_valid/ra`; функции сдвига | Согласованность top/valid; push/overflow/pop/pop-empty/push+pop/flush по политике §2.4(8) | SVA (6 свойств + функции) | `cp_bpu_a_019` + `cov_l1[19]`, детали push/pop/pushpop/pop_empty/flush/overflow | smoke 2/0 (push,pop); directed 13/0 (все 6 сценариев) |
@@ -205,13 +205,8 @@ RTL в `<repo-root>/pvo_verif_bpd` не менялся; мутации внос�
 1. **Cover property** в xsim 2023.2 не исполняется (см. выше) — в симуляции используются
    процедурные счётчики; `cover property` оставлены в исходниках для инструментов, которые
    их поддерживают (формальные/покрытийные flow). Это планируемый fallback A-07/A-08.
-2. **BPU-A-016 (steer misfetch)** реализовано SVA, но **не покрыто** ни одним из
-   существующих тестов (`hits=0` в `bp_*`, `bpu_*`, `bpu_rand1..6`, `bpu_stress`).
-   Сценарий требует, чтобы BHT-чтение на голове отличалось от fetch-side чтения при
-   steer (в частности, обновление BHT между выборкой и головой, например через алиасинг
-   индекса BHT или несовпадение класса/индекса в одном слове). Нужен directed-тест
-   (в `scr1/sim/tests/**`, вне зоны этого изменения); свойство готово и не даёт ложных
-   срабатываний. Отмечено как остаток M2.
+2. **BPU-A-016 (steer misfetch)** — покрыто directed-тестом `bpu_misfetch` (hits=1, fails=0). Механизм — не BHT-алиас, а halfword/BHT-index bit1 mismatch: слово 0x2000 перекрывает RVI-ветвь T (safe, stored bht_index с bit1=0) и RVC-ветвь A в старшей половине (head PC 0x2002, индекс с bit1=1); цепочка BTB-steer через JAL забирает слово с entered_high и pc_new_req=0, A предсказывается NT на голове при taken на fetch → `bp_steer_misfetch`. Алиасный flip между fetch и head невозможен: MSB BHT меняет только mispredict-ветвь, её EXU-редирект флашит очередь в том же такте, что и BHT-write. Подробности — в шапке `bpu_misfetch.S`.
+
 3. **BPU-A-028, ветка «запрос удерживается до ack»**: `req_no_ack=0` во всех прогонах,
    т.к. TB-модель памяти в core-окружении всегда отвечает ack (`imem_req_ack_stall =
    0xFFFFFFFF`). Условие «ответ требует запроса» проверяется и покрыто (`A-028 hits>0`);

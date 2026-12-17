@@ -109,15 +109,15 @@ flowchart LR
 | L1 SVA-набор (A-001..011,019,031,032) + `bp_sva_directed` | PASS: 2967 проверок, 0 расхождений, `BPU_SVA_SUMMARY L1 failures=0` |
 | RM-01: конфигурируемая модель и `bp_cfg` | Реализовано; дефолтная конфигурация BHT 1024/10, BTB 256/8, IBTB 64/6, RAS 4 |
 | Core-харнесс: независимый RM-01 (обучение из retire-состояния EXU, RAS из head-инструкции), запросы BTF/BHT/BTB/IBTB/RAS, combined prediction, steer request/outcome, redirect | PASS (0 mismatches, SVA failures=0) на `bpu_safe`, `bpu_rvclo`, `bpu_straddle`, `bpu_entered_high`, `bpu_midword`, `bpu_ibtb`, `bpu_btb_alias`, `bpu_ras`, `bpu_trap`, `bpu_alias_loop`, `bpu_indirect`, `bpu_rvc_loop`, `bpu_bht_weak`, `bpu_rand1`, `bpu_rand2`; 2.5k–93k проверок на тест |
-| Core SVA (A-012..018,020..030,032..036) | PASS, 0 failures на всех перечисленных прогонах; A-016 (steer misfetch) пока без cover-попаданий |
-| L2 lock-step (27 тестов, строгий компаратор) | 27/27 PASS: точная длина потока, все поля включая `trap`, trap tail от `0x1C0` до `SIM_EXIT`, TB PASS (`a0==0`), `simrc==0`, commit check; добавлены `bpu_trap` и `bpu_alias_loop` |
+| Core SVA (A-012..018,020..030,032..036) | PASS, 0 failures на всех перечисленных прогонах; A-016 (steer misfetch) покрыт `bpu_misfetch` (hits=1) |
+| L2 lock-step (28 тестов, строгий компаратор) | 28/28 PASS: точная длина потока, все поля включая `trap`, trap tail от `0x1C0` до `SIM_EXIT`, TB PASS (`a0==0`), `simrc==0`, commit check; добавлены `bpu_trap`, `bpu_alias_loop`, `bpu_misfetch` |
 | Core UVM: `PRELOAD` и активная загрузка через `prog_if` | Оба режима проверены на `bpu_safe`: `PRELOAD=1024` слова; без `PRELOAD` — 1024 слова через sequencer при удерживаемом reset, 0 mismatches, 0 SVA failures; `a0==0` проверяется на завершении |
 | Полная модель покрытия 13 CG (Appendix B) | Реализована в `bp_cov_pkg.sv` (13 CG / 84 CP / 39 cross / 962 бина: 957 по плану + `cp_head_src.ibtb` с cross +2 и `cp_bht_next` +2); подключена в `bp_pred_monitor`; 15 прогонов: 0 mismatches, SVA 0, покрытие сэмплируется (30–57% avg CG на прогон, 257–439 бинов; merged DB/waivers — M6). Детали и ограничения — [bp_coverage](./tb/bp_coverage.md) |
-| SVA (36) и formal (14) | SVA BPU-A-001..036 реализованы на L1 и ядре; 0 отказов на всех обязательных прогонах; A-016 (steer misfetch) пока без cover-попаданий. Formal M4 (`bpd_docs/formal/`) — в работе (листовые митеры BHT/BTB/IBTB/RAS, отчёт после завершения) |
+| SVA (36) и formal (14) | SVA BPU-A-001..036 реализованы на L1 и ядре; 0 отказов на всех обязательных прогонах; A-016 (steer misfetch) покрыт `bpu_misfetch` (hits=1). Formal M4 (`bpd_docs/formal/`) — в работе (листовые митеры BHT/BTB/IBTB/RAS, отчёт после завершения) |
 | L1 leaf directed/random (B02–B04, B07, B09, B11, B12) — [`bp_tests_pkg`](./tb/bp_tests.md) | Реализованы; все PASS (0 mismatches, SVA failures=0). B07 расширен до 4-way BTB-алиасинга; `bp_random_test` SEED=1..4; `bp_stress_test` 20k = 181 788 проверок; **полный 1M-прогон B12: PASS, 12 355 091 проверка, 0 mismatches, SVA failures=0, 184 с** |
 | L2 ISA pretests (T-C26) | **56/56 PASS**: 14 592 инструкции, 68 trap-записей, 0 mismatches, 56/56 memory images идентичны (full-trap compare, `scr1/bpd_docs/isa_tests.md`); BPU 27/27 сохранён |
-| Wait-state sweep (T-C27) | **162/162 PASS** (6 dmem-паттернов × 27 тестов), в т.ч. с memory compare |
-| L2 memory-image compare (OI-07) | 27/27 PASS; 26 образов по 1 MiB идентичны, trap-тест — skip с пометкой |
+| Wait-state sweep (T-C27) | **162/162 PASS** (6 dmem-паттернов × 28 тестов), в т.ч. с memory compare |
+| L2 memory-image compare (OI-07) | 28/28 PASS; 26 образов по 1 MiB идентичны, trap-тест — skip с пометкой |
 | B10 (trace replay, P2); матрица конфигураций | В работе; полная 13-CG модель реализована (см. [bp_coverage](./tb/bp_coverage.md)), закрытие ≥95% требует merge, negative/reset/wait-state/benchmark тестов и matrix-сборок |
 | Directed-тест SVA `bp_sva_directed` | Реализован; PASS: 2967 проверок, 0 расхождений, SVA failures=0 |
 | Документация SVA | [assertions.md](./assertions.md): таблица 36 ID, cover-счётчики, мутационные проверки «зубов», fallback'и xsim |
