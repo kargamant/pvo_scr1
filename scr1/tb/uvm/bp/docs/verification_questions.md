@@ -142,7 +142,7 @@ DUT с переопределёнными параметрами `SCR1_BP_*` и 
 A-016 покрыт `bpu_misfetch`, A-028 hold-ветка остаётся вакуумной в core xsim; A-035 odd-target
 в random), L1 leaf-тесты B02–B04/B07/B09/B11/B12 добавлены (B12 default 1M: PASS 12 355 091
 проверка), L2-компаратор строгий (trap/tail envelope для BPU, full-trap для ISA), memory-image
-compare, 28/28 BPU, 56/56 ISA (full-trap, 0 mismatches), sweep 6×28=168/168, A-016 directed.
+compare, 41/41 BPU (full-trap), 56/56 ISA (full-trap, 0 mismatches), sweep 6×41=246/246, A-016 directed.
 Модель покрытия 13 CG реализована (`bp_cov_pkg.sv`), merged xcrg на 26–27 тестах (без stress)
 даёт 55.4% бинов (533/962) / 65.3% score; M2-цель ≥95% не достигнута — в работе: directed-
 тесты под дыры, waivers, mid-run reset (CG-11), negative/illegal (CG-12), config matrix

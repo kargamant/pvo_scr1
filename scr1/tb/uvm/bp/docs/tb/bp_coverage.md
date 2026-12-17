@@ -166,7 +166,7 @@ COV_EXTRA_RUNS="myrun=bpu_safe:DMEM_STALL=1,BPU_COV_VERBOSE" ./scr1/tb/uvm/core/
 
 ### Baseline → итог (merged, 962 бина)
 
-Baseline — 26 тестов без `bpu_stress`/`bpu_misfetch` (отчёт `/tmp/cov_all`):
+Baseline — исторический 26-тестовый набор без `bpu_stress`/`bpu_misfetch` (до A-016; отчёт `/tmp/cov_all`):
 **533/962 = 55.41% бинов**, xcrg `Coverage Score` 65.28. Итог после directed-тестов,
 `bpu_misfetch` и хуков (41 прогон): **642/962 = 66.74% бинов**, `Coverage Score`
 79.96. Все 41 прогон: `UVM_ERROR=0`, `UVM_FATAL=0`, `BPU_SVA_SUMMARY CORE
@@ -285,7 +285,7 @@ baseline `bpd@8b25359`) и модели `bp_cov_pkg.sv`. Всего 131 бин.
   новые 10/10 PASS (`bpu_callret_kinds`, `bpu_alias_deep`, `bpu_trap_ebreak`,
   4× `bpu_trap_illegal_*`, `bpu_fencei`, `bpu_reset_trained`, `bpu_reset_steered`):
   точная длина, 0 mismatches, memory image 1 MiB идентичен (где применимо);
-  `bpu_misfetch`/`bpu_stress` в L2 — 28/28 (см. environment.md). `bpu_trap_misalign*`
+  `bpu_misfetch`/`bpu_stress`/новые directed в L2 — 41/41 (full-trap) (см. environment.md). `bpu_trap_misalign*`
   в L2-конверте не проверяются (ISS не моделирует misaligned); они закрыты в core UVM
   через `+SB_ALLOW_DUT_TRAP` (handler проверяет `mcause/mtval`, `a0==0`).
 - SVA core: `BPU_SVA_SUMMARY CORE failures=0` во всех 41 прогоне (включая новые).

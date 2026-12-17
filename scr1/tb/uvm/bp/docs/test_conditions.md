@@ -42,7 +42,7 @@ memory image 1 MiB; legacy envelope — `FULL_TRAPS=0`); см. [scripts](./tb/sc
 | `bp_alias_directed` (B07) | BTB 4-way `0x200/0x600/0xA00/0xE00`; BHT `0x400`/`0xC00`; IBTB `0x300`/`0x380`; hit/miss/overwrite | RM-01 + SVA (~30 тактов + 10 idle) |
 | `bp_reset_directed` (B09) | train → reset 2 цикла → post-reset untrained/miss/empty → retrain | RM-01 + SVA (27 тактов + 10 idle) |
 | `bp_random_test` (B11) | LCG `SEED` (default 1), `CYCLES` (default 600), reset каждые 257 циклов | RM-01 + table compare; проверены SEED=1..4×1000 |
-| `bp_stress_test` (B12) | тот же LCG, default `CYCLES=1 000 000` (`SEED=7`), stress-режим (`idx_max=31`, `pc_max=127`); быстрый прогон `CYCLES=20000` | RM-01 + table compare; 20k — 181 788 проверок, 0 mismatches; полный 1M — PASS, 12 355 091 проверка, 0 mismatches, SVA failures=0, 184 с |
+| `bp_stress_test` (B12) | тот же LCG, default `CYCLES=1 000 000` (`SEED=7`), stress-режим (`idx_max=31`, `pc_max=127`); быстрый прогон `CYCLES=20000` | RM-01 + table compare; 20k — 249 507 проверок, 0 mismatches; полный 1M — PASS, 12 355 091 проверка, 0 mismatches, SVA failures=0, 184 с |
 
 Дополнительно: 56 ISA-претестов, wait-state sweep и trap/exception сценарии — предмет M3
 (см. план §4); в этот набор они не входят.
