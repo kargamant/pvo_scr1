@@ -610,7 +610,10 @@ create a result.
 | `sim/bpu_l2` scripts + `l2_compare.py` + `mem_compare.py` | L2 strict lock-step, trap-tail, memory-image compare | Implemented (M2/M3) |
 | `gen_bpu_random.py` | Random program generator | Available |
 | `run_l2_sweep.sh` | Data wait-state sweep (6 patterns × programs) | Implemented (M3) |
-| `run_xsim_full.sh` | xsim/full-regression wrapper | Pending (M6) |
+| `run_xsim_full.sh` | xsim/full-regression wrapper | Pending (M6/M7) |
+| `run_perf.sh`, `perf_metrics.py` | M5 microbenchmarks P01–P05 + BPU-off P08 | Implemented (M5 in-scope); CG-10 partial; P06/P07 out, P09 deferred |
+| `run_cfg.sh`, `run_cfg_cg09.sh` | Config matrix 52 configs + CG-09 core UVM merge | Implemented (M6): 52/52 PASS; CG-09 20/34 |
+| `run_codecov.sh`, `codecov_report.py` | Verilator code coverage (line/branch/expr/toggle) | Implemented (M6): 97/97 L2; targets partial; FSM not measured |
 | `bpu_checker`, `bpu_cov` (white-box) | Diagnostic internal checker and coverage counters | Diagnostic only, not gates |
 | `bpu_coverage` / black-box scenario coverage | Core-level coverage of control-flow scenarios | Auxiliary diagnostics |
 | Formal miters (`bpd_docs/formal`) | L4 FPV (BHT/BTB/RAS/IBTB/arbiter/IFU) | Partial M4: leaf FV-001..006, FV-013 proven unbounded (small configs; RAS 2/4/8); FV-012 leaf + bounded IFU reset; target-config IFU FV-007/008/009/011/014 bounded PASS depth 7, depth 8 FAIL open triage (queue underflow at straddle-squash); F18 config counterexample excluded; FV-010 + default sizes open |
