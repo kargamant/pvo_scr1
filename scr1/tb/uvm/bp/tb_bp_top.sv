@@ -2,12 +2,15 @@
 `include "scr1_arch_description.svh"
 module tb_bp_top;
     import uvm_pkg::*;
+    import bp_ref_pkg::*;
     import bp_pkg::*;
 
     logic clk = 1'b0;
     always #5 clk = ~clk;
 
     bp_if bp (clk);
+    logic [SCR1_BP_BHT_IDX_W-1:0] btb_bht_index_w;
+    assign bp.btb_bht_index = {{(32-SCR1_BP_BHT_IDX_W){1'b0}}, btb_bht_index_w};
 
     scr1_pipe_bht #(
         .SCR1_BHT_SIZE  (SCR1_BP_BHT_SIZE),
@@ -15,14 +18,14 @@ module tb_bp_top;
     ) i_bht (
         .clk             (clk),
         .rst_n           (bp.rst_n),
-        .bht_rindex_i    (bp.bht_rindex),
+        .bht_rindex_i    (bp.bht_rindex[SCR1_BP_BHT_IDX_W-1:0]),
         .bht_valid_o     (bp.bht_valid),
         .bht_taken_o     (bp.bht_taken),
-        .bht_rindex2_i   (bp.bht_rindex2),
+        .bht_rindex2_i   (bp.bht_rindex2[SCR1_BP_BHT_IDX_W-1:0]),
         .bht_valid2_o    (bp.bht_valid2),
         .bht_taken2_o    (bp.bht_taken2),
         .bht_upd_vd_i    (bp.bht_upd_vd),
-        .bht_upd_index_i (bp.bht_upd_index),
+        .bht_upd_index_i (bp.bht_upd_index[SCR1_BP_BHT_IDX_W-1:0]),
         .bht_upd_taken_i (bp.bht_upd_taken)
     );
 
@@ -38,7 +41,7 @@ module tb_bp_top;
         .btb_safe_o        (bp.btb_safe),
         .btb_is_cond_o     (bp.btb_is_cond),
         .btb_rvclo_o       (bp.btb_rvclo),
-        .btb_bht_index_o   (bp.btb_bht_index),
+        .btb_bht_index_o   (btb_bht_index_w),
         .btb_upd_vd_i      (bp.btb_upd_vd),
         .btb_upd_pc_i      (bp.btb_upd_pc),
         .btb_upd_target_i  (bp.btb_upd_target),
@@ -91,6 +94,12 @@ module tb_bp_top;
     );
 
     initial begin
+        bp_cfg cfg = new();
+        cfg.bht_size  = SCR1_BP_BHT_SIZE;   cfg.bht_w  = SCR1_BP_BHT_IDX_W;
+        cfg.btb_size  = SCR1_BP_BTB_SIZE;   cfg.btb_w  = SCR1_BP_BTB_IDX_W;
+        cfg.ibtb_size = SCR1_BP_IBTB_SIZE;  cfg.ibtb_w = SCR1_BP_IBTB_IDX_W;
+        cfg.ras_depth = SCR1_RAS_DEPTH;
+        uvm_config_db #(bp_cfg)::set(null, "*", "bp_cfg", cfg);
         uvm_config_db #(virtual bp_if)::set(null, "*", "bp_vif", bp);
         run_test();
     end

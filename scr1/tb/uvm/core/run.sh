@@ -22,12 +22,15 @@ build() {
             "$SCR1/src/tb/scr1_memory_tb_ahb.sv"
             "$SCR1/tb/uvm/core/prog_if.sv"
             "$SCR1/tb/uvm/core/rip_if.sv"
+            "$SCR1/tb/uvm/bp/bp_ref_pkg.sv"
+            "$SCR1/tb/uvm/bp/pred_if.sv"
+            "$SCR1/tb/uvm/bp/bp_pred_pkg.sv"
             "$SCR1/tb/uvm/core/bpu_uvm_pkg.sv"
             "$SCR1/tb/uvm/core/tb_top.sv"
             "$SCR1/sim/bpu_l2/rvfi_tap.sv")
     rm -rf xsim.dir *.log
     xvlog -sv --relax -L uvm -d SCR1_CFG_RV32IMC_MAX -d SCR1_RVFI_TAP \
-        -i "$SCR1/src/includes" -i "$SCR1/src/tb" -i "$HERE" \
+        -i "$SCR1/src/includes" -i "$SCR1/src/tb" -i "$HERE" -i "$SCR1/tb/uvm/bp" \
         "${files[@]}" > xvlog.log 2>&1 || { echo "xvlog failed"; tail -15 xvlog.log; exit 1; }
     xelab -L uvm tb_top -s tb --sv_root "$OUT" --sv_lib libiss > xelab.log 2>&1 \
         || { echo "xelab failed"; tail -20 xelab.log; exit 1; }

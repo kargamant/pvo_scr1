@@ -7,6 +7,8 @@
 `include "uvm_macros.svh"
 package bpu_uvm_pkg;
     import uvm_pkg::*;
+    import bp_ref_pkg::*;
+    import bp_pred_pkg::*;
 
     import "DPI-C" function void iss_init(int reset_pc);
     import "DPI-C" function void iss_reset(int reset_pc);
@@ -234,11 +236,13 @@ package bpu_uvm_pkg;
         prog_agent   prog;
         retire_agent retire;
         sb_l2        sb;
+        bp_pred_monitor pred;
         function new(string name, uvm_component parent); super.new(name, parent); endfunction
         function void build_phase(uvm_phase phase);
             prog   = prog_agent::type_id::create("prog", this);
             retire = retire_agent::type_id::create("retire", this);
             sb     = sb_l2::type_id::create("sb", this);
+            pred   = bp_pred_monitor::type_id::create("pred", this);
         endfunction
         function void connect_phase(uvm_phase phase);
             retire.ap.connect(sb.analysis_export);

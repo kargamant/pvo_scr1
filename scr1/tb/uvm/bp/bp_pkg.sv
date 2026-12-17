@@ -9,14 +9,12 @@ package bp_pkg;
     import uvm_pkg::*;
     import bp_ref_pkg::*;
 
-    localparam int unsigned BPU_BHT_IDX_W = 10;
-
     //---------------------------------------------------------------- cycle item
     class bp_cycle extends uvm_sequence_item;
         `uvm_object_utils(bp_cycle)
         // stimulus (inputs)
         bit        rst_n;
-        bit [BPU_BHT_IDX_W-1:0] bht_rindex, bht_rindex2, bht_upd_index;
+        bit [31:0] bht_rindex, bht_rindex2, bht_upd_index;
         bit        bht_upd_vd, bht_upd_taken;
         bit [31:0] btb_query_pc, btb_upd_pc, btb_upd_target;
         bit        btb_upd_vd, btb_upd_safe, btb_upd_is_cond, btb_upd_rvclo;
@@ -31,7 +29,7 @@ package bp_pkg;
         logic        bht_valid_o, bht_taken_o, bht_valid2_o, bht_taken2_o;
         logic        btb_hit_o, btb_safe_o, btb_is_cond_o, btb_rvclo_o;
         logic [31:0] btb_target_o;
-        logic [BPU_BHT_IDX_W-1:0] btb_bht_index_o;
+        logic [31:0] btb_bht_index_o;
         logic        ibtb_hit_o;
         logic [31:0] ibtb_target_o;
         logic        ras_valid_o;
@@ -145,12 +143,15 @@ package bp_pkg;
     class bp_scoreboard extends uvm_subscriber #(bp_cycle);
         `uvm_component_utils(bp_scoreboard)
         bp_ref_model m;
+        bp_cfg       cfg;
         int unsigned n_checks, n_err;
 
         function new(string name, uvm_component parent); super.new(name, parent); endfunction
         function void build_phase(uvm_phase phase);
+            if (!uvm_config_db #(bp_cfg)::get(this, "", "bp_cfg", cfg)) cfg = new();
             m = new();
-            m.reset();
+            m.configure(cfg);
+            `uvm_info("BP/SB", $sformatf("reference model: %s", cfg.sprint()), UVM_LOW)
         endfunction
 
         function void chk(bit cond, string msg);
@@ -165,7 +166,7 @@ package bp_pkg;
             bit e_v, e_v2, e_t, e_t2;
             bit e_hit, e_safe, e_cond, e_rvclo;
             bit [31:0] e_target;
-            bit [BPU_BHT_IDX_W-1:0] e_bidx;
+            bit [31:0] e_bidx;
             bit e_ihit;
             bit [31:0] e_itarget;
             bp_ref_model::btf_result_t er;
@@ -345,7 +346,7 @@ package bp_pkg;
             t = bp_cycle::type_id::create("t");
             start_item(t);
             t.rst_n = 1'b1;
-            t.bht_rindex = 10'h100; t.bht_rindex2 = 10'h140;
+            t.bht_rindex = 32'h100; t.bht_rindex2 = 32'h140;
             t.btb_query_pc = 32'h0000_0200;
             t.ibtb_query_pc = 32'h0000_0200;
             t.btf_instr = 32'h0080_006f; t.btf_pc = 32'h0000_0200; t.btf_vd = 1'b1;
@@ -356,8 +357,8 @@ package bp_pkg;
             t = bp_cycle::type_id::create("t");
             start_item(t);
             t.rst_n = 1'b1;
-            t.bht_upd_vd = 1'b1; t.bht_upd_index = 10'h100; t.bht_upd_taken = 1'b1;
-            t.bht_rindex = 10'h100; t.bht_rindex2 = 10'h100;
+            t.bht_upd_vd = 1'b1; t.bht_upd_index = 32'h100; t.bht_upd_taken = 1'b1;
+            t.bht_rindex = 32'h100; t.bht_rindex2 = 32'h100;
             t.btb_query_pc = 32'h0000_0200; t.ibtb_query_pc = 32'h0000_0200;
             t.btf_instr = 32'h0000_0463; t.btf_pc = 32'h0000_0200; t.btf_vd = 1'b1;
             t.btf_bht_valid = 1'b0; t.btf_bht_taken = 1'b0;
@@ -367,7 +368,7 @@ package bp_pkg;
             t = bp_cycle::type_id::create("t");
             start_item(t);
             t.rst_n = 1'b1;
-            t.bht_rindex = 10'h100; t.bht_rindex2 = 10'h100;
+            t.bht_rindex = 32'h100; t.bht_rindex2 = 32'h100;
             t.btb_upd_vd = 1'b1; t.btb_upd_pc = 32'h0000_0200;
             t.btb_upd_target = 32'h0000_0208; t.btb_upd_safe = 1'b1;
             t.btb_upd_is_cond = 1'b1; t.btb_upd_rvclo = 1'b0;

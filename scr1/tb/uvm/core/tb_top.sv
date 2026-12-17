@@ -10,7 +10,11 @@
 
 module tb_top;
     import uvm_pkg::*;
+    import bp_ref_pkg::*;
     import bpu_uvm_pkg::*;
+
+    `define PIFU i_top.i_core_top.i_pipe_top.i_pipe_ifu
+    `define PEXU i_top.i_core_top.i_pipe_top.i_pipe_exu
 
 //-------------------------------------------------------------------------------
 // Local parameters
@@ -635,6 +639,69 @@ end
 
 
 //-------------------------------------------------------------------------------
+// General predictor harness tap: observation-only probes of the committed IFU/EXU.
+//-------------------------------------------------------------------------------
+pred_if pred_vif (clk);
+assign pred_vif.rst_n          = rst_n;
+assign pred_vif.head_pc        = `PIFU.ifu_head_pc;
+assign pred_vif.head_instr     = `PIFU.ifu2idu_instr_o;
+assign pred_vif.head_rvc       = `PIFU.q_head_is_rvc;
+assign pred_vif.head_vd        = `PIFU.ifu2idu_vd_o;
+assign pred_vif.head_rdy       = `PIFU.idu2ifu_rdy_i;
+assign pred_vif.head_err       = `PIFU.ifu2idu_imem_err_o;
+assign pred_vif.head_consumed  = `PIFU.bp_instr_consumed;
+assign pred_vif.btf_taken      = `PIFU.bp_predict_taken;
+assign pred_vif.btf_pc         = `PIFU.bp_predict_pc;
+assign pred_vif.btf_is_branch  = `PIFU.bp_is_branch;
+assign pred_vif.bht_valid      = `PIFU.bht_valid;
+assign pred_vif.bht_taken      = `PIFU.bht_taken;
+assign pred_vif.bht_valid2     = `PIFU.btb_bht_valid_fetch;
+assign pred_vif.bht_taken2     = `PIFU.btb_bht_taken_fetch;
+assign pred_vif.fetch_pc       = {`PIFU.imem_addr_ff, 2'b00};
+assign pred_vif.btb_hit        = `PIFU.btb_hit_fetch;
+assign pred_vif.btb_safe       = `PIFU.btb_safe_fetch;
+assign pred_vif.btb_is_cond    = `PIFU.btb_is_cond_fetch;
+assign pred_vif.btb_rvclo      = `PIFU.btb_rvclo_fetch;
+assign pred_vif.btb_target     = `PIFU.btb_target_fetch;
+assign pred_vif.btb_bht_index  = `PIFU.btb_bht_index_fetch;
+assign pred_vif.btb_steer_req  = `PIFU.btb_steer_req;
+assign pred_vif.entered_high   = `PIFU.entered_high_ff;
+assign pred_vif.ibtb_hit       = `PIFU.ibtb_hit_head;
+assign pred_vif.ibtb_target    = `PIFU.ibtb_target;
+assign pred_vif.ras_valid      = `PIFU.ras_top_valid;
+assign pred_vif.ras_top        = `PIFU.ras_top;
+assign pred_vif.ras_push       = `PIFU.ras_push;
+assign pred_vif.ras_pop        = `PIFU.ras_pop;
+assign pred_vif.ras_link       = `PIFU.ras_link;
+assign pred_vif.bp_any_taken   = `PIFU.bp_any_taken;
+assign pred_vif.bp_any_target  = `PIFU.bp_any_target;
+assign pred_vif.bp_redirect_req= `PIFU.bp_redirect_req;
+assign pred_vif.bp_steer_commit= `PIFU.bp_steer_commit;
+assign pred_vif.bp_steer_misfetch = `PIFU.bp_steer_misfetch;
+assign pred_vif.handshake     = `PIFU.imem_handshake_done;
+assign pred_vif.fsm_fetch     = `PIFU.ifu_fsm_fetch;
+assign pred_vif.pc_new_req_i2 = `PIFU.pc_new_req_i2;
+assign pred_vif.straddle_pend = `PIFU.straddle_pend_ff;
+assign pred_vif.bht_upd_vd     = `PIFU.exu2ifu_bp_upd_vd_i;
+assign pred_vif.bht_upd_index  = `PIFU.exu2ifu_bp_upd_index_i;
+assign pred_vif.bht_upd_taken  = `PIFU.exu2ifu_bp_upd_taken_i;
+assign pred_vif.btb_upd_vd     = `PIFU.exu2ifu_bp_btb_upd_vd_i;
+assign pred_vif.btb_upd_pc     = `PIFU.exu2ifu_bp_btb_upd_pc_i;
+assign pred_vif.btb_upd_target = `PIFU.exu2ifu_bp_btb_upd_target_i;
+assign pred_vif.btb_upd_safe   = `PIFU.exu2ifu_bp_btb_upd_safe_i;
+assign pred_vif.btb_upd_is_cond= `PIFU.exu2ifu_bp_btb_upd_is_cond_i;
+assign pred_vif.btb_upd_rvclo  = `PIFU.exu2ifu_bp_btb_upd_rvclo_i;
+assign pred_vif.ibtb_upd_vd    = `PIFU.exu2ifu_bp_ibtb_upd_vd_i;
+assign pred_vif.ibtb_upd_pc    = `PIFU.exu2ifu_bp_ibtb_upd_pc_i;
+assign pred_vif.ibtb_upd_target= `PIFU.exu2ifu_bp_ibtb_upd_target_i;
+assign pred_vif.exu_redirect   = `PIFU.exu2ifu_pc_new_req_i;
+assign pred_vif.exu_redirect_pc= `PIFU.exu2ifu_pc_new_i;
+assign pred_vif.exu_pc         = `PEXU.pc_curr_ff;
+assign pred_vif.jb_taken       = `PEXU.jb_taken;
+assign pred_vif.jb_new_pc      = `PEXU.jb_new_pc;
+assign pred_vif.mispredict     = `PEXU.bp_mispredict;
+
+//-------------------------------------------------------------------------------
 // L2 UVM wiring: retire tap, program-load backdoor, config_db, test launch
 //-------------------------------------------------------------------------------
 rip_if  rip_vif (clk);
@@ -676,6 +743,13 @@ always_ff @(posedge clk) begin
 end
 
 initial begin
+    bp_cfg cfg = new();
+    cfg.bht_size  = SCR1_BP_BHT_SIZE;   cfg.bht_w  = SCR1_BP_BHT_IDX_W;
+    cfg.btb_size  = SCR1_BP_BTB_SIZE;   cfg.btb_w  = SCR1_BP_BTB_IDX_W;
+    cfg.ibtb_size = SCR1_BP_IBTB_SIZE;  cfg.ibtb_w = SCR1_BP_IBTB_IDX_W;
+    cfg.ras_depth = SCR1_RAS_DEPTH;
+    uvm_config_db #(bp_cfg)::set(null, "*", "bp_cfg", cfg);
+    uvm_config_db #(virtual pred_if)::set(null, "*", "pred_vif", pred_vif);
     uvm_config_db #(virtual rip_if)::set(null, "*", "rip_vif", rip_vif);
     uvm_config_db #(virtual prog_if)::set(null, "*", "prog_vif", prog_vif);
     run_test();

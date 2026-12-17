@@ -5,14 +5,14 @@ interface bp_if (input logic clk);
     logic                                   rst_n;
 
     // BHT (two read ports + update port)
-    logic [SCR1_BP_BHT_IDX_W-1:0]           bht_rindex;
+    logic [31:0]                            bht_rindex;
     logic                                   bht_valid;
     logic                                   bht_taken;
-    logic [SCR1_BP_BHT_IDX_W-1:0]           bht_rindex2;
+    logic [31:0]                            bht_rindex2;
     logic                                   bht_valid2;
     logic                                   bht_taken2;
     logic                                   bht_upd_vd;
-    logic [SCR1_BP_BHT_IDX_W-1:0]           bht_upd_index;
+    logic [31:0]                            bht_upd_index;
     logic                                   bht_upd_taken;
 
     // BTB (query + train)
@@ -22,7 +22,7 @@ interface bp_if (input logic clk);
     logic                                   btb_safe;
     logic                                   btb_is_cond;
     logic                                   btb_rvclo;
-    logic [SCR1_BP_BHT_IDX_W-1:0]           btb_bht_index;
+    logic [31:0]                            btb_bht_index;
     logic                                   btb_upd_vd;
     logic [`SCR1_XLEN-1:0]                  btb_upd_pc;
     logic [`SCR1_XLEN-1:0]                  btb_upd_target;
