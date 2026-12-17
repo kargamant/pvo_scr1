@@ -1416,7 +1416,7 @@ package bp_cov_pkg;
                         `ADD_CP(cg_config, cp_bpred, 2)              `ADD_CP(cg_config, cp_dynamic, 2)
                         `ADD_CP(cg_config, cp_ras, 2)                `ADD_CP(cg_config, cp_btb, 2)
                         `ADD_CP(cg_config, cp_bht_size, 4)           `ADD_CP(cg_config, cp_btb_size, 3)
-                        `ADD_CP(cg_config, cp_ras_depth, 4)          `ADD_CP(cg_config, cp_queue_depth, 2)
+                        `ADD_CP(cg_config, cp_ras_depth, 3)          `ADD_CP(cg_config, cp_queue_depth, 2)
                         `ADD_CP(cg_config, cp_ibtb, 2)
                         `ADD_X(cg_config, x_bpred_dynamic, 4)        `ADD_X(cg_config, x_bpred_btb, 4)
                         `ADD_X(cg_config, x_bpred_ras, 4)

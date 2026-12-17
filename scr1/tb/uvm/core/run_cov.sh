@@ -1,17 +1,27 @@
 #!/usr/bin/env bash
 # run_cov.sh - core UVM coverage regression + xcrg merge (M2/M6 support).
 #
-# Runs the core predictor harness over a test list (default: all 27 BPU tests in
-# scr1/build/bpu_tests), keeps each run's xsim.covdb, merges them with xcrg and
-# prints the merged per-covergroup scores. Each run keeps its own log; the merged
-# text report is saved under $WORK/report.
+# Default test set: every scr1/build/bpu_tests/*.hex EXCEPT bpu_stress (which does
+# not fit the core UVM 500 us timeout; stress is verified in L2, see docs). Run
+# with -a / --all (or STRESS=1) to include bpu_stress. SKIP_TESTS="t1 t2" skips
+# named tests. Some tests run with per-test plusargs (wait-state, mid-run reset,
+# DUT-only trap tail); entries are "label=test:ARG1,ARG2" (default special runs
+# are appended automatically when their hex exists; COV_EXTRA_RUNS adds more).
 #
-# Usage: run_cov.sh [-o <out_dir>] [-w <work_dir>] [-n "<test> ..."] [--no-build]
+# Each run keeps its own log and xsim.covdb; xcrg merges them and writes
+# $WORK/report/xcrg_func_cov_report.txt. The script prints and saves the exact
+# merged per-CG *bin* coverage (Expected/Covered from the xcrg CP/cross tables)
+# alongside the xcrg CP/cross "Coverage Score" (an average over CP/cross items,
+# NOT a bin fraction).
+#
+# Usage: run_cov.sh [-o <out_dir>] [-w <work_dir>] [-n "<entry> ..."] [-a|--all] [--no-build]
 #   -o  build/output dir (default: scr1/build/uvm_cov)
 #   -w  work dir for logs/covdbs/report (default: <out_dir>/cov_work)
-#   -n  quoted list of test names (default: all bpu_tests/*.hex)
+#   -n  quoted list of tests/entries (default: all bpu_tests/*.hex except stress)
+#   -a  include bpu_stress in the default set (expect a timeout FAIL)
 #   --no-build  reuse an existing build (must be commit-bound and current)
-# Env: ALLOW_COMMIT_MISMATCH=1 forwarded to run.sh; TESTS_DIR overrides hex dir.
+# Env: ALLOW_COMMIT_MISMATCH=1 forwarded to run.sh; TESTS_DIR overrides hex dir;
+#      SKIP_TESTS="name ..." excluded tests; COV_EXTRA_RUNS="label=test:args ...".
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 SCR1=$(cd "$HERE/../../.." && pwd)
@@ -22,11 +32,13 @@ OUT=${OUT:-$SCR1/build/uvm_cov}
 WORK=""
 ONLY=""
 NOBUILD=0
+INCLUDE_STRESS=${STRESS:-0}
 while [ $# -gt 0 ]; do
   case "$1" in
     -o) OUT=$2; shift 2 ;;
     -w) WORK=$2; shift 2 ;;
     -n) ONLY=$2; shift 2 ;;
+    -a|--all) INCLUDE_STRESS=1; shift ;;
     --no-build) NOBUILD=1; shift ;;
     *) echo "run_cov: unknown arg $1" >&2; exit 2 ;;
   esac
@@ -41,33 +53,84 @@ if [ "$NOBUILD" = 0 ]; then
   OUT=$OUT "$HERE/run.sh" build || exit 2
 fi
 
+# Tests that need extra plusargs (replacing their plain run).
+SPECIALS=(
+  "bpu_ras_dmemwait=bpu_ras:DMEM_STALL=1"
+  "bpu_reset_trained=bpu_reset_trained:MID_RESET_AT_CYCLE=100,MID_RESET_LEN=4"
+  "bpu_reset_steered=bpu_reset_steered:MID_RESET_AT_CYCLE=80,MID_RESET_LEN=4"
+  "bpu_reset_early=bpu_safe:MID_RESET_AT_CYCLE=8,MID_RESET_LEN=4"
+  "bpu_reset_midclean=bpu_safe:MID_RESET_AT_CYCLE=20,MID_RESET_LEN=4"
+  "bpu_trap_misalign_t2=bpu_trap_misalign_t2:SB_ALLOW_DUT_TRAP"
+  "bpu_trap_misalign_other=bpu_trap_misalign_other:SB_ALLOW_DUT_TRAP"
+  "bpu_trap_store_misalign=bpu_trap_store_misalign:SB_ALLOW_DUT_TRAP"
+)
+SPECIAL_TESTS=""
+for s in "${SPECIALS[@]}"; do
+  t=${s#*=}; t=${t%%:*}
+  [ -f "$TESTS_DIR/$t.hex" ] && SPECIAL_TESTS="$SPECIAL_TESTS $t"
+done
+for s in ${COV_EXTRA_RUNS:-}; do SPECIALS+=("$s"); done
+
 if [ -n "$ONLY" ]; then names=$ONLY; else
   names=""
-  for f in "$TESTS_DIR"/*.hex; do [ -f "$f" ] && names="$names $(basename "$f" .hex)"; done
+  for f in "$TESTS_DIR"/*.hex; do
+    [ -f "$f" ] || continue
+    t=$(basename "$f" .hex)
+    case " $SPECIAL_TESTS " in *" $t "*) continue ;; esac
+    if [ "$t" = "bpu_stress" ] && [ "$INCLUDE_STRESS" != 1 ]; then continue; fi
+    names="$names $t"
+  done
+  for s in "${SPECIALS[@]}"; do
+    t=${s#*=}; t=${t%%:*}
+    [ -f "$TESTS_DIR/$t.hex" ] && names="$names $s"
+  done
+fi
+# Apply SKIP_TESTS (matches the plain test name or the label).
+if [ -n "${SKIP_TESTS:-}" ]; then
+  kept=""
+  for e in $names; do
+    lbl=${e%%=*}; t=${e#*=}; t=${t%%:*}
+    skip=0
+    for sk in $SKIP_TESTS; do
+      [ "$sk" = "$lbl" ] || [ "$sk" = "$t" ] && skip=1
+    done
+    [ "$skip" = 0 ] && kept="$kept $e"
+  done
+  names=$kept
 fi
 
 mkdir -p "$WORK/logs" "$WORK/db" "$WORK/report"
-rm -rf "$WORK/db"/* "$WORK/report"/* "$WORK/logs"/* "$WORK/covdbs.list"
+rm -rf "$WORK/db"/* "$WORK/report"/* "$WORK/logs"/* "$WORK/covdbs.list" "$WORK/tests.list"
 : > "$WORK/covdbs.list"
+: > "$WORK/tests.list"
 pass=0; fail=0; failed=""
-for t in $names; do
-  hex="$TESTS_DIR/$t.hex"
-  if [ ! -f "$hex" ]; then echo "run_cov: missing $hex" >&2; fail=$((fail+1)); failed="$failed $t"; continue; fi
+for e in $names; do
+  label=${e%%=*}
+  rest=${e#*=}
+  test=$(printf '%s' "$rest" | cut -d: -f1)
+  args=""
+  case "$rest" in *:*) args=${rest#*:} ;; esac
+  args=$(printf '%s' "$args" | tr ',' ' ')
+  echo "$label $test $args" >> "$WORK/tests.list"
+  hex="$TESTS_DIR/$test.hex"
+  if [ ! -f "$hex" ]; then echo "run_cov: missing $hex" >&2; fail=$((fail+1)); failed="$failed $label"; continue; fi
   rm -rf "$OUT/xsim.covdb"
-  OUT=$OUT timeout 900 "$HERE/run.sh" run "$hex" PRELOAD BPU_COV_VERBOSE > "$WORK/logs/$t.log" 2>&1
+  # shellcheck disable=SC2086
+  OUT=$OUT timeout 900 "$HERE/run.sh" run "$hex" PRELOAD $args BPU_COV_VERBOSE > "$WORK/logs/$label.log" 2>&1
   rc=$?
   if [ "$rc" != 0 ] || [ ! -d "$OUT/xsim.covdb" ]; then
-    echo "COV RUN FAIL $t rc=$rc $( [ -d "$OUT/xsim.covdb" ] || echo '(no covdb)')"
-    fail=$((fail+1)); failed="$failed $t"
+    echo "COV RUN FAIL $label rc=$rc $( [ -d "$OUT/xsim.covdb" ] || echo '(no covdb)')"
+    fail=$((fail+1)); failed="$failed $label"
   else
-    mkdir -p "$WORK/db/$t"
-    cp -a "$OUT/xsim.covdb" "$WORK/db/$t/xsim.covdb"
-    echo "$WORK/db/$t" >> "$WORK/covdbs.list"
+    mkdir -p "$WORK/db/$label"
+    cp -a "$OUT/xsim.covdb" "$WORK/db/$label/xsim.covdb"
+    echo "$WORK/db/$label" >> "$WORK/covdbs.list"
     pass=$((pass+1))
-    echo "COV RUN PASS $t: $(grep -E 'BPU_COV_SUMMARY' "$WORK/logs/$t.log" | sed 's/.*BPU_COV_SUMMARY //')"
+    echo "COV RUN PASS $label: $(grep -E 'BPU_COV_SUMMARY' "$WORK/logs/$label.log" | sed 's/.*BPU_COV_SUMMARY //')"
   fi
 done
 echo "COV RUN summary: $pass passed, $fail failed${failed:+ (failed:$failed)}"
+echo "tests run: $(wc -l < "$WORK/tests.list") (list: $WORK/tests.list)"
 
 if [ "$pass" = 0 ]; then exit 1; fi
 
@@ -83,8 +146,34 @@ fi
 REPORT=$WORK/report/xcrg_func_cov_report.txt
 echo "=== merged functional coverage (xcrg, $pass tests) ==="
 grep -E "^ *(Number of Tests|Coverage Score|Total no of Cover Groups|Total no of Instances)" "$REPORT" | sed 's/^ *//'
-echo "--- per covergroup (merged) ---"
-grep -E "^ *bp_cov_pkg::bp_pred_cov::cg_[a-z_]+ +," "$REPORT" | head -13 | \
-  awk -F, '{gsub(/^ +| +$/,"",$1); gsub(/^ +| +$/,"",$2); printf "  %-34s %s%%\n", $1, $2}'
+echo "--- per covergroup (merged): bins from xcrg Expected/Covered; score = CP/cross average ---"
+python3 - "$REPORT" "$WORK/report/cov_summary.txt" <<'PY'
+import re,sys
+rep,outp=sys.argv[1],sys.argv[2]
+lines=open(rep).read().splitlines()
+cg=None
+bins={}; score={}
+for l in lines:
+    m=re.match(r'^ *bp_cov_pkg::bp_pred_cov::(cg_\w+) *, *([0-9.]+) *,',l)
+    if m: score[m.group(1)]=float(m.group(2)); continue
+    m=re.match(r'^ *Instance cov\.(cg_\w+) (Cover|Cross) Point Details',l)
+    if m: cg=m.group(1); continue
+    if cg:
+        f=[x.strip() for x in l.split(',')]
+        if len(f)>=5 and f[1].startswith('cg_') and f[2].isdigit() and f[4].isdigit():
+            e,c=int(f[2]),int(f[4]); bins.setdefault(cg,[0,0])
+            bins[cg][0]+=e; bins[cg][1]+=c
+print(f"{'CG':<22}{'covered/total':>15}{'bin%':>8}{'score%':>9}")
+out=[]; tot=0; cov=0
+for cg in sorted(bins):
+    e,c=bins[cg]; tot+=e; cov+=c
+    pct=100.0*c/e if e else 0.0
+    row=f"{cg:<22}{c:>7}/{e:<7}{pct:>7.2f}{score.get(cg,0.0):>9.2f}"
+    print(row); out.append(row)
+row=f"{'TOTAL':<22}{cov:>7}/{tot:<7}{100.0*cov/tot:>7.2f}{'':>9}"
+print(row); out.append(row)
+open(outp,'w').write('\n'.join(out)+'\n')
+PY
 echo "merged report: $REPORT"
+echo "bin summary:   $WORK/report/cov_summary.txt"
 [ "$fail" = 0 ]

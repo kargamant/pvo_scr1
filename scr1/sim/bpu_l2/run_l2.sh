@@ -43,6 +43,7 @@ fi
 OBJCOPY=${RISCV_OBJCOPY:-riscv64-unknown-elf-objcopy}
 IMEM_PATTERN=${IMEM_PATTERN:-FFFFFFFF}
 DMEM_PATTERN=${DMEM_PATTERN:-FFFFFFFF}
+FULL_TRAPS=${FULL_TRAPS:-1}   # default: full CSR/trap compare (closes envelope limitation); FULL_TRAPS=0 = legacy envelope
 ISS=$BUILD/iss_main
 if [ ! -x "$ISS" ] || [ "$HERE/iss_main.c" -nt "$ISS" ] || \
    [ "$SCR1/sim/rvfi_coverif/rv32_iss.c" -nt "$ISS" ] || [ "$SCR1/sim/rvfi_coverif/rv32_iss.h" -nt "$ISS" ]; then
@@ -70,13 +71,15 @@ for n in $names; do
         +imem_pattern=$IMEM_PATTERN +dmem_pattern=$DMEM_PATTERN \
         +rvfi_log="$work/$n.dut.log" +mem_dump="$work/$n.dut.mem" >/dev/null 2>&1 )
   simrc=$?
-  "$ISS" "$hex" --reset 0x200 --stop 0xf8 --dump-mem "$work/$n.ref.mem" \
+  iss_extra=""; cmp_extra=""
+  if [ "$FULL_TRAPS" = 1 ]; then iss_extra="--full-traps"; cmp_extra="--full-traps"; fi
+  "$ISS" "$hex" --reset 0x200 --stop 0xf8 --dump-mem "$work/$n.ref.mem" $iss_extra \
         > "$work/$n.ref.log" 2> "$work/$n.ref.err"
   issrc=$?
-  cmp_out=$(python3 "$HERE/l2_compare.py" "$work/$n.dut.log" "$work/$n.ref.log" 2>&1)
+  cmp_out=$(python3 "$HERE/l2_compare.py" $cmp_extra "$work/$n.dut.log" "$work/$n.ref.log" 2>&1)
   cmp_rc=$?
   mem_out=""; mem_rc=0
-  if grep -q "iss: stop at trap" "$work/$n.ref.err" 2>/dev/null; then
+  if [ "$FULL_TRAPS" != 1 ] && grep -q "iss: stop at trap" "$work/$n.ref.err" 2>/dev/null; then
     mem_out="MEM: skipped (trap tail is not modelled by the ISS)"
   else
     mem_out=$(python3 "$HERE/mem_compare.py" "$work/$n.dut.mem" "$work/$n.ref.mem" 2>&1)

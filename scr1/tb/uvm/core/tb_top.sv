@@ -103,6 +103,11 @@ bit [1:0]                               rst_cnt;
 bit                                     rst_init;
 bit                                     preload_mode = 1'b0;
 bit                                     prog_done = 1'b0;
+// Mid-run reset injection (opt-in via +MID_RESET_AT_CYCLE=<n> [+MID_RESET_LEN=<n>]).
+// Default 1'b1: no effect on existing runs. Used by CG-11 (T-C32) coverage runs.
+logic                                   mid_rst_n = 1'b1;
+int unsigned                            mid_reset_at = 0;
+int unsigned                            mid_reset_len = 4;
 
 
 `ifdef VERILATOR
@@ -256,7 +261,7 @@ always #500 rtc_clk = ~rtc_clk;     // 1 MHz
 // reset is held low until prog_driver has written the whole image through prog_if and
 // pulsed boot (F8: the sequencer load path is real, not masked by an unconditional
 // readmemh).
-assign rst_n = (&rst_cnt) & (preload_mode | prog_done);
+assign rst_n = (&rst_cnt) & (preload_mode | prog_done) & mid_rst_n;
 
 always_ff @(posedge clk) begin
     if (~&rst_cnt) rst_cnt <= rst_cnt + 1'b1;
@@ -288,6 +293,10 @@ string preload_file;
 initial begin
     imem_req_ack_stall = 32'hFFFFFFFF;
     dmem_req_ack_stall = 32'hFFFFFFFF;
+    // Optional wait-state sweep (T-C27): +IMEM_STALL=<hex> / +DMEM_STALL=<hex>
+    // override the stall-shift patterns of the AHB memory model. Default off.
+    void'($value$plusargs("IMEM_STALL=%h", imem_req_ack_stall));
+    void'($value$plusargs("DMEM_STALL=%h", dmem_req_ack_stall));
     fuse_mhartid = 32'h0;
     preload_mode = $test$plusargs("PRELOAD");
     for (int i = 0; i < SCR1_MEM_SIZE; i++) i_memory_tb.memory[i] = 8'h00;
@@ -371,6 +380,28 @@ scr1_top_ahb i_top (
     .dmem_hrdata        (dmem_hrdata    ),
     .dmem_hresp         (dmem_hresp     )
 );
+
+//-------------------------------------------------------------------------------
+// Mid-run reset driver (CG-11 / T-C32): opt-in via +MID_RESET_AT_CYCLE=<n>.
+// Counts cycles after the first reset release, then asserts the core reset for
+// +MID_RESET_LEN cycles (default 4). The program restarts from the reset vector;
+// sb_l2 resets the ISS and its comparison window on every reset (already the case).
+//-------------------------------------------------------------------------------
+initial begin
+    void'($value$plusargs("MID_RESET_AT_CYCLE=%d", mid_reset_at));
+    void'($value$plusargs("MID_RESET_LEN=%d", mid_reset_len));
+    if (mid_reset_at > 0) begin
+        int unsigned cyc = 0;
+        wait (rst_n === 1'b1);
+        while (cyc < mid_reset_at) begin
+            @(posedge clk);
+            if (rst_n === 1'b1) cyc++;
+        end
+        mid_rst_n = 1'b0;
+        repeat (mid_reset_len) @(posedge clk);
+        mid_rst_n = 1'b1;
+    end
+end
 
 //-------------------------------------------------------------------------------
 // Memory instance
@@ -841,8 +872,9 @@ assign pred_vif.exu_mret         = `PEXU.exu_queue.mret_req;
 assign pred_vif.exu_fencei       = `PEXU.exu_queue.fencei_req;
 assign pred_vif.exu_exc_code     = `PEXU.exu2csr_exc_code_o;
 assign pred_vif.exu_trap_val     = `PEXU.exu2csr_trap_val_o;
-assign pred_vif.imem_wait        = `PIFU.ifu_fsm_fetch & ~`PIFU.imem_handshake_done &
-                                   ~`PIFU.imem_resp_vd;
+// Real backpressure only (reviewer-4): outstanding IMEM request not yet accepted
+// (or DMEM request with AHB not ready). Normal response latency is not a stall.
+assign pred_vif.imem_wait        = `PIFU.ifu2imem_req_o & ~`PIFU.imem2ifu_req_ack_i;
 assign pred_vif.dmem_wait        = i_top.i_core_top.i_pipe_top.pipe2dmem_req_o &
                                    ~dmem_hready;
 

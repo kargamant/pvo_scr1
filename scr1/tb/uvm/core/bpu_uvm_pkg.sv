@@ -147,6 +147,7 @@ package bpu_uvm_pkg;
         bit          done;
         bit          active;
         bit          trap_seen;
+        bit          allow_dut_trap; // +SB_ALLOW_DUT_TRAP: negative tests whose trap the ISS does not model
         virtual rip_if vif;
 
         function new(string name, uvm_component parent); super.new(name, parent); endfunction
@@ -154,6 +155,7 @@ package bpu_uvm_pkg;
         function void build_phase(uvm_phase phase);
             if (!uvm_config_db #(virtual rip_if)::get(this, "", "rip_vif", vif))
                 `uvm_fatal("SB", "no rip_vif in config_db")
+            allow_dut_trap = $test$plusargs("SB_ALLOW_DUT_TRAP");
         endfunction
 
         // the comparison window is defined by the core's reset: every boot restarts both
@@ -213,16 +215,27 @@ package bpu_uvm_pkg;
             m.rd_wdata = v_wdata[31:0];
             m.trap     = v_trap[0];
             n++;
-            // strict 4-state compare of every field, including trap
+            // strict 4-state compare of every field, including trap.
+            // In +SB_ALLOW_DUT_TRAP mode a DUT-only trap instruction is compared on
+            // pc/pc_next only (the simplified ISS executed the load/store and reports
+            // its rd result; a trapping DUT instruction does not write rd).
             if (t.pc !== m.pc || t.pc_next !== m.pc_next ||
-                t.rd_addr !== m.rd_addr || t.rd_wdata !== m.rd_wdata ||
-                t.trap !== m.trap) begin
+                (!(allow_dut_trap && t.trap === 1'b1 && m.trap !== 1'b1) &&
+                 (t.rd_addr !== m.rd_addr || t.rd_wdata !== m.rd_wdata ||
+                  (!allow_dut_trap && t.trap !== m.trap)))) begin
                 n_err++;
                 if (n_err <= 10)
                     `uvm_error("L2", $sformatf("mismatch #%0d: dut %s | iss %s",
                                                n, t.convert2string(), m.convert2string()))
             end
             if (m.trap) trap_seen = 1'b1;
+            // Negative-test mode (+SB_ALLOW_DUT_TRAP): the DUT takes a synchronous
+            // trap the simplified ISS does not model (misaligned load/store). The
+            // trapping instruction's architectural fields are still compared above;
+            // the trap tail is then checked by the same path as an ISS trap: the next
+            // retired PC must be the exception vector 0x1C0, no tail record may trap
+            // again, and the handler (which verifies mcause/mtval) must exit with a0=0.
+            if (allow_dut_trap && t.trap === 1'b1 && m.trap !== 1'b1) trap_seen = 1'b1;
             if (t.pc == SIM_EXIT) begin
                 done = 1;
                 if (vif.a0 !== 32'd0) begin

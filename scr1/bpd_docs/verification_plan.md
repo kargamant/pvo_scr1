@@ -782,9 +782,9 @@ report, not in this baseline.
 | BPU-T-C12 | `bpu_indirect.S` | indirect jumps 2/4 targets, pointer calls from distinct sites, depth-5 calls | F-016/014 | ISS lock-step | P1 | Implemented (verified) |
 | BPU-T-C13 | `bpu_print.S` | console output path | (environment) | PASS convention | P3 | Implemented (verified) |
 | BPU-T-C14..C25 | `bpu_rand1..12.S` | 12 random self-terminating control-flow programs | all | ISS lock-step | P1 | Implemented (verified) |
-| (extra) | `bpu_alias_loop.S`, `bpu_misfetch.S`, `bpu_trap.S` | runtime alias loop; A-016 steer-misfetch; trap/ecall with cause/EPC handler | F-012/019/020 | ISS + SVA | P1 | Implemented (verified) |
+| (extra) | `bpu_alias_loop.S`, `bpu_misfetch.S`, `bpu_trap.S`; 13 coverage-directed (`bpu_callret_kinds`, `bpu_alias_deep`, `bpu_trap_ebreak/illegal_*`, `bpu_trap_misalign_*`, `bpu_fencei`, `bpu_reset_trained/steered`) | runtime alias loop; A-016 steer-misfetch; trap/illegal/misaligned; RAS kinds/deep alias; mid-run reset | F-012/019/020/022 | ISS full-trap + SVA | P1 | Implemented (verified) |
 | BPU-T-C26 | ISA pre-tests (56) | standard RISC-V ISA incl. traps/illegal/misaligned | F-019/024 | ISS lock-step | P1 | Implemented (56/56 verified) |
-| BPU-T-C27 | data wait-state sweep | 28 programs × 6 dmem patterns | F-021/024 | ISS lock-step | P1 | Implemented (168/168 verified; dmem patterns; imem sweep open) |
+| BPU-T-C27 | data wait-state sweep | 41 programs × 6 dmem patterns | F-021/024 | ISS lock-step | P1 | Implemented (41×6 full-trap + memory; imem sweep open) |
 | BPU-T-C28 | UVM core env | directed/random programs through UVM env | all | ISS scoreboard | P1 | Partial: 28 BPU programs verified in core UVM (coverage/ISA); 25-directed scope gap tracked |
 | BPU-T-C29 | 4-state X run | programs in xsim (4-state), X monitor | F-022 | X monitor | P1 | Open (4-state xsim runs used; dedicated X-injection sweep not formalized) |
 | BPU-T-C30 | trap/exception directed | branch+trap/ecall sequences, epc/cause, no training | F-019 | ISS lock-step | P1 | Implemented (bpu_trap + 56 ISA traps); further illegal/trap variants open |

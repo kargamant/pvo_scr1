@@ -80,16 +80,18 @@ scr1/sim/bpu_l2/run_l2.sh -t <tests_dir> -n <name>
   `ifdef SCR1_RVFI_TAP`-инстансом тапа. RTL не изменяется.
 - `run_l2.sh` запускает образ на `build/l2`, строит `iss_main` в каталоге сборки (если его
   нет), запускает standalone ISS и строго сравнивает потоки через `l2_compare.py`:
-  все поля каждой записи включая `trap`, **точное равенство длин** (никакого `min`), для
-  trap-теста — совпадение trap-записи и явная проверка trap tail (`pc=0x1C0` → `SIM_EXIT`, без
-  повторного trap). Ограничение envelope-режима BPU: handler-поток не сравнивается
-  пооперационно с ISS (только конверт); для ISA-тестов используется полный режим (ниже).
+  все поля каждой записи включая `trap`, **точное равенство длин** (никакого `min`).
+  По умолчанию `FULL_TRAPS=1`: полный CSR/trap-режим ISS + `l2_compare.py --full-traps`
+  сравнивает handler-инструкции, все trap-записи и memory image наравне со всем потоком
+  (41/41 BPU, включая `bpu_trap` и misaligned; 41/41 memory images идентичны).
+  `FULL_TRAPS=0` оставляет legacy envelope (trap-запись + trap tail `0x1C0` → `SIM_EXIT`
+  без второго trap; memory compare для trap-теста пропускается) — только для отладки.
 - Гейт проходит только при `simrc==0` (timeout — ошибка), `issrc==0`, `cmp_rc==0`,
   `mem_rc==0` и `res.txt` с `OK PASS` (TB `a0==0`); `res.txt` очищается перед каждым тестом.
   После сравнения потоков сравнивается **финальный образ памяти 1 MiB** (`mem_compare.py`,
   `+mem_dump` из TB и `--dump-mem` из ISS; MMIO печати/таймера не зеркалируется в RAM);
-  для trap-теста memory compare пропускается (trap tail не моделируется ISS) и это явно
-  печатается. Печатает baseline/commit; при расхождении `verification_commit.txt` с HEAD —
+  в full-trap режиме memory compare выполняется для всех тестов, включая trap/misaligned
+  (41/41 MEM PASS). Печатает baseline/commit; при расхождении `verification_commit.txt` с HEAD —
   код 2 (обойти: `ALLOW_COMMIT_MISMATCH=1`).
 - Переменные: `VERILATOR`, `RISCV_OBJCOPY` (для `.elf`), `HOST_CC` (для `iss_main`),
   `ALLOW_COMMIT_MISMATCH`, `IMEM_PATTERN`/`DMEM_PATTERN` (32-битные AHB wait-state маски,
@@ -106,7 +108,7 @@ SWEEP_IMEM=1 bash scr1/sim/bpu_l2/run_l2_sweep.sh         # дополнител
 
 `run_l2_sweep.sh` прогоняет 6 dmem-паттернов (`FFFFFFFF`, `55555555`, `AAAAAAAA`,
 `7FFFFFFF`, `FFFFFEFE`, `00000000` — immediate-ack, чередования, burst+stall, stall+burst,
-random-ack) через тот же строгий lock-step-гейт; архитектурный retire-поток должен быть
+random-ack) по 41 тесту (6×41 = 246 прогонов) через тот же строгий full-trap lock-step-гейт; архитектурный retire-поток должен быть
 идентичен при любых wait states. `IMEM_PATTERN` по умолчанию `FFFFFFFF` (I-side sweep
 включается `SWEEP_IMEM=1`, см. план §4.1/T-C27). Полный 6×28 sweep — регрессионный
 прогон (несколько минут).
@@ -136,9 +138,27 @@ RISCV_GCC=riscv-none-elf-gcc RISCV_OBJCOPY=riscv-none-elf-objcopy \
   bash scr1/sim/build_bpu_tests.sh          # -> scr1/build/bpu_tests (28 тестов)
 ```
 
-`build_bpu_tests.sh` собирает `sim/tests/bpu/*.S` (crt.S + link.ld, без libc); xpack-тулчейн
+`build_bpu_tests.sh` собирает 41 тест `sim/tests/bpu/*.S` (crt.S + link.ld, без libc); xpack-тулчейн
 берётся из `ext/` (вне git). Условия тестов — в [test_conditions](../test_conditions.md).
 56 ISA pretests — см. `build_isa_tests.sh`/`run_isa.sh` выше и `scr1/bpd_docs/isa_tests.md`.
+
+## Функциональное покрытие (core harness): `run_cov.sh`
+
+```bash
+# сборка + 41 прогон (stress исключён по умолчанию) + xcrg merge + bin-таблица
+./scr1/tb/uvm/core/run_cov.sh -o /tmp/uvm_cov -w /tmp/cov_work
+./scr1/tb/uvm/core/run_cov.sh -o /tmp/uvm_cov -n "bpu_safe bpu_ibtb"   # подмножество
+./scr1/tb/uvm/core/run_cov.sh -o /tmp/uvm_cov -a                          # + bpu_stress (timeout risk)
+```
+
+`run_cov.sh` сохраняет `tests.list`, per-test логи и `xsim.covdb`, затем мержит через
+`xcrg -file` и печатает **две** метрики раздельно: xcrg `Coverage Score` (среднее по
+CP/cross — не доля бинов!) и bin-покрытие (`Expected/Covered` из xcrg-таблиц) по каждому
+CG. Также поддержаны `SKIP_TESTS`, `COV_EXTRA_RUNS` и плюсарги для специальных прогонов:
+`MID_RESET_AT_CYCLE/MID_RESET_LEN` (CG-11), `SB_ALLOW_DUT_TRAP` (misaligned core UVM),
+`DMEM_STALL` (CG-08/04 dmem wait-state), `BPU_WORKLOAD`/`BPU_BASE_CYCLES` (CG-10).
+Текущий итог и waivers — [bp_coverage](./bp_coverage.md); baseline 533/962 (55.41% бинов,
+score 65.28) → 642/962 (66.74% бинов, score 79.96); M2 по бинам не закрыт.
 
 ## Что важно помнить
 

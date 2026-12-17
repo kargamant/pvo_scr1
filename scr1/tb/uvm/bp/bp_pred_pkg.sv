@@ -110,6 +110,13 @@ package bp_pred_pkg;
                 // ------------------------------------------------------------
                 if (c_rst !== 1'b1) begin
                     m.reset();
+                end else if (vif.rst_n !== 1'b1) begin
+                    // Mid-run reset asserted asynchronously after the negedge capture:
+                    // the DUT outputs are already cleared, but keep RM-01 intact so that
+                    // cov.sample_cycle at the next negedge still sees the pre-reset state
+                    // (CG-11 state_before). Skip training/compare for this edge; RM-01 is
+                    // reset on the next posedge (c_rst=0).
+                    continue;
                 end else begin
                     bit          e_bht_vd, e_bht_taken;
                     bit [31:0]   e_bht_idx;
