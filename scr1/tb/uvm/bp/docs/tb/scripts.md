@@ -83,13 +83,13 @@ scr1/sim/bpu_l2/run_l2.sh -t <tests_dir> -n <name>
   `ALLOW_COMMIT_MISMATCH=1`).
 - Переменные: `VERILATOR`, `RISCV_OBJCOPY` (для `.elf`), `HOST_CC` (для `iss_main`),
   `ALLOW_COMMIT_MISMATCH`.
-- По умолчанию `BUILD=scr1/build/l2`, `TESTS=scr1/build/bpu_tests` (26 тестов).
+- По умолчанию `BUILD=scr1/build/l2`, `TESTS=scr1/build/bpu_tests` (27 тестов).
 
 ## Тесты
 
 ```bash
 RISCV_GCC=riscv-none-elf-gcc RISCV_OBJCOPY=riscv-none-elf-objcopy \
-  bash scr1/sim/build_bpu_tests.sh          # -> scr1/build/bpu_tests (26 тестов)
+  bash scr1/sim/build_bpu_tests.sh          # -> scr1/build/bpu_tests (27 тестов)
 ```
 
 `build_bpu_tests.sh` собирает `sim/tests/bpu/*.S` (crt.S + link.ld, без libc); xpack-тулчейн

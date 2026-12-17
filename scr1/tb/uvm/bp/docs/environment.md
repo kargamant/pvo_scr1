@@ -104,7 +104,7 @@ flowchart LR
 | RM-01: конфигурируемая модель и `bp_cfg` | Реализовано; дефолтная конфигурация BHT 1024/10, BTB 256/8, IBTB 64/6, RAS 4 |
 | Core-харнесс: независимый RM-01 (обучение из retire-состояния EXU, RAS из head-инструкции), запросы BTF/BHT/BTB/IBTB/RAS, combined prediction, steer request/outcome, redirect | PASS (0 mismatches, SVA failures=0) на `bpu_safe`, `bpu_rvclo`, `bpu_straddle`, `bpu_entered_high`, `bpu_midword`, `bpu_ibtb`, `bpu_btb_alias`, `bpu_ras`, `bpu_trap`, `bpu_rand1`; 19.8k–93.1k проверок на тест |
 | Core SVA (A-012..018,020..030,032..036) | PASS, 0 failures на всех перечисленных прогонах; A-016 (steer misfetch) пока без cover-попаданий |
-| L2 lock-step (26 тестов, строгий компаратор) | 26/26 PASS: точная длина потока, все поля включая `trap`, trap tail от `0x1C0` до `SIM_EXIT`, TB PASS (`a0==0`), `simrc==0`, commit check; `bpu_trap` добавлен |
+| L2 lock-step (27 тестов, строгий компаратор) | 27/27 PASS: точная длина потока, все поля включая `trap`, trap tail от `0x1C0` до `SIM_EXIT`, TB PASS (`a0==0`), `simrc==0`, commit check; добавлены `bpu_trap` и `bpu_alias_loop` |
 | Core UVM: `PRELOAD` и активная загрузка через `prog_if` | Оба режима проверены на `bpu_safe`: `PRELOAD=1024` слова; без `PRELOAD` — 1024 слова через sequencer при удерживаемом reset, 0 mismatches, 0 SVA failures; `a0==0` проверяется на завершении |
 | Полная модель покрытия 13 CG | Не реализована; в L1 только скелет, в core-мониторе — без покрытия |
 | SVA (36) и formal (14) | SVA BPU-A-001..036 реализованы на L1 и ядре; 0 отказов на `bp_smoke`, `bp_sva_directed`, `bpu_safe/rvclo/straddle/ibtb`; счётчики покрытия печатаются в логе. A-016 (steer misfetch) пока без cover-попаданий — нужен directed-тест. Formal (14) — не реализован |
