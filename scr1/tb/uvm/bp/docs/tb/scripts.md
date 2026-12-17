@@ -128,8 +128,7 @@ bash scr1/sim/bpu_l2/run_isa.sh         # 56 ISA: DUT vs ISS в full-trap реж
 **всех** записей, включая handler-инструкции и все trap-записи), `mem_compare.py` для 1 MiB
 образа, TB PASS (`a0==0`) и commit-check. Результат: **56/56 PASS**, 14 592 инструкции,
 68 trap-записей, 0 mismatches, 56/56 memory images идентичны; детали и ограничения —
-[isa_tests.md](../../../../../bpd_docs/isa_tests.md). Отдельный envelope-режим `run_l2.sh`
-для 27 BPU-тестов не изменён: **27/27 PASS**.
+[isa_tests.md](../../../../../bpd_docs/isa_tests.md). `run_l2.sh` для 41 BPU-теста (default `FULL_TRAPS=1`) — **41/41 PASS** full-trap + memory; `FULL_TRAPS=0` оставляет legacy envelope.
 
 ## Тесты
 
@@ -157,8 +156,9 @@ CP/cross — не доля бинов!) и bin-покрытие (`Expected/Cover
 CG. Также поддержаны `SKIP_TESTS`, `COV_EXTRA_RUNS` и плюсарги для специальных прогонов:
 `MID_RESET_AT_CYCLE/MID_RESET_LEN` (CG-11), `SB_ALLOW_DUT_TRAP` (misaligned core UVM),
 `DMEM_STALL` (CG-08/04 dmem wait-state), `BPU_WORKLOAD`/`BPU_BASE_CYCLES` (CG-10).
-Текущий итог и waivers — [bp_coverage](./bp_coverage.md); baseline 533/962 (55.41% бинов,
-score 65.28) → 642/962 (66.74% бинов, score 79.96); M2 по бинам не закрыт.
+Текущий итог и **proposed waivers** — [bp_coverage](./bp_coverage.md); baseline 533/962
+(55.41% бинов, score 65.28) → 642/962 (66.74% бинов, score 79.96; 41 запись = 40 уникальных
+hex, `bpu_safe` чистый POR заменён двумя reset-прогонами); M2 по бинам не закрыт.
 
 ## Что важно помнить
 

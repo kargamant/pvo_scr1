@@ -229,7 +229,11 @@ def report(csv_path, out_path=None):
     md.append("")
     md.append("| Set | Instret | Cycles off | Cycles on | ΔCycles | IPC off | IPC on | Mispred on (dir/ind/ret) | MPKI on | Cond br | Dir mispred | Dir acc on | always-NT acc | Cond MPKI on | Cond MPKI always-NT | ΔMPKI cond |")
     md.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
-    for label, t in (("P01–P05 microbenchmarks", micro), ("P01–P05 + stress", tot)):
+    all_micro = all(k in micro for k in ("p01_loops", "p02_pattern", "p03_callret",
+                                         "p04_sort", "p05_mix", "p05_lfsr"))
+    mic_label = "P01–P05 microbenchmarks" if all_micro else "selected microbenchmarks"
+    tot_label = "P01–P05 + stress" if all_micro else "selected + stress"
+    for label, t in ((mic_label, micro), (tot_label, tot)):
         md.append(agg_line(label, t))
     md.append("")
     if errors:

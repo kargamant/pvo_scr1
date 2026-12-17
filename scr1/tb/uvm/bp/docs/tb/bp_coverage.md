@@ -65,11 +65,11 @@ Cross-имена в Appendix B не заданы, в коде использов
 | 05 | `cg_ras` | 8 / 3 | 100 | 100 | `head_consumed` (событие push/pop/none) + повторная выборка `wrong_path_update=yes`, когда pending RAS-обновление сброшено `exu_redirect` до retire | `ras_push/pop`, `head_instr/rvc/pc`, `head_consumed`, `exu_redirect`; глубина — `m.ras_valid`; kind — декодер `call_kind`/`ret_kind`; overflow/underflow — по глубине RM-01 | реализовано; `push_and_pop` в интеграции недостижим (call/return взаимоисключающи) |
 | 06 | `cg_redirect` | 7 / 4 | 122 | 122 | `exu_redirect` или «сырое» условие head-redirect (`head_consumed & ((bp_any_taken & ~bp_steer_commit) \| bp_steer_misfetch)`) — включая случай, подавленный EXU | `exu_redirect`, `exu_exc_req/take_exc/take_irq/mret/fencei`, `exu_pc/branch/jump/sum2/rvc/rd/rs1`, `exu_bp_ras_vd/ibtb_vd`, `mispredict`, `bp_any_taken`, `bp_steer_commit/misfetch`, `head_pc`, `pc_new_i2`, `q_ocpd_h`; `in_trap` — флаг по trap/mret | реализовано; `exu_and_bpu` — по независимому raw-условию (DUT гасит `bp_redirect_req` при `exu_redirect`) |
 | 07 | `cg_alias` | 5 / 2 | 40 | 40 | каждый retired control transfer (`instret & (branch \| jump)`) | TB-таблица наблюдаемых PC переходов: число различных сайтов на тот же BTB/BHT индекс и в том же слове; `btb_read(pc)` RM-01 до обновления (hit/miss по тегу); `addr_dist` — минимальное расстояние до другого сайта | реализовано (приближение: сайты — retired-переходы; hit/miss по тегу — на retire, не на fetch) |
-| 08 | `cg_ifu_if` | 7 / 3 | 39 | 39 | `head_consumed`, `imem_resp_vd`, `imem_wait`, `dmem_wait`, либо `q_flush_req` (событийная выборка, не каждый такт) | `q_ocpd_h` (слова = ceil/2), `fsm_fetch`, `handshake`, `imem_resp_vd`, `imem_wait`, `dmem_wait`, `entered_high`, `head_rvc/pc`, `q_flush_req`; `flush_while_full` = flush при `q_ocpd_h>=8` | реализовано; `imem_wait` включает штатное ожидание ответа (см. ограничения) |
+| 08 | `cg_ifu_if` | 7 / 3 | 39 | 39 | `head_consumed`, `imem_resp_vd`, `imem_wait`, `dmem_wait`, либо `q_flush_req` (событийная выборка, не каждый такт) | `q_ocpd_h` (слова = ceil/2), `fsm_fetch`, `handshake`, `imem_resp_vd`, `imem_wait`, `dmem_wait`, `entered_high`, `head_rvc/pc`, `q_flush_req`; `flush_while_full` = flush при `q_ocpd_h>=8` | реализовано; `imem_wait` — реальный backpressure (`ifu2imem_req & ~imem_ack`); штатная латентность не считается (см. ограничения) |
 | 09 | `cg_config` | 9 / 3 | 34 | 34 | один раз при создании модели (конфигурация сборки) | `ifdef` `SCR1_BPRED_EN/BP_DYNAMIC/BP_RAS_EN/BP_BTB/BP_IBTB`; размеры из `bp_cfg` (заполняется из `SCR1_*` в `tb_top`) | реализовано; один билд = одна точка конфигурации |
 | 10 | `cg_perf` | 4 / 2 | 136 | 136 | один раз в `report_phase` (конец прогона) | `+BPU_WORKLOAD` (default `isa`), MPKI = 1000×mispredict/instret, IPC = instret/cycles; delta — при `+BPU_BASE_CYCLES` | реализовано частично: один прогон = один workload; delta без базы не набирается |
-| 11 | `cg_reset_init` | 4 / 2 | 25 | 25 | снятие reset (`rst_n` 0→1); `after=x_free` — второй сэмпл того же события при известных выходах | pre-state по RM-01 до reset; `model_clean()`; X-free по валидным выходам и control-контексту (`btb_hit`, `bht_valid`, `ras_valid`, `ibtb_hit`, `bp_any_taken`, `bp_redirect_req`, …) | реализовано; в текущем flow только POR/early/clean; warm/mid/late — после T-C32 |
-| 12 | `cg_err_neg` | 4 / 0 | 13 | 13 | trap (`exu_exc_req/take_exc/take_irq & exu_redirect`), `fence.i` (`exu_fencei & exu_redirect`), stall-события (`imem_wait`/`dmem_wait`) | `exu_exc_code` (11 ecall, 3 breakpoint, 2 illegal), `exu_trap_val`, инструкция по PC из истории `head_consumed` (класс illegal); `exu_fencei`; `imem_wait`, `dmem_wait` | реализовано; illegal_class — приближение; ebreak/illegal/misaligned/fence_i требуют тестов |
+| 11 | `cg_reset_init` | 4 / 2 | 25 | 25 | снятие reset (`rst_n` 0→1); `after=x_free` — второй сэмпл того же события при известных выходах | pre-state по RM-01 до reset; `model_clean()`; X-free по валидным выходам и control-контексту (`btb_hit`, `bht_valid`, `ras_valid`, `ibtb_hit`, `bp_any_taken`, `bp_redirect_req`, …) | реализовано; POR/early/warm/mid/clean покрыты (`bpu_reset_*`); `late` (reset после завершения программы) — remaining |
+| 12 | `cg_err_neg` | 4 / 0 | 13 | 13 | trap (`exu_exc_req/take_exc/take_irq & exu_redirect`), `fence.i` (`exu_fencei & exu_redirect`), stall-события (`imem_wait`/`dmem_wait`) | `exu_exc_code` (11 ecall, 3 breakpoint, 2 illegal), `exu_trap_val`, инструкция по PC из истории `head_consumed` (класс illegal); `exu_fencei`; `imem_wait`, `dmem_wait` | реализовано; `ebreak`/illegal/misaligned/`fence.i` покрыты directed; `imem_stall`/`both` — remaining |
 | 13 | `cg_ibtb` | 6 / 2 | 38 | 38 | query: `head_consumed` управляющего перехода (IBTB опрашивается на голове); training: `instret & ibtb_upd_vd` | `head_instr`/`head_pc` (`ibtb_class_head`), `ibtb_hit`, `ras_predict_vd`, `ibtb_predict_vd`, `bp_any_taken`; история целей по PC (`ibtb_upd_pc/target`), alias по IBTB-индексу (`m.ibtb_idx`), `ibtb_read` RM-01 до обновления | реализовано; `target_var` — по различным разрешённым целям из training-событий |
 | **Итого** | **13** | **84 / 39** | **≈957** | **962** | | | **13/13 CG, 84/84 CP, 39/39 cross** |
 
@@ -158,11 +158,12 @@ COV_EXTRA_RUNS="myrun=bpu_safe:DMEM_STALL=1,BPU_COV_VERBOSE" ./scr1/tb/uvm/core/
 ```
 `tests.list` в `$WORK` фиксирует фактические `label test plusargs`; логи —
 `$WORK/logs/<label>.log`, merged DB — `$WORK/merged/xsim.covdb/merged`, отчёт —
-`$WORK/report/xcrg_func_cov_report.txt`. Существующие 28 BPU-тестов не менялись по
-составу; `bpu_misfetch` добавлен в default-набор. В default-наборе 41 прогон:
-33 обычных `*.hex` (все 41 минус `bpu_stress` и 7 уникальных специальных тестов) + 8 специальных
+`$WORK/report/xcrg_func_cov_report.txt`. В default-наборе 41 запись: 33 обычных `*.hex`
+(все 41 минус `bpu_stress` и 7 уникальных специальных тестов) + 8 специальных
 (`bpu_ras_dmemwait`, `bpu_reset_trained`, `bpu_reset_steered`, `bpu_reset_early`,
-`bpu_reset_midclean`, три `bpu_trap_misalign*`).
+`bpu_reset_midclean`, три `bpu_trap_misalign*`). Это **40 уникальных hex**: чистый
+`bpu_safe` без reset в default не входит (вместо него два mid-reset прогона на том же
+образе); при необходимости его можно добавить отдельно `-n bpu_safe`.
 
 ### Baseline → итог (merged, 962 бина)
 
@@ -206,10 +207,12 @@ score 79.962.
   benchmark-прогоны M5 (не заявляются покрытыми); добавление `+BPU_WORKLOAD` без
   реального бенчмарка не делалось.
 
-## Waivers (структурно недостижимые бины)
+## Proposed waivers (структурно недостижимые бины; ожидают approval)
 
-Каждый waiver — с кодовым/логическим обоснованием по текущему RTL (`scr1/src/**`,
-baseline `bpd@8b25359`) и модели `bp_cov_pkg.sv`. Всего 131 бин.
+**Статус:** это **предложения** (131 бин), требующие approval verification lead + design
+owner по §5.5/§12.3 плана; они не одобрены, M2 не закрыт, и в xcrg-отчёте эти бины
+остаются uncovered. Каждый — с кодовым/логическим обоснованием по текущему RTL
+(`scr1/src/**`, baseline `bpd@8b25359`) и модели `bp_cov_pkg.sv`.
 
 | CG | Бины (кол-во) | Обоснование |
 |---|---|---|
@@ -283,13 +286,11 @@ baseline `bpd@8b25359`) и модели `bp_cov_pkg.sv`. Всего 131 бин.
 ## Проверка L1/L2/SVA
 
 - Core UVM: 41/41 прогон покрытия PASS (см. выше); 13 новых тестов — PASS.
-- L2 lock-step (Verilator, `sim/bpu_l2/run_l2.sh -b build/l2 -t build/bpu_tests`):
-  новые 10/10 PASS (`bpu_callret_kinds`, `bpu_alias_deep`, `bpu_trap_ebreak`,
-  4× `bpu_trap_illegal_*`, `bpu_fencei`, `bpu_reset_trained`, `bpu_reset_steered`):
-  точная длина, 0 mismatches, memory image 1 MiB идентичен (где применимо);
-  `bpu_misfetch`/`bpu_stress`/новые directed в L2 — 41/41 (full-trap) (см. environment.md). `bpu_trap_misalign*`
-  в L2-конверте не проверяются (ISS не моделирует misaligned); они закрыты в core UVM
-  через `+SB_ALLOW_DUT_TRAP` (handler проверяет `mcause/mtval`, `a0==0`).
+- L2 lock-step (Verilator, `sim/bpu_l2/run_l2.sh -b build/l2 -t build/bpu_tests`, default
+  `FULL_TRAPS=1`): **41/41 PASS** full-trap, **41/41 memory images identical**,
+  включая `bpu_trap` и три `bpu_trap_misalign*` (по 1 trap-record, handler-поток
+  сравнивается полностью, `a0==0`). `+SB_ALLOW_DUT_TRAP` нужен только core UVM
+  legacy-ISS (misaligned не моделирует компактный DPI-ISS); L2 его не требует.
 - SVA core: `BPU_SVA_SUMMARY CORE failures=0` во всех 41 прогоне (включая новые).
 - L1 `bp_smoke`/`bp_sva_directed` не менялись и не перезапускались в этом цикле; RTL
   baseline не тронут. ISA: `ALLOW_COMMIT_MISMATCH=1 sim/bpu_l2/run_isa.sh -b build/l2`

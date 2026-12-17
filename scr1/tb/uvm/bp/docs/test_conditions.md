@@ -51,10 +51,10 @@ memory image 1 MiB; legacy envelope — `FULL_TRAPS=0`); см. [scripts](./tb/sc
 
 13 новых программ (`scr1/sim/tests/bpu/`, сборка тем же `build_bpu_tests.sh`; всего 41
 тест с учётом `bpu_stress`). Все 13 PASS в core UVM (`UVM_ERROR/UVM_FATAL=0`,
-`BPU_SVA_SUMMARY CORE failures=0`, `sb_l2 0 mismatches`); 10/10 прошли L2 (кроме трёх
-misaligned-тестов: ISS в L2-конверте не моделирует misaligned-исключения — они проверены
-в core UVM в режиме `+SB_ALLOW_DUT_TRAP`, где trap tail и handler-проверка `mcause/mtval`
-подтверждают исключение).
+`BPU_SVA_SUMMARY CORE failures=0`, `sb_l2 0 mismatches`) и **все 13/13 PASS в L2 full-trap**
+(включая три misaligned: по 1 trap-record, handler-поток и memory image сравниваются).
+В core UVM misaligned запускаются с opt-in `+SB_ALLOW_DUT_TRAP` (компактный DPI-ISS
+не моделирует misaligned; handler проверяет `mcause/mtval`, `a0==0`).
 
 | Тест | Конкретные условия | Профиль / что проверяется |
 |---|---|---|

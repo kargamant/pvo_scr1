@@ -10,7 +10,7 @@
 #   5) compares the final 1 MiB memory image word-by-word with the ISS image.
 #
 # This is stricter than the BPU L2 envelope mode used by run_l2.sh (which keeps its
-# first-trap + reset-vector trap-tail check for the 27 bpu tests).
+# first-trap + reset-vector trap-tail check for the 41 bpu tests when FULL_TRAPS=0; FULL_TRAPS=1 is the default).
 #
 # Usage: run_isa.sh [-b <build_dir>] [-t <isa_dir>] [-n <name>] [-k]
 #   -b  Verilator build dir (default: scr1/build/l2, built with build_l2.sh)

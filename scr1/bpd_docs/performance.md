@@ -15,7 +15,7 @@
   deferred/M6. Они не выдаются за проверенные.
 
 Дополнительно: `bpu_stress` (`scr1/sim/tests/bpu/bpu_stress.S`, ~302k инструкций) включён
-в тот же прогон как synthetic workload; существующие 28 BPU L2 и 56 ISA тестов
+в тот же прогон как synthetic workload; существующие 41 BPU L2 и 56 ISA тестов
 перепроверены на том же BPU-on билде.
 
 ## 2. Workload'ы
@@ -120,7 +120,7 @@ build-local копию `scr1/src` в `<OUT>/src_off` и комментирует
 Core UVM собран в отдельный каталог:
 
 ```bash
-cd /home/toast/pvo_verif_bpd/scr1
+cd scr1
 OUT=$PWD/build/perf/uvm_core bash tb/uvm/core/run.sh build
 OUT=$PWD/build/perf/uvm_core bash tb/uvm/core/run.sh run \
     $PWD/build/perf/tests/p01_loops.hex PRELOAD \
@@ -167,8 +167,8 @@ xcrg-merge); это задача coverage closure (M6), а не M5. Сырые c
 **Полный M5-прогон (signoff-команда):**
 
 ```bash
-bash /home/toast/pvo_verif_bpd/scr1/sim/run_perf.sh          # пересборка с нуля
-bash /home/toast/pvo_verif_bpd/scr1/sim/run_perf.sh -r       # reuse готовых Verilator-билдов
+bash scr1/sim/run_perf.sh          # пересборка с нуля
+bash scr1/sim/run_perf.sh -r       # reuse готовых Verilator-билдов
 # опционально: -o <out_dir>, -n <workload>
 ```
 
@@ -176,14 +176,14 @@ bash /home/toast/pvo_verif_bpd/scr1/sim/run_perf.sh -r       # reuse готов�
 - Два прогона каждой конфигурации идентичны по всем счётчикам (PASS).
 - BPU-on/off: RVFI-потоки совпадают с ISS и между собой, память 1 MiB совпадает (PASS).
 - Все self-check'и PASS.
-- Инструменты: Verilator 5.055 (`/home/toast/pvo_scr1/repo/verilator-install/bin`),
+- Инструменты: Verilator 5.055 (`verilator` из PATH/локальной сборки),
   xpack `riscv-none-elf-gcc 15.2.0`, xsim 2023.2.
 
 **Регрессия существующих тестов** (на свежем BPU-on билде `build/perf/l2_on`,
 `imem=FFFFFFFF dmem=FFFFFFFF`, без wait-state sweep):
 
 ```bash
-cd /home/toast/pvo_verif_bpd/scr1
+cd scr1
 ALLOW_COMMIT_MISMATCH=0 bash sim/bpu_l2/run_l2.sh -b build/perf/l2_on -t build/bpu_tests \
   -n "bpu_alias_loop bpu_bht_weak bpu_btb_alias bpu_entered_high bpu_ibtb bpu_indirect \
       bpu_midword bpu_misfetch bpu_print bpu_rand1 bpu_rand10 bpu_rand11 bpu_rand12 \
@@ -222,12 +222,13 @@ bash sim/bpu_l2/run_isa.sh -b build/perf/l2_on -t build/isa_tests
   содержит полиморфный jump table (1025 indirect mispredicts) как стресс I-BTB.
 - CG-10: зафиксирован один sample на прогон (`7/136` бинов, `cov=11.72%`); merged
   покрытие и полная закрытость CG-10 (включая coremark/embench/isa) не достигались.
-- UVM-билд для CG-10 собран в `scr1/build/perf/uvm_core` из текущего рабочего дерева
-  (`tb/uvm/core/tb_top.sv` в этот момент содержит чужие незакоммиченные правки других
-  агентов — mid-reset hook; на наши прогоны он не влияет, `MID_RESET_AT_CYCLE` не
-  включался). Верификационный commit записан в `build/perf/uvm_core/verification_commit.txt`.
-- В репозиторий ничего не коммитилось; `scr1/src/**` и существующие тесты/скрипты не
-  изменялись.
+- M5-артефакты закоммичены в `17910f6`; L2-числа не зависят от `tb/uvm/**`. UVM-билд для
+  CG-10 использовал состояние `tb_top.sv`/`bp_cov_pkg.sv`, которое теперь закоммичено в
+  `484eee4`; `MID_RESET_AT_CYCLE` не включался. Чистый повтор `run_perf.sh -n loops` на
+  `c32c8bf` (reviewer-5) совпал с таблицей (on 30374/28227/1043, off 44250, Δ −31.36%);
+  сборка с нуля в `/tmp/perf_scratch` дала идентичные числа.
+- RTL baseline `scr1/src/**` и существующие тесты/скрипты не изменялись; BPU-off baseline —
+  build-local копия `src` с 7 закомментированными макросами (см. `build/perf/src_off.patch`).
 
 ## 9. Вывод для M5
 
@@ -235,7 +236,7 @@ bash sim/bpu_l2/run_isa.sh -b build/perf/l2_on -t build/isa_tests
 предсказатель снижает циклы на всех 7 workload'ах (Δ −13.88% … −31.36%, агрегат −20.32%
 по P01–P05 и −23.98% с `bpu_stress`), регрессий > +0.5% нет, результаты детерминированы,
 BPU-on/off архитектурно идентичны (ISS + память), self-check'и PASS, существующие
-28 BPU L2 и 56 ISA тестов PASS. CG-10 подключается штатными плюсаргами и сэмплирует
+41 BPU L2 и 56 ISA тестов PASS. CG-10 подключается штатными плюсаргами и сэмплирует
 `cg_perf` на каждом workload (7/136 бинов на прогон; полное закрытие — M6). Claims из
 `bpd_docs/` по Embench/CoreMark/точности offline-модели/рекомендованным размерам в этом
 релизе не перепроверялись и остаются reference targets; числа M5 получены только из

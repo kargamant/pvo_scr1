@@ -51,7 +51,7 @@ Defaults and environment:
   `bld_dir=<out>` and toolchain variables on the `make` command line, so the in-tree
   [`../sim/tests/riscv_isa/Makefile`](../sim/tests/riscv_isa/Makefile) is not edited.
 - Toolchain auto-detection: `RISCV_GCC` / `RISCV_OBJCOPY` / `RISCV_OBJDUMP` if set, else `riscv-none-elf-*` in
-  `PATH`, else the xpack prefix `/home/toast/pvo_scr1/ext/xpack-riscv-none-elf-gcc-15.2.0-1/bin`, else
+  `PATH`, else the xpack toolchain prefix (auto-detected under `ext/`), else
   `riscv64-unknown-elf-*`. `RISCV_OBJCOPY` **must** include `-O verilog`; the script sets this by default and
   rejects a `.hex` that is actually ELF.
 - `run_isa.sh` runs `.hex` images from `scr1/build/isa_tests` (auto-builds that directory if empty). It reuses
@@ -214,8 +214,9 @@ Command: `./scr1/sim/bpu_l2/run_isa.sh` — **56 passed, 0 failed**, 14,592 inst
 
 ### BPU L2 regression
 
-Command: `./scr1/sim/bpu_l2/run_l2.sh` — **27 passed, 0 failed** (26 memory-image PASS + `bpu_trap` envelope
-with 45-record trap tail `0x1C0 → SIM_EXIT`). No BPU test or expectation was changed.
+Command: `./scr1/sim/bpu_l2/run_l2.sh` — **41 passed, 0 failed** (full-trap; 41/41 memory images identical,
+including `bpu_trap` and three misaligned tests; each trap test has 1 trap record with full handler stream).
+No BPU test or expectation was changed.
 
 ## 6. Negative controls ("teeth") executed on the final logs
 
