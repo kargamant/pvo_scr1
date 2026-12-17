@@ -606,15 +606,17 @@ create a result.
 | `pred_if`, `bp_pred_monitor` | Core predictor harness (observation-only; training/RAS/steer/redirect) | Implemented (M2, CO-01) |
 | `bp_assertions`, `bp_core_assertions` | L1/core SVA BPU-A-001..036 + cover counters | Implemented (M2) |
 | `prog_if`, `rip_if`, `retire_agent` | L2 program driver (preload or `prog_if` with reset hold), retire monitor, `a0` gate | Implemented (M2) |
-| `dpi_iss` / ISS | L2 architecture reference | Available (compact RV32IMC; ISA CSR/trap extension open for M3) |
+| `dpi_iss` / ISS | L2 architecture reference | Implemented full-trap CSR/trap extension (M3); legacy mode preserved for UVM |
 | `sim/bpu_l2` scripts + `l2_compare.py` + `mem_compare.py` | L2 strict lock-step, trap-tail, memory-image compare | Implemented (M2/M3) |
 | `gen_bpu_random.py` | Random program generator | Available |
 | `run_l2_sweep.sh` | Data wait-state sweep (6 patterns × programs) | Implemented (M3) |
 | `run_xsim_full.sh` | xsim/full-regression wrapper | Pending (M6) |
 | `bpu_checker`, `bpu_cov` (white-box) | Diagnostic internal checker and coverage counters | Diagnostic only, not gates |
 | `bpu_coverage` / black-box scenario coverage | Core-level coverage of control-flow scenarios | Auxiliary diagnostics |
-| Formal miters (`bpd_docs/formal`) | L4 FPV (BHT/BTB/RAS/IBTB/arbiter/IFU) | Planned (M4) |
-| SVA bind (`bp_bind`, `core_bind`) | L3 assertions | Planned |
+| Formal miters (`bpd_docs/formal`) | L4 FPV (BHT/BTB/RAS/IBTB/arbiter/IFU) | Partial M4: leaf FV-001..006, FV-013 proven (small configs), FV-012 leaf partial; FV-007..011, FV-014 + default sizes open |
+| SVA bind (`bp_bind`, `core_bind`) | L3 assertions | Implemented: `bp_assertions.sv`, `bp_core_assertions.sv` (M2) |
+| `bp_cov_pkg` + `run_cov.sh` | Full 13-CG coverage model and xcrg merge | Implemented (model + merge); closure/waivers pending M2/M6 |
+| `run_isa.sh`, `build_isa_tests.sh` | 56 ISA pretests (full-trap lock-step + memory) | Implemented (M3): 56/56 PASS |
 
 ---
 
@@ -766,27 +768,28 @@ report, not in this baseline.
 
 | ID | Test / program | Scenario | Features | Checker | Prio | Status |
 |---|---|---|---|---|---|---|
-| BPU-T-C01 | `bpu_safe.S` | loop with taken branch + NT exit | F-001/002/011/024 | ISS lock-step | P1 | Planned |
-| BPU-T-C02 | `bpu_rvclo.S` | compressed branch in low halfword | F-020/029 | ISS lock-step | P1 | Planned |
-| BPU-T-C03 | `bpu_straddle.S` | 32-bit transfer straddling fetch word | F-020/028 | ISS lock-step | P1 | Planned |
-| BPU-T-C04 | `bpu_midword.S` | target at halfword (mid-word) | F-020 | ISS lock-step | P1 | Planned |
-| BPU-T-C05 | `bpu_entered_high.S` | fetch word entered at upper halfword | F-020/021 | ISS lock-step | P1 | Planned |
-| BPU-T-C06 | `bpu_ras.S` | nested calls/returns | F-013/014 | ISS lock-step | P1 | Planned |
-| BPU-T-C07 | `bpu_ibtb.S` | indirect transfers changing target | F-016/027 | ISS lock-step | P1 | Planned |
-| BPU-T-C08 | `bpu_bht_weak.S` | weak-state outcome patterns (NT,NT,T; NT,T) | F-003/004/006 | ISS lock-step | P1 | Planned |
-| BPU-T-C09 | `bpu_btb_alias.S` | two taken branches, same index, different tag | F-007/008/010/023 | ISS lock-step | P1 | Planned |
-| BPU-T-C10 | `bpu_rvc_loop.S` | compressed call loop 4000 iterations | F-013/014/020 | ISS lock-step | P1 | Planned |
-| BPU-T-C11 | `bpu_stress.S` | ~300k-instruction branch-heavy workload | F-001..F-024 | ISS lock-step | P1 | Planned |
-| BPU-T-C12 | `bpu_indirect.S` | indirect jumps 2/4 targets, pointer calls from distinct sites, depth-5 calls | F-016/014 | ISS lock-step | P1 | Planned |
-| BPU-T-C13 | `bpu_print.S` | console output path | (environment) | PASS convention | P3 | Planned |
-| BPU-T-C14..C25 | `bpu_rand1..12.S` | 12 random self-terminating control-flow programs | all | ISS lock-step | P1 | Planned |
-| BPU-T-C26 | ISA pre-tests (56) | standard RISC-V ISA incl. traps/illegal/misaligned | F-019/024 | ISS lock-step | P1 | Planned |
-| BPU-T-C27 | data wait-state sweep | 25 programs × 6 dmem patterns | F-021/024 | ISS lock-step | P1 | Planned |
-| BPU-T-C28 | UVM core env | 24 directed programs + random programs through UVM env | all | ISS scoreboard | P1 | Planned |
-| BPU-T-C29 | 4-state X run | 24 programs in xsim (4-state), X monitor | F-022 | X monitor | P1 | Planned |
-| BPU-T-C30 | trap/exception directed | branch+trap/ecall sequences, epc/cause, no training | F-019 | ISS lock-step | P1 | Planned (trap-test expansion) |
+| BPU-T-C01 | `bpu_safe.S` | loop with taken branch + NT exit | F-001/002/011/024 | ISS lock-step | P1 | Implemented (verified) |
+| BPU-T-C02 | `bpu_rvclo.S` | compressed branch in low halfword | F-020/029 | ISS lock-step | P1 | Implemented (verified) |
+| BPU-T-C03 | `bpu_straddle.S` | 32-bit transfer straddling fetch word | F-020/028 | ISS lock-step | P1 | Implemented (verified) |
+| BPU-T-C04 | `bpu_midword.S` | target at halfword (mid-word) | F-020 | ISS lock-step | P1 | Implemented (verified) |
+| BPU-T-C05 | `bpu_entered_high.S` | fetch word entered at upper halfword | F-020/021 | ISS lock-step | P1 | Implemented (verified) |
+| BPU-T-C06 | `bpu_ras.S` | nested calls/returns | F-013/014 | ISS lock-step | P1 | Implemented (verified) |
+| BPU-T-C07 | `bpu_ibtb.S` | indirect transfers changing target | F-016/027 | ISS lock-step | P1 | Implemented (verified) |
+| BPU-T-C08 | `bpu_bht_weak.S` | weak-state outcome patterns (NT,NT,T; NT,T) | F-003/004/006 | ISS lock-step | P1 | Implemented (verified) |
+| BPU-T-C09 | `bpu_btb_alias.S` | two taken branches, same index, different tag | F-007/008/010/023 | ISS lock-step | P1 | Implemented (verified) |
+| BPU-T-C10 | `bpu_rvc_loop.S` | compressed call loop 4000 iterations | F-013/014/020 | ISS lock-step | P1 | Implemented (verified) |
+| BPU-T-C11 | `bpu_stress.S` | ~300k-instruction branch-heavy workload | F-001..F-024 | ISS lock-step | P1 | Implemented (L2 verified; core UVM needs TEST_TIMEOUT_NS) |
+| BPU-T-C12 | `bpu_indirect.S` | indirect jumps 2/4 targets, pointer calls from distinct sites, depth-5 calls | F-016/014 | ISS lock-step | P1 | Implemented (verified) |
+| BPU-T-C13 | `bpu_print.S` | console output path | (environment) | PASS convention | P3 | Implemented (verified) |
+| BPU-T-C14..C25 | `bpu_rand1..12.S` | 12 random self-terminating control-flow programs | all | ISS lock-step | P1 | Implemented (verified) |
+| (extra) | `bpu_alias_loop.S`, `bpu_misfetch.S`, `bpu_trap.S` | runtime alias loop; A-016 steer-misfetch; trap/ecall with cause/EPC handler | F-012/019/020 | ISS + SVA | P1 | Implemented (verified) |
+| BPU-T-C26 | ISA pre-tests (56) | standard RISC-V ISA incl. traps/illegal/misaligned | F-019/024 | ISS lock-step | P1 | Implemented (56/56 verified) |
+| BPU-T-C27 | data wait-state sweep | 28 programs × 6 dmem patterns | F-021/024 | ISS lock-step | P1 | Implemented (168/168 verified; dmem patterns; imem sweep open) |
+| BPU-T-C28 | UVM core env | directed/random programs through UVM env | all | ISS scoreboard | P1 | Partial: 28 BPU programs verified in core UVM (coverage/ISA); 25-directed scope gap tracked |
+| BPU-T-C29 | 4-state X run | programs in xsim (4-state), X monitor | F-022 | X monitor | P1 | Open (4-state xsim runs used; dedicated X-injection sweep not formalized) |
+| BPU-T-C30 | trap/exception directed | branch+trap/ecall sequences, epc/cause, no training | F-019 | ISS lock-step | P1 | Implemented (bpu_trap + 56 ISA traps); further illegal/trap variants open |
 | BPU-T-C31 | interrupt tests | timer/external interrupt during prediction | F-019 | ISS lock-step | P2 | Open issue OI-03 (P2) |
-| BPU-T-C32 | mid-run reset test | reset injected during active loop | F-022 | ISS/PASS | P2 | Planned |
+| BPU-T-C32 | mid-run reset test | reset injected during active loop | F-022 | ISS/PASS | P2 | Open (L1 `bp_reset_directed`; core mid-run reset hook pending) |
 | BPU-T-P01 | `loops` benchmark | 3 nested loops | F-025 | cycles/MPKI | P2 | Planned |
 | BPU-T-P02 | `pattern` benchmark | periodic outcomes | F-025 | cycles/MPKI | P2 | Planned |
 | BPU-T-P03 | `callret`/`fib` benchmark | call/return-heavy | F-025 | cycles/MPKI | P2 | Planned |

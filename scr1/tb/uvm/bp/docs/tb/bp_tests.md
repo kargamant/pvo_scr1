@@ -35,7 +35,7 @@ SVA-набор BPU-A-001..011/019/031/032. Последовательность 
 ```
 
 На момент добавления: все L1 тесты PASS, 0 mismatches, `BPU_SVA_SUMMARY L1 failures=0`;
-`bp_stress_test` (20k циклов, ~10 с) — 181 788 проверок, skeleton coverage 100%;
+`bp_stress_test` (20k циклов, ~9 с) — 249 507 проверок, skeleton coverage 100%;
 `bp_random_test` seed 1/2/3/4 — 0 mismatches. **Полный 1M-прогон B12** (`SEED=7`, stress-режим
 с суженными индексами): PASS, **12 355 091 проверка, 0 mismatches, SVA failures=0**,
 100% skeleton coverage, 184 с (xsim); для быстрой проверки используй `CYCLES=20000`.

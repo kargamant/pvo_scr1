@@ -138,12 +138,20 @@ DUT с переопределёнными параметрами `SCR1_BP_*` и 
 **Ответ:** gshare (выключен в базовой конфигурации, не проверяется), F18
 (`SCR1_NO_DEC_STAGE`, исключён), бенчмарки CoreMark/Embench (вне объёма релиза; гейт —
 микробенчмарки и `bpu_stress`), прерывания (открытый пункт, окружение их не генерирует).
-На момент M2: SVA-набор BPU-A-001..036 реализован (L1 + ядро, 0 отказов; A-016 steer misfetch покрыт `bpu_misfetch`), L1 leaf-тесты B02–B04/B07/B09/B11/B12 добавлены, L2-компаратор
-строгий (trap/tail, точная длина, TB PASS/a0, commit check, memory-image compare), добавлены
-`bpu_trap` и `bpu_alias_loop`, wait-state sweep выполнен (6×27 PASS). В работе: полная модель
-покрытия 13 CG (dev-cov), formal (M4, `bpd_docs/formal`), 56 ISA-претестов (нужен полный
-CSR/trap/mret в компактном ISS), прогон матрицы конфигураций, B10 trace replay, A-016
-directed. Ограничение RAS (вопрос 10) — осознанное, не дефект.
+На момент текущего состояния: SVA-набор BPU-A-001..036 реализован (L1 + ядро, 0 отказов;
+A-016 покрыт `bpu_misfetch`, A-028 hold-ветка остаётся вакуумной в core xsim; A-035 odd-target
+в random), L1 leaf-тесты B02–B04/B07/B09/B11/B12 добавлены (B12 default 1M: PASS 12 355 091
+проверка), L2-компаратор строгий (trap/tail envelope для BPU, full-trap для ISA), memory-image
+compare, 28/28 BPU, 56/56 ISA (full-trap, 0 mismatches), sweep 6×28=168/168, A-016 directed.
+Модель покрытия 13 CG реализована (`bp_cov_pkg.sv`), merged xcrg на 26–27 тестах (без stress)
+даёт 55.4% бинов (533/962) / 65.3% score; M2-цель ≥95% не достигнута — в работе: directed-
+тесты под дыры, waivers, mid-run reset (CG-11), negative/illegal (CG-12), config matrix
+(CG-09), perf (CG-10), dmem wait-state (CG-08), B10 trace replay. Formal M4: листовые
+FV-001..006/013 доказаны на малых конфигурациях, FV-012 partial; FV-007..011/014, default
+размеры и RAS P_DEPTH=2 anomaly — открыты (см. `bpd_docs/formal/REPORT.md`). A-028/A-035/
+trap-tail envelope/default-formal-size остаются открытыми пунктами.
+
+Ограничение RAS (вопрос 10) — осознанное, не дефект.
 
 ### 14. Изменялась ли граница L1 относительно утверждённого плана?
 

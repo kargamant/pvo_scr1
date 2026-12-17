@@ -4,8 +4,8 @@
 |---|---|
 | **Scope** | 56 self-checking RISC-V ISA pretests (`rv32ui` / `rv32mi` / `rv32um` / `rv32uc`) |
 | **Plan refs** | §4.3 T-C26, §12.1 M3; BPU-F-019/024 (L2 architectural equivalence) |
-| **Result** | **56/56 PASS, 0 mismatches, 0 failed memory compares**; BPU L2 regression **27/27 PASS** |
-| **Verified build** | Verilator L2 TB built at commit `63d875c` (`verification_commit.txt` == HEAD at run time); RTL baseline unchanged (`scr1/src/**` untouched) |
+| **Result** | **56/56 PASS, 0 mismatches, 0 failed memory compares**; BPU L2 regression **28/28 PASS** |
+| **Verified build** | ISS/scripts committed in `02f6327`; ISA 56/56 and BPU 28/28 verified at `5aef547`/`81b3d72`; RTL baseline unchanged (`scr1/src/**` untouched) |
 | **Toolchain** | `riscv-none-elf-gcc` 15.2.0 (xpack), riscv-tests at `5f8a4918c6482e65c67a2b7decd5c2af3e3fe0e5` |
 
 ## 1. What was added
@@ -24,7 +24,7 @@ No RTL, UVM, formal or BPU test/expectation files were modified.
 ## 2. Build and run
 
 ```bash
-cd /home/toast/pvo_verif_bpd
+cd <repo-root>/pvo_verif_bpd
 
 # 1) Build the 56 ISA tests (default: scr1/build/isa_tests)
 ./scr1/sim/build_isa_tests.sh
