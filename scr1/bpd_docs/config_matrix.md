@@ -216,7 +216,7 @@ CFG-02 (queue 4, BPU off; `p0 agg` = 6 P01–P05/lfsr workloads):
   instret 667. On the same RV32IM image, CFG-01 (RVC on) also takes 694 cycles and
   produces the **same retire stream** (sha256 `a6d61d24…`), so the RVC-off build is
   architecturally identical for RVI-only code.
-* Excluded RVC-dependent tests: 19 sources using `c.*` instructions (including
+* Excluded RVC-dependent tests: 18 sources using `c.*` instructions (including
   `bpu_rvc_loop`, `bpu_rvclo`, `bpu_straddle`, `bpu_entered_high`, `bpu_midword`,
   `bpu_callret_kinds`, random tests) plus `bpu_misfetch` (embeds the RVC high-half
   word `0xE00900E3`). Therefore the RVC-wall/RVC-low-steer behaviour is not
@@ -261,7 +261,8 @@ repo `tb/uvm` unmodified) and runs `bpu_safe` once per config with
 * All-on configs elaborated and ran cleanly (UVM_ERROR 0, BPU_SVA failures=0):
   **CFG-01, CFG-09, CFG-10, CFG-11, CFG-12, CFG-RAS8** — 6/6 PASS.
 * Per config: `BPU_COV_CG id=CG-09 … bins=13/34 cov=38.89% samples=1`
-  (`bins` here is the model's rounded `get_inst_coverage()` estimate).
+  (`bins` here is the model's rounded weighted estimate, not a literal bin count;
+  the all-on config actually hits 12/34 bins: 5 on-CP + 4 size + 3 cross; merged is 20/34).
 * **Merged xcrg (`build/cfg_uvm/report/xcrg_func_cov_report.txt`): 20/34 bins**:
   * `cp_bht_size` 4/4 (16/128/1024/4096), `cp_btb_size` 3/3 (16/64/256),
     `cp_ras_depth` 3/3 (2/4/8), `cp_queue_depth` 2/2 (2/4) — **all size/depth/queue

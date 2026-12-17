@@ -167,3 +167,12 @@ open(f"{out}/cg09_summary.txt", "w").write("\n".join(outl) + "\n")
 print("\n".join(outl))
 PY
 echo "run_cfg_cg09: merged report $OUT/report/xcrg_func_cov_report.txt"
+cg_fail=0
+for id in $IDS; do
+  if [ ! -f "$OUT/$id/result.txt" ] || ! grep -q '^pass=PASS$' "$OUT/$id/result.txt"; then
+    echo "run_cfg_cg09: FAIL $id" >&2
+    cg_fail=$((cg_fail+1))
+  fi
+done
+echo "run_cfg_cg09: failures=$cg_fail"
+[ "$cg_fail" = 0 ]

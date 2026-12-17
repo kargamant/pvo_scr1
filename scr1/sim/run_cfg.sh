@@ -93,7 +93,7 @@ HEADER_REL=includes/scr1_arch_description.svh
 CONFIGS_TSV=$OUT/configs.tsv
 gen_configs() {
   python3 - "$CONFIGS_TSV" <<'PY'
-import sys
+import sys, os
 out = sys.argv[1]
 rows = []
 # plan enables notation: BPRED/DYN/BTB/RAS/IBTB/RVIUN/RVCLO
@@ -142,12 +142,20 @@ for i, c in enumerate(combos):
     rows.append(("CFG-15-%02d" % i, "/".join(str(x) for x in c),
                  1024, 256, 64, 4, 4, 1,
                  "combo " + "/".join(str(x) for x in c)))
-with open(out, "w") as f:
+tmp = out + ".tmp.%d" % os.getpid()
+with open(tmp, "w") as f:
     for r in rows:
         f.write("\t".join(str(x) for x in r) + "\n")
+os.replace(tmp, out)
 PY
 }
-gen_configs
+# Only the parent / --list process generates the shared table; --one workers
+# must not rewrite it (a concurrent truncate would race with their grep).
+if [ -n "$ONE" ]; then
+  [ -f "$CONFIGS_TSV" ] || { echo "run_cfg: missing $CONFIGS_TSV for --one $ONE" >&2; exit 2; }
+else
+  gen_configs
+fi
 
 if [ "$LIST" = 1 ]; then
   column -t -s$'\t' "$CONFIGS_TSV"; exit 0
@@ -346,6 +354,7 @@ run_one() { # $1=id
   local stream_sha="" repeat_match="n/a"
   local mfile=$work/metrics.tsv; : > "$mfile"
   local hex=$TESTS_DIR/bpu_safe.hex
+  local micro_bad=0
   [ "$id" = "CFG-13" ] && hex=$work/tests_rv32im/bpu_safe.hex
   if [ "$build_ok" = 1 ] && [ -f "$hex" ]; then
     # smoke metrics on bpu_safe; two runs to confirm deterministic cycles
@@ -362,20 +371,29 @@ run_one() { # $1=id
     if [ -f "$work/streams/bpu_safe.log" ]; then
       stream_sha=$(sha256sum "$work/streams/bpu_safe.log" | awk '{print $1}')
     fi
-    if is_in "$id" "$KEY" && [ -d "$PERF_TESTS_DIR" ]; then
+    if is_in "$id" "$KEY"; then
       local wl hexp
-      for wl in $MICRO; do
-        if [ "$wl" = "bpu_stress" ]; then hexp=$TESTS_DIR/$wl.hex; local tdir2=$TESTS_DIR
-        else hexp=$PERF_TESTS_DIR/$wl.hex; local tdir2=$PERF_TESTS_DIR; fi
-        [ -f "$hexp" ] || continue
-        ALLOW_COMMIT_MISMATCH=1 bash "$HERE/bpu_l2/run_l2.sh" -b "$work" -t "$tdir2" -n "$wl" \
-            > "$work/logs/$wl.l2.log" 2>&1
-        local rrc=$?
-        run_metrics "$work" "$hexp" "$wl" "$wl" "$mfile" > /dev/null
-        local l2p=0; [ "$rrc" = 0 ] && grep -q "L2 PASS $wl" "$work/logs/$wl.l2.log" && l2p=1
-        # annotate last row with l2 pass flag via a separate file
-        echo -e "$id\t$wl\t$l2p" >> "$work/micro_l2.tsv"
-      done
+      if [ ! -d "$PERF_TESTS_DIR" ]; then
+        echo "run_cfg: $id requires PERF_TESTS_DIR=$PERF_TESTS_DIR (run sim/run_perf.sh or build perf tests first)" >&2
+        micro_bad=$((micro_bad+1))
+      else
+        for wl in $MICRO; do
+          if [ "$wl" = "bpu_stress" ]; then hexp=$TESTS_DIR/$wl.hex; local tdir2=$TESTS_DIR
+          else hexp=$PERF_TESTS_DIR/$wl.hex; local tdir2=$PERF_TESTS_DIR; fi
+          if [ ! -f "$hexp" ]; then
+            echo "run_cfg: $id missing micro benchmark $hexp" >&2
+            micro_bad=$((micro_bad+1)); continue
+          fi
+          ALLOW_COMMIT_MISMATCH=1 bash "$HERE/bpu_l2/run_l2.sh" -b "$work" -t "$tdir2" -n "$wl" \
+              > "$work/logs/$wl.l2.log" 2>&1
+          local rrc=$?
+          run_metrics "$work" "$hexp" "$wl" "$wl" "$mfile" > /dev/null
+          local l2p=0; [ "$rrc" = 0 ] && grep -q "L2 PASS $wl" "$work/logs/$wl.l2.log" && l2p=1
+          [ "$l2p" = 1 ] || { echo "run_cfg: $id micro L2 FAIL $wl (rc=$rrc)" >&2; micro_bad=$((micro_bad+1)); }
+          # annotate last row with l2 pass flag via a separate file
+          echo -e "$id\t$wl\t$l2p" >> "$work/micro_l2.tsv"
+        done
+      fi
     fi
   fi
   local patch_sha; patch_sha=$(sha256sum "$work/config.patch" 2>/dev/null | awk '{print $1}')
@@ -387,6 +405,7 @@ run_one() { # $1=id
     echo "queue=$q"; echo "rvc=$rvc"; echo "desc=$desc"
     echo "build_ok=$build_ok"; echo "build_sec=$build_sec"
     echo "tests_run=$tests_run"; echo "tests_pass=$tests_pass"; echo "smoke=$smoke"
+    echo "micro_bad=$micro_bad"
     echo "cycles=$cyc"; echo "instret=$ins"; echo "ipc=$ipc"; echo "branches=$br"
     echo "mispred=$mis"; echo "mpki=$mpki"; echo "mispred_dir=$dir"
     echo "mispred_ind=$ind"; echo "mispred_ret=$ret"; echo "fe_bubble=$feb"
@@ -553,6 +572,9 @@ for id in $IDS; do
   if [ -f "$OUT/$id/result.txt" ]; then
     grep -q "build_ok=1" "$OUT/$id/result.txt" || fail=$((fail+1))
     grep -q "smoke=PASS" "$OUT/$id/result.txt" || fail=$((fail+1))
+    if is_in "$id" "$KEY"; then
+      grep -q "^micro_bad=0$" "$OUT/$id/result.txt" || fail=$((fail+1))
+    fi
   fi
 done
 echo "run_cfg: elapsed=${elapsed}s configs=$(echo "$IDS" | wc -w) failures=$fail"
