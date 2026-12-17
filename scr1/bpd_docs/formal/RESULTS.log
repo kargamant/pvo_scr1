@@ -1,16 +1,16 @@
 == Leaf proofs (configs: BHT=16 entries, BTB=8, IBTB=8, RAS=4) ==
-bht16.BMC              PROVEN     base depth 12; 4211ms
-bht16.IND              PROVEN     unbounded (k-induction, smtbmc -i -t 2); 495ms
-bht16.COV              HIT        11 cover(s) reached; 425ms
-btb8.BMC               PROVEN     base depth 4; 3087ms
-btb8.IND               PROVEN     unbounded (k-induction, smtbmc -i -t 2); 22292ms
-btb8.COV               HIT        10 cover(s) reached; 2415ms
-ibtb8.BMC              PROVEN     base depth 4; 3307ms
-ibtb8.IND              PROVEN     unbounded (k-induction, smtbmc -i -t 2); 10343ms
-ibtb8.COV              HIT        8 cover(s) reached; 1876ms
-ras4.BMC               PROVEN     base depth 12; 9692ms
-ras4.IND               PROVEN     unbounded (k-induction, smtbmc -i -t 2); 1208ms
-ras4.COV               HIT        10 cover(s) reached; 521ms
+bht16.BMC              PROVEN     base depth 12; 4234ms
+bht16.IND              PROVEN     unbounded (k-induction, smtbmc -i -t 2); 605ms
+bht16.COV              HIT        11 cover(s) reached; 392ms
+btb8.BMC               PROVEN     base depth 4; 2976ms
+btb8.IND               PROVEN     unbounded (k-induction, smtbmc -i -t 2); 20894ms
+btb8.COV               HIT        10 cover(s) reached; 1880ms
+ibtb8.BMC              PROVEN     base depth 4; 3152ms
+ibtb8.IND              PROVEN     unbounded (k-induction, smtbmc -i -t 2); 10440ms
+ibtb8.COV              HIT        8 cover(s) reached; 1701ms
+ras4.BMC               PROVEN     base depth 12; 9277ms
+ras4.IND               PROVEN     unbounded (k-induction, smtbmc -i -t 2); 1461ms
+ras4.COV               HIT        10 cover(s) reached; 454ms
 == Mutation checks (expected: FAIL / counterexample) ==
 mut.bht_mut            CAUGHT     0:00:00  Assert failed in fv_bht: harness/fv_bht.sv:108.13-108.44 ($harness/fv_bht.sv:108$assert$424)
 mut.btb_mut            CAUGHT     0:00:00  Assert failed in fv_btb: harness/fv_btb.sv:147.13-147.36 ($harness/fv_btb.sv:147$assert$2075)
@@ -18,13 +18,12 @@ mut.ibtb_mut           CAUGHT     0:00:00  Assert failed in fv_ibtb: harness/fv_
 mut.ras_mut            CAUGHT     0:00:00  Assert failed in fv_ras: harness/fv_ras.sv:108.13-108.46 ($harness/fv_ras.sv:108$assert$122)
 
 == Provenance ==
-date_utc=2026-12-17T21:46:39Z
-repo_head=63d875c3cd4e3a260b7867d51f91137363dd5c38
+date_utc=2026-12-17T22:20:47Z
+repo_head=81b3d7262da797bcf2f1b9aa3a8843059251cf0b
 yosys_version=Yosys 0.71 (git sha1 b4c586fd3, Release, Clang /workspace/YoWASP/yosys/wasi-sdk-33.0-x86_64-linux/share/cmake/../..//bin/clang++ 22.1.0)
 z3_version=Z3 version 5.4.1 - 64 bit
 python3_version=Python 3.12.3
 == Summary file ==
-/tmp/bpu_formal.Xoj9pb/summary.tsv
+/tmp/bpu_formal.s3M8Uq/summary.tsv
 == Result ==
 FORMAL_RUN: PASSED (leaf proofs, covers, mutations)
-EXIT=0

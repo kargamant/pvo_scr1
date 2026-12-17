@@ -7,8 +7,8 @@ M4 sign-off не готов — см. «Остатки до M4».
 
 ## 1. База, инструменты, границы
 
-- Worktree: `/home/toast/pvo_verif_bpd`, ветка `verif_bpd`, RTL baseline `8749fb1`
-  (`scr1/src/**` не изменялся; sha256 проверены и совпадают с `8749fb1`).
+- Worktree: `<repo-root>/pvo_verif_bpd`, ветка `verif_bpd`, RTL baseline `bpd@8b25359` (same RTL as `8749fb1`; verified at `81b3d72`)
+  (`scr1/src/**` не изменялся; sha256 проверены и совпадают с `bpd@8b25359`).
   Во время работы другие агенты двигали HEAD ветки (доки/скрипты вне `scr1/src`), поэтому
   `repo_head` в [`RESULTS.log`](./RESULTS.log) — текущий HEAD на момент запуска; доказательства
   относятся к перечисленным ниже sha256 RTL-файлов.
@@ -35,7 +35,7 @@ sha256 RTL baseline:
 ## 2. Запуск
 
 ```bash
-cd /home/toast/pvo_verif_bpd/scr1/bpd_docs/formal
+cd <repo-root>/pvo_verif_bpd/scr1/bpd_docs/formal
 ./run_formal.sh                    # листовые доказательства + covers + мутации
 # опционально: WITH_DEFAULT=1 ./run_formal.sh   # попытки дефолтных размеров (могут уйти в timeout)
 ```

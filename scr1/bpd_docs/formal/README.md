@@ -11,7 +11,7 @@
 
 ```bash
 # PATH должен содержать ~/.local/bin (yosys, yosys-smtbmc, z3)
-cd /home/toast/pvo_verif_bpd/scr1/bpd_docs/formal
+cd <repo-root>/pvo_verif_bpd/scr1/bpd_docs/formal
 ./run_formal.sh
 
 # дополнительно попробовать дефолтные размеры (могут уйти в timeout):
