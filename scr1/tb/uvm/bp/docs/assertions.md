@@ -110,7 +110,7 @@ hits/fails).
 | BPU-A-032 | L1 `bp_assertions.sv`: `bp.ibtb_upd_*`, `state.ibtb_*`; ядро: `ibtb_upd_*`, `instret`, `jump_req`, `sum2_op`, `exu_exc_req`, `exu_pc`, `jb_new_pc` | L1: обновление только по импульсу train; ровно одна запись с индексом/тегом/целью. Ядро: источник — завершённый косвенный переход (jalr/c.jr/c.jalr, без trap), PC call-site и разрешённая цель | SVA (L1 2 свойства; ядро 3 свойства) | `cp_bpu_a_032` + `cov_l1[32]`/`cov_c[32]`, ind_upd | L1 1/0, 2/0; ядро 2/0; 2/0; 2/0; 14/0 |
 | BPU-A-033 | Ядро: независимый декод `head_instr` (return/indirect/direct), `ras_predict_vd`, `ibtb_predict_vd`, `ras_valid/top`, `ibtb_hit/target`, `bp_any_taken/target`, `bp_redirect_req`, `btf_taken/pc` | Приоритет источников: RAS для return (бьёт IBTB даже при его попадании); IBTB только для не-return indirect hit; direct — BTFN/BHT; для не-управляющих инструкций нет предсказания/редиректа | SVA (7 свойств) | `cp_bpu_a_033` + `cov_c[33]`, ras/ibtb/direct/nonctrl | 670/0; 670/0; 870/0; 126/0 (ibtb=5 в ibtb) |
 | BPU-A-034 | Ядро: `btb_straddle_arm`, `btb_hit/safe/rvclo/is_cond`, `bht_valid2/taken2`, `handshake`, `fsm_fetch`, `pc_new_req_i2`, `straddle_pend/tgt/unal`, `straddle_apply`, `fetch_pc`, `entered_high`, `straddle_tgt_unal_resp`, `new_pc_unaligned` | Arm только для класса rvi_unaligned (`~safe & ~rvclo`) с dir gate/handshake/no redirect; pending применяется на следующем handshake к сохранённой цели; флаг выравнивания (target[1]) попадает в `entered_high`/`new_pc_unaligned` | SVA (8 свойств) | `cp_bpu_a_034` + `cov_c[34]`, unaligned | safe 0; rvclo 0; straddle 398/0; ibtb 20/0 (unaligned=10) |
-| BPU-A-035 | Ядро: `btb_steer_req`, `btb_rvclo_fetch`, `btb_hit`, `entered_high`, `handshake`, `fsm_fetch`, `pc_new_req_i2`, `bp_rvclo_pos/squash`, `q_steered_rvclo_head`, `head_rvc/pc`, `new_pc_unaligned`, `steer_unal_resp` | RVC-low steer только при `~entered_high` и отсутствии EXU-редиректа; маркировка по половинам корректна (high-half не коммитится); флаг выравнивания цели попадает в `entered_high`/`new_pc_unaligned` | SVA (5 свойств) | `cp_bpu_a_035` + `cov_c[35]`, unaligned/squash | rvclo 200/0; в rand1..6 `unaligned>0` (57..561) |
+| BPU-A-035 | Ядро: `btb_steer_req`, `btb_rvclo_fetch`, `btb_hit`, `entered_high`, `handshake`, `fsm_fetch`, `pc_new_req_i2`, `bp_rvclo_pos/squash`, `q_steered_rvclo_head`, `head_rvc/pc`, `new_pc_unaligned`, `steer_unal_resp` | RVC-low steer только при `~entered_high` и отсутствии EXU-редиректа; маркировка по половинам корректна (high-half не коммитится); флаг выравнивания цели попадает в `entered_high`/`new_pc_unaligned` | SVA (5 свойств) | `cp_bpu_a_035` + `cov_c[35]`, unaligned/squash | rvclo 200/0; в rand1/3/4/5/6 `unaligned>0`; rand2 = 0 |
 | BPU-A-036 | Ядро: `bp_rvclo_squash`, `bp_straddle_squash`, `bp_steer_commit`, `bp_rvclo_pos`, `bp_straddle_pos`, `q_rd_vd`, `q_rd_squash*`, `q_rptr/next`, `q_flush_req`, `head_pc/rvc`, `btf_pc` | rvc_low commit сдвигает rptr на +2 полуслова, straddle — на +3; squash только для взятой ветви нужного класса/половины; следующий head = цель ветви (не пропущенная половина); нет одновременных squash | SVA (7 свойств; при совпадении EXU-редиректа flush имеет приоритет, squash-сигналы игнорируются) | `cp_bpu_a_036` + `cov_c[36]`, rvclo/straddle | rvclo 198/0; straddle 198/0; ibtb 5/0 |
 
 ## Результаты обязательных прогонов (xsim 2023.2)
@@ -123,7 +123,7 @@ hits/fails).
 ./scr1/tb/uvm/bp/run.sh run UVM_TESTNAME=bp_sva_directed
 ./scr1/tb/uvm/core/run.sh build
 for t in bpu_safe bpu_rvclo bpu_straddle bpu_ibtb; do
-  ./scr1/tb/uvm/core/run.sh run /home/toast/pvo_verif_bpd/scr1/build/bpu_tests/$t.hex PRELOAD
+  ./scr1/tb/uvm/core/run.sh run <repo-root>/pvo_verif_bpd/scr1/build/bpu_tests/$t.hex PRELOAD
 done
 ```
 
@@ -191,7 +191,7 @@ done
 
 ## Проверка «зубов» (мутации RTL во временной копии, вне репозитория)
 
-RTL в `/home/toast/pvo_verif_bpd` не менялся; мутации вносились в копии файлов в `/tmp`
+RTL в `<repo-root>/pvo_verif_bpd` не менялся; мутации вносились в копии файлов в `/tmp` (скрипты мутаций не архивированы; описание шагов — в таблице ниже)
 и собирались отдельно:
 
 | Мутация | Где | Прогон | Результат |

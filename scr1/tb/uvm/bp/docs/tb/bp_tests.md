@@ -12,13 +12,13 @@ SVA-набор BPU-A-001..011/019/031/032. Последовательность 
 | Тест (ID) | Сценарий (`SC_*`) | Конкретные условия |
 |---|---|---|
 | `bp_smoke` (B01) | `bp_smoke_seq` | 12 циклов: reset, idle/query, BHT warm, BTB/IBTB train+query, RAS push/top/pop; 2568 проверок |
-| `bp_loop_directed` (B02) | `SC_LOOP` | BHT: 4×taken → 11, затем taken/NT-выход (11→10→01→00); BTFN: backward/forward beq, jal, c.beqz, RVI-инструкция с BHT taken/NT; BTB: cold miss, train+hit, tag-miss; 35 циклов |
-| `bp_pattern_directed` (B03) | `SC_PATTERN` | BHT: TT/TN/NT/NN, alternating (6 пар), длинная серия taken, насыщение; BTFN на обученных/необученных входах; BTB: safe/unsafe cond и jump/rvclo; 57 циклов |
-| `bp_callret_directed` (B04) | `SC_CALLRET` | RAS: unmatched pop на пустом стеке, push-цепочка depth 1..6 (overflow), 7 pop (underflow), push+pop в одном такте (replace top), flush; BTFN для jal/jalr/c.jal/c.jr; 51 цикл |
-| `bp_alias_directed` (B07) | `SC_ALIAS` | BTB: near `0x200`/far `0x600` (один индекс, разные теги), hit/miss/overwrite; BHT: `0x400`/`0xC00` (один `PC[10:1]`); IBTB: `0x300`/`0x380` (один полусловный индекс, разные теги); BTFN на алиасах; 34 цикла |
-| `bp_reset_directed` (B09) | `SC_RESET` | train BHT/BTB/IBTB/RAS → mid-operation reset 2 цикла → idle → post-reset чтения (untrained/miss/empty) → retrain; 37 циклов |
+| `bp_loop_directed` (B02) | `SC_LOOP` | BHT: 4×taken → 11, затем taken/NT-выход (11→10→01→00); BTFN: backward/forward beq, jal, c.beqz, RVI-инструкция с BHT taken/NT; BTB: cold miss, train+hit, tag-miss; 25 тактов стимула (+10 холостых до `#100ns`) |
+| `bp_pattern_directed` (B03) | `SC_PATTERN` | BHT: TT/TN/NT/NN, alternating (6 пар), длинная серия taken, насыщение; BTFN на обученных/необученных входах; BTB: safe/unsafe cond и jump/rvclo; 47 тактов (+10 холостых) |
+| `bp_callret_directed` (B04) | `SC_CALLRET` | RAS: unmatched pop на пустом стеке, push-цепочка depth 1..6 (overflow), 7 pop (underflow), push+pop в одном такте (replace top), flush; BTFN для jal/jalr/c.jal/c.jr; 41 такт (+10 холостых) |
+| `bp_alias_directed` (B07) | `SC_ALIAS` | BTB: 4-way alias — `0x200/0x600/0xA00/0xE00` (один индекс `pc[9:2]`, разные теги), hit/miss/overwrite; BHT: `0x400`/`0xC00` (один `PC[10:1]`); IBTB: `0x300`/`0x380` (один полусловный индекс, разные теги); BTFN на алиасах; ~30 тактов (+10 холостых) |
+| `bp_reset_directed` (B09) | `SC_RESET` | train BHT/BTB/IBTB/RAS → mid-operation reset 2 цикла → idle → post-reset чтения (untrained/miss/empty) → retrain; 27 тактов (+10 холостых) |
 | `bp_random_test` (B11) | `SC_RANDOM` | детерминированный LCG (`SEED`, по умолчанию 1; `CYCLES`, по умолчанию 600): BHT/BTB/IBTB/RAS/BTFN случайные операции, reset-инъекция каждые 257 циклов; 1000 циклов × SEED=1..4 проверены |
-| `bp_stress_test` (B12) | `SC_STRESS` | тот же LCG-поток, по умолчанию **1 000 000 циклов** (`CYCLES=<n>` для быстрого прогона); план B12 — long random ≥1M циклов; `SEED=7` |
+| `bp_stress_test` (B12) | `SC_STRESS` | тот же LCG-поток, по умолчанию **1 000 000 циклов** (`CYCLES=<n>` для быстрого прогона); stress-режим сужает рабочие множества индексов/PC (`idx_max=31`, `pc_max=127`) для экстремального алиасинга; план B12 — long random ≥1M циклов; `SEED=7` |
 
 Запуск и результаты:
 
@@ -36,8 +36,9 @@ SVA-набор BPU-A-001..011/019/031/032. Последовательность 
 
 На момент добавления: все L1 тесты PASS, 0 mismatches, `BPU_SVA_SUMMARY L1 failures=0`;
 `bp_stress_test` (20k циклов, ~10 с) — 181 788 проверок, skeleton coverage 100%;
-`bp_random_test` seed 1/2/3/4 — 0 mismatches. Полный 1M-прогон B12 запускается отдельно
-(ночной/регрессионный), см. отчёт.
+`bp_random_test` seed 1/2/3/4 — 0 mismatches. **Полный 1M-прогон B12** (`SEED=7`, stress-режим
+с суженными индексами): PASS, **12 355 091 проверка, 0 mismatches, SVA failures=0**,
+100% skeleton coverage, 184 с (xsim); для быстрой проверки используй `CYCLES=20000`.
 
 ## Ограничения
 

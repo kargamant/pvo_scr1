@@ -226,6 +226,13 @@ package bp_tests_pkg;
             btb_step(32'h0000_0600, 1'b1, 32'h0000_0600, 32'h0000_0608, 1'b1, 1'b1, 1'b0);
             btb_step(32'h0000_0600, 1'b0, 32'h0, 32'h0, 1'b0, 1'b0, 1'b0); // hit far
             btb_step(32'h0000_0200, 1'b0, 32'h0, 32'h0, 1'b0, 1'b0, 1'b0); // evicted
+            // 4-way BTB index alias: 0x200/0x600/0xA00/0xE00 share index pc[9:2]=0x80,
+            // tags differ (bits 11..10: 0,1,2,3); each new train evicts the previous entry.
+            btb_step(32'h0000_0A00, 1'b1, 32'h0000_0A00, 32'h0000_0A08, 1'b1, 1'b1, 1'b0);
+            btb_step(32'h0000_0A00, 1'b0, 32'h0, 32'h0, 1'b0, 1'b0, 1'b0); // hit 3rd alias
+            btb_step(32'h0000_0E00, 1'b1, 32'h0000_0E00, 32'h0000_0E08, 1'b0, 1'b0, 1'b0);
+            btb_step(32'h0000_0E00, 1'b0, 32'h0, 32'h0, 1'b0, 1'b0, 1'b0); // hit 4th alias
+            btb_step(32'h0000_0A00, 1'b0, 32'h0, 32'h0, 1'b0, 1'b0, 1'b0); // evicted by 4th
             // BHT: two PCs with the same PC[10:1] (0x0400 and 0x0C00)
             bht_step(32'h0000_0400 >> 1, 1'b1, 1'b1);
             bht_step(32'h0000_0C00 >> 1, 1'b0, 1'b0); // same entry -> taken
@@ -277,7 +284,12 @@ package bp_tests_pkg;
             int unsigned rst_left = 0;
             bit [31:0] r;
             bit [31:0] instr_choices [0:5];
+            int unsigned idx_max, pc_max;
             n = cycles;
+            // stress mode deliberately concentrates indices/PCs to force aliasing and
+            // saturation; random mode spans the full tables.
+            idx_max = stress ? 31 : 1023;
+            pc_max  = stress ? 127 : 2047;
             instr_choices[0] = enc_b(-8);
             instr_choices[1] = enc_b(16);
             instr_choices[2] = enc_jal(24);
@@ -297,29 +309,29 @@ package bp_tests_pkg;
                     continue;
                 end
                 // BHT read/update: random index, update ~40%
-                t.bht_rindex  = rnd_range(0, 1023);
-                t.bht_rindex2 = rnd_range(0, 1023);
+                t.bht_rindex  = rnd_range(0, idx_max);
+                t.bht_rindex2 = rnd_range(0, idx_max);
                 if (rnd_range(0, 99) < 40) begin
                     t.bht_upd_vd    = 1'b1;
-                    t.bht_upd_index = rnd_range(0, 1023);
+                    t.bht_upd_index = rnd_range(0, idx_max);
                     t.bht_upd_taken = rnd_range(0, 1);
                 end
                 // BTB query every cycle; update ~30%
-                t.btb_query_pc = (rnd_range(0, 2047) << 1);
+                t.btb_query_pc = (rnd_range(0, pc_max) << 1);
                 if (rnd_range(0, 99) < 30) begin
                     t.btb_upd_vd      = 1'b1;
-                    t.btb_upd_pc      = (rnd_range(0, 2047) << 1);
-                    t.btb_upd_target  = (rnd_range(0, 2047) << 1);
+                    t.btb_upd_pc      = (rnd_range(0, pc_max) << 1);
+                    t.btb_upd_target  = (rnd_range(0, pc_max) << 1);
                     t.btb_upd_safe    = rnd_range(0, 1);
                     t.btb_upd_is_cond = rnd_range(0, 1);
                     t.btb_upd_rvclo   = rnd_range(0, 1);
                 end
                 // IBTB query every cycle; update ~25%
-                t.ibtb_query_pc = (rnd_range(0, 2047) << 1);
+                t.ibtb_query_pc = (rnd_range(0, pc_max) << 1);
                 if (rnd_range(0, 99) < 25) begin
                     t.ibtb_upd_vd     = 1'b1;
-                    t.ibtb_upd_pc     = (rnd_range(0, 2047) << 1);
-                    t.ibtb_upd_target = (rnd_range(0, 2047) << 1);
+                    t.ibtb_upd_pc     = (rnd_range(0, pc_max) << 1);
+                    t.ibtb_upd_target = (rnd_range(0, pc_max) << 1);
                 end
                 // RAS: push/pop/flush combinations with random data
                 r = rnd_range(0, 99);
@@ -330,7 +342,7 @@ package bp_tests_pkg;
                 t.ras_data_i = (rnd_range(0, 4095) << 1);
                 // BTFN every cycle with random control/non-control instruction
                 t.btf_instr     = instr_choices[rnd_range(0, 5)];
-                t.btf_pc        = (rnd_range(0, 2047) << 1);
+                t.btf_pc        = (rnd_range(0, pc_max) << 1);
                 t.btf_vd        = (rnd_range(0, 99) < 90);
                 t.btf_bht_valid = rnd_range(0, 1);
                 t.btf_bht_taken = rnd_range(0, 1);
@@ -450,7 +462,7 @@ package bp_tests_pkg;
         function new(string name, uvm_component parent); super.new(name, parent); endfunction
         task run_sequence();
             bp_leaf_seq seq = bp_leaf_seq::type_id::create("seq");
-            int unsigned s = 7, c = 20000;
+            int unsigned s = 7, c = 1000000;   // plan B12: long random >= 1M cycles; CYCLES=<n> for a quick run
             void'($value$plusargs("SEED=%d", s));
             void'($value$plusargs("CYCLES=%d", c));
             seq.scenario = SC_STRESS; seq.seed = s; seq.cycles = c;

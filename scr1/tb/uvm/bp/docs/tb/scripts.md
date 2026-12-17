@@ -29,7 +29,8 @@ run.sh run UVM_TESTNAME=<test>    # выбор теста
 - L1 directed/random: `run UVM_TESTNAME=bp_loop_directed` (B02), `bp_pattern_directed`
   (B03), `bp_callret_directed` (B04), `bp_alias_directed` (B07), `bp_reset_directed` (B09),
   `bp_random_test SEED=<n> CYCLES=<n>` (B11), `bp_stress_test SEED=<n> CYCLES=<n>` (B12,
-  default 1M циклов; быстрый прогон `CYCLES=20000`); см. [bp_tests](./bp_tests.md).
+  default 1M циклов; быстрый прогон `CYCLES=20000`); см. [bp_tests](./bp_tests.md). Полный 1M
+  прогон `bp_stress_test`: PASS, 12 355 091 проверка, 0 mismatches, SVA failures=0, 184 с.
 
 ## Core UVM: `scr1/tb/uvm/core/run.sh`
 
@@ -74,6 +75,9 @@ scr1/sim/bpu_l2/run_l2.sh -t <tests_dir> -n <name>
   `ifdef SCR1_RVFI_TAP`-инстансом тапа. RTL не изменяется.
 - `run_l2.sh` запускает образ на `build/l2`, строит `iss_main` в каталоге сборки (если его
   нет), запускает standalone ISS и строго сравнивает потоки через `l2_compare.py`:
+  (ограничение: для trap-теста tail проверяется по конверту — первый PC `0x1C0`, отсутствие
+  повторного trap, конец на `SIM_EXIT`; пооперационное сравнение handler-потока с ISS не
+  выполняется, т.к. компактный ISS останавливается на первом trap).
   все поля каждой записи включая `trap`, **точное равенство длин** (никакого `min`), для
   trap-теста — совпадение trap-записи и явная проверка trap tail (`pc=0x1C0` → `SIM_EXIT`, без
   повторного trap).

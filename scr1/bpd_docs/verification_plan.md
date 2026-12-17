@@ -25,14 +25,16 @@
 | Role | Name | Date |
 |---|---|---|
 | Author / verification lead | Verification BPU SCR1 | 2026-12-17 |
-| Project owner (approval) | SCR1 BPU owner | 2026-12-17 |
+| Project owner (approval, Rev. 1.0) | SCR1 BPU owner | 2026-12-17 |
+| Project owner (CO-01 sign-off, Rev. 1.1) | SCR1 BPU owner | Pending — requested in the checkpoint report |
 
 Approval freezes the feature list (§2.9), the configuration matrix (§9) and the exit criteria
 (§12) for the release. Changes after approval require a documented change order.
 
 **CO-01 status:** approved by the verification lead on 2026-12-17 and applied to the execution
-baseline in Rev. 1.1; project-owner sign-off is requested in the next checkpoint report. The
-feature list, configuration matrix and exit criteria are unchanged by CO-01.
+baseline in Rev. 1.1; the 2026-12-17 project-owner approval above applies to the Rev. 1.0 scope
+(features, matrix, exit criteria). Project-owner sign-off for CO-01 itself is **pending** and is
+requested in the checkpoint report; no owner approval is claimed for CO-01 until signed.
 
 ### 0.2.1 Change order CO-01 — L1/L2 boundary for integrated predictor logic
 
@@ -43,7 +45,7 @@ feature list, configuration matrix and exit criteria are unchanged by CO-01.
 | Decision | (1) L1 (`tb/uvm/bp`) is the grey-box **leaf-block unit environment** for the five committed predictor blocks: per-cycle RM-01 output compare, end-of-test table compare, leaf assertions, directed/random leaf stimulus. (2) The **core predictor harness** (`pred_if` + `bp_pred_monitor` in `tb/uvm/core`, observation-only probes of the committed IFU/EXU, RM-01 advanced from independently derived events) is the verification environment for integrated predictor logic: head priority, steer request/outcome, commit/misfetch, redirect priority and wrong-path effects. Real IFU/EXU supply fetch/queue/recovery timing; architectural correctness remains verified against the ISS. (3) Predictor coverage events for CG-01..CG-07, CG-09, CG-11..CG-13 are sampled by the core predictor monitor; CG-08/CG-10 remain core-stream/perf events. |
 | Impact on tests | BPU-T-B05, B06, B08, B13–B16 are executed by the core predictor harness over the listed directed programs and SVA (mapping in §4.3); B01–B04, B07, B09–B12 remain L1 leaf tests (B10 trace replay is P2 offline replay). No test ID is dropped; its level/implementation changes. |
 | Impact on plan sections | §3.3.1, §3.3.2, §4.3 (mapping), §5.1, Appendix B sampling note, §12.1 M2 wording. Feature list §2.9, configuration matrix §9, entry/exit criteria §12.2 unchanged. |
-| Approval | Verification lead: approved 2026-12-17 (execution proceeds under Rev. 1.1). Project owner: requested in the next checkpoint report. |
+| Approval | Verification lead: approved 2026-12-17 (execution proceeds under Rev. 1.1). Project owner: **pending** — requested in the checkpoint report; Rev. 1.0 owner approval does not cover CO-01. |
 
 ### 0.3 Verification ID convention
 
@@ -429,8 +431,8 @@ for a specific defect class; no single method is assumed sufficient.
 
 | Level | Name | DUT | Environment | Primary check |
 |---|---|---|---|---|
-| **L1** | BPU block (unit) | Predictor blocks and their interfaces (BTB, BHT, BTFN, RAS, steer/head-predict/arbitration wrappers) | UVM unit environment (`tb/uvm/bp`), pipeline-emulating driver, SV reference model | Per-cycle prediction/train equality with predictor reference model; table-content equality at end; assertions |
-| **L2** | Core integration | Full core (IFU+IDU/EXU+BPU) with memory model | UVM core environment (`tb/uvm/core`) and scripted lock-step flow (`sim/bpu_l2`) | Committed instruction stream + final memory vs independent ISS; directed/random/ISA programs; benchmark runs |
+| **L1** | BPU leaf block (unit) | Leaf predictor blocks BHT, BTB, BTFN, RAS, IBTB and their interfaces | UVM unit environment (`tb/uvm/bp`), deterministic leaf driver, RM-01, end-of-test table compare, leaf SVA | Per-cycle leaf output equality with RM-01; table-content equality at end; assertions |
+| **L2** | Core integration + predictor harness | Full core (IFU+IDU/EXU+BPU) with memory model; observation-only predictor harness on committed IFU/EXU (CO-01) | UVM core environment (`tb/uvm/core`), scripted lock-step flow (`sim/bpu_l2`) | Committed instruction stream + final memory vs independent ISS; per-cycle RM-01 predictor checks (training/RAS/head/steer/redirect); directed/random/ISA programs; benchmark runs |
 | **L3** | Assertions | Core / BPU interfaces | SVA bound at interfaces and predictor blocks | Protocol/invariant properties, X checks (§6) |
 | **L4** | Formal | BHT, BTB, RAS, steer/arbitration logic | SymbiYosys / SMT-based miter (`bpd_docs/formal`) | Exhaustive/bounded proofs (§7) |
 | **L5** | Performance | Core with BPU on/off and configurations | Benchmark regression (`sim/tests/benchmarks`, Embench, CoreMark) | Cycles, IPC, MPKI, delta vs baseline (§8) |
@@ -555,9 +557,10 @@ create a result.
 | Directed (core) | One observable control-flow/architecture scenario per program (loops, patterns, calls, indirect targets, aliasing, RVC/straddle/entered-high, traps, print) | Hand-written assembly (`sim/tests/bpu`), fixed images | L2 |
 | Random (core) | Self-terminating programs with random mix of taken/not-taken branches, forward jumps, RVC ops and calls; structural termination (only the bounded outer loop is a back-edge) | `sim/gen_bpu_random.py`, fixed seed list; new seeds per regression | L2 |
 | ISA pre-tests | Standard RISC-V ISA tests (56, including `illegal`, `ma_addr`, `ma_fetch`, `mcsr`, `scall`, `sbreak`, `fence_i`, `csr`) | Prebuilt images | L2 |
-| Block-level directed | Prediction streams for loops, patterns, call/return, IBTB indirect targets, aliasing, RVC/alignment/straddle/entered-high, steer classes (safe/rvc_low/rvi_unaligned), steer commit/misfetch, wrong-path fetch | `bp_sequences` | L1 |
-| Block-level random | Randomised branch-site model driven through pipeline-like latency, wrong-path window, back-pressure | `bp_random_seq` with seeds | L1 |
-| Trace-driven replay | Real fetch/resolve traces captured from core simulation replayed into RM-01 and compared with DUT block outputs | Trace dump + replay sequence | L1 |
+| Block-level directed (leaf) | Leaf-leaf stimulus for loops, outcome patterns, call/return RAS policy, BTB/BHT/IBTB aliasing, reset/retrain | `bp_tests_pkg` (B02–B04/B07/B09) | L1 |
+| Block-level random (leaf) | Seeded random leaf streams over all five blocks, reset injection, table compare | `bp_tests_pkg` B11/B12 | L1 |
+| Integrated predictor directed | Real IFU/EXU programs for steer classes (safe/rvc_low/rvi_unaligned), commit/misfetch, wrong-path recovery, head priority, alias loops; checked by the core predictor harness + SVA | `sim/tests/bpu` programs in the CO-01 mapping (§4.3) | L2 predictor harness |
+| Trace-driven replay | Real fetch/resolve traces captured from core simulation replayed into RM-01 and compared with DUT block outputs | Trace dump + replay sequence (B10, P2) | L1 |
 | Configuration sweep | Same programs across parameter values and enable combinations | Matrix §9 | L6 |
 | Environment sweep | Data-memory wait-state patterns (6 patterns × programs); instruction wait-state patterns once platform limitation is resolved | `run_l2_sweep.sh` | L2 |
 | Negative | Illegal/misaligned/trap instructions, out-of-range/odd targets where architecturally reachable, malformed handshakes at block level | ISA tests, directed, assertion stimulus | L1/L2 |
@@ -597,14 +600,17 @@ create a result.
 
 | Component | Role | Status |
 |---|---|---|
-| `bp_if`, `bp_driver`, `bp_monitor`, `bp_agent` | L1 UVM agent (pipeline-like driver, wrong-path fetch) | Planned (M1) |
-| `bp_ref_model`, `bp_scoreboard` | L1 reference model and checker (IBTB/steer classes included) | Planned (M1) |
-| `bp_sequences` (directed + random) | L1 stimulus | Planned (M1) |
-| `prog_if`, `rip_if`, `retire_agent` | L2 program driver and retire monitor | To adapt to the baseline trace tap |
-| `dpi_iss` / ISS | L2 architecture reference | Available |
-| `sim/bpu_l2` scripts + `l2_compare.py` | L2 lock-step flow | To adapt to the baseline trace tap |
+| `bp_if`, `bp_driver`, `bp_monitor`, `bp_agent` | L1 UVM leaf agent (deterministic per-cycle stimulus; CO-01) | Implemented (M1) |
+| `bp_ref_model`, `bp_scoreboard` | L1 RM-01 + per-cycle and end-of-test table compare | Implemented (M1) |
+| `bp_sequences` / `bp_tests_pkg` | L1 leaf directed/random tests (B01–B04, B07, B09, B11, B12) | Implemented (M2) |
+| `pred_if`, `bp_pred_monitor` | Core predictor harness (observation-only; training/RAS/steer/redirect) | Implemented (M2, CO-01) |
+| `bp_assertions`, `bp_core_assertions` | L1/core SVA BPU-A-001..036 + cover counters | Implemented (M2) |
+| `prog_if`, `rip_if`, `retire_agent` | L2 program driver (preload or `prog_if` with reset hold), retire monitor, `a0` gate | Implemented (M2) |
+| `dpi_iss` / ISS | L2 architecture reference | Available (compact RV32IMC; ISA CSR/trap extension open for M3) |
+| `sim/bpu_l2` scripts + `l2_compare.py` + `mem_compare.py` | L2 strict lock-step, trap-tail, memory-image compare | Implemented (M2/M3) |
 | `gen_bpu_random.py` | Random program generator | Available |
-| `run_l2_sweep.sh`, `run_xsim_full.sh` | Environment/X sweeps | To adapt to xsim 2023.2 and baseline |
+| `run_l2_sweep.sh` | Data wait-state sweep (6 patterns × programs) | Implemented (M3) |
+| `run_xsim_full.sh` | xsim/full-regression wrapper | Pending (M6) |
 | `bpu_checker`, `bpu_cov` (white-box) | Diagnostic internal checker and coverage counters | Diagnostic only, not gates |
 | `bpu_coverage` / black-box scenario coverage | Core-level coverage of control-flow scenarios | Auxiliary diagnostics |
 | Formal miters (`bpd_docs/formal`) | L4 FPV (BHT/BTB/RAS/IBTB/arbiter/IFU) | Planned (M4) |
@@ -1524,5 +1530,6 @@ unit checking and table compare, not a separate copy of these bins.
 | BPU-FV-013 | IBTB equivalence: RTL last-target cache equals independent model for arbitrary query/update sequences (bounded/unbounded) |
 | BPU-FV-014 | Steer classes: arm/apply, per-class priority and commit/squash invariants equal model |
 
-Full property text is maintained with the RTL testbench sources (`bpu_assertions.sv`,
-`bpd_docs/formal/*.sby`), and this table is updated at each milestone.
+Full property text is maintained with the RTL testbench sources (`bp_assertions.sv`,
+`bp_core_assertions.sv`) and the formal harness under `bpd_docs/formal/`; this table is updated
+at each milestone.

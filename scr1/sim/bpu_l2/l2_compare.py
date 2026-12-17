@@ -45,8 +45,12 @@ def main():
     if len(args) < 2:
         print("usage: l2_compare.py [--hex] <dut.log> <ref.log>")
         sys.exit(2)
-    dut = load(args[0], HEX)
-    ref = load(args[1], False)
+    try:
+        dut = load(args[0], HEX)
+        ref = load(args[1], False)
+    except OSError as e:
+        print(f"L2 FAIL: cannot read stream: {e}")
+        sys.exit(1)
     errs = 0
     notes = []
 
