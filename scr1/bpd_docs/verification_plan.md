@@ -3,9 +3,9 @@
 | | |
 |---|---|
 | **Document ID** | `SCR1-BPU-VP-001` |
-| **Revision** | 1.0 |
+| **Revision** | 1.1 (change order CO-01) |
 | **Date** | 2026-12-17 |
-| **Status** | Approved — baseline for verification execution |
+| **Status** | Approved for execution — change order CO-01; project-owner sign-off requested at the next checkpoint |
 | **Owner** | SCR1 BPU verification lead |
 | **Classification** | Internal — Verification |
 
@@ -18,6 +18,7 @@
 | Rev. | Date | Author | Change |
 |---|---|---|---|
 | 1.0 | 2026-12-17 | Verification | Initial release. |
+| 1.1 | 2026-12-17 | Verification | Change order CO-01: L1 leaf-block unit boundary and integrated core predictor harness; predictor coverage sampling point; L1 test mapping. |
 
 ### 0.2 Approval
 
@@ -28,6 +29,21 @@
 
 Approval freezes the feature list (§2.9), the configuration matrix (§9) and the exit criteria
 (§12) for the release. Changes after approval require a documented change order.
+
+**CO-01 status:** approved by the verification lead on 2026-12-17 and applied to the execution
+baseline in Rev. 1.1; project-owner sign-off is requested in the next checkpoint report. The
+feature list, configuration matrix and exit criteria are unchanged by CO-01.
+
+### 0.2.1 Change order CO-01 — L1/L2 boundary for integrated predictor logic
+
+| Field | Content |
+|---|---|
+| ID / date | CO-01, 2026-12-17 |
+| Trigger | Plan Rev. 1.0 §3.3.1 assumed a standalone L1 predictor wrapper with fetch/steer/head/queue interfaces. In the committed baseline `bpd@8b25359` no such wrapper exists: BHT/BTB/IBTB/RAS/BTFN are leaf modules, while queue ownership, steer classes, head priority and redirect arbitration are implemented inside `scr1_pipe_ifu`. Building those rules in the testbench would duplicate the DUT rather than verify it, and would not exercise real IFU/EXU recovery timing. |
+| Decision | (1) L1 (`tb/uvm/bp`) is the grey-box **leaf-block unit environment** for the five committed predictor blocks: per-cycle RM-01 output compare, end-of-test table compare, leaf assertions, directed/random leaf stimulus. (2) The **core predictor harness** (`pred_if` + `bp_pred_monitor` in `tb/uvm/core`, observation-only probes of the committed IFU/EXU, RM-01 advanced from independently derived events) is the verification environment for integrated predictor logic: head priority, steer request/outcome, commit/misfetch, redirect priority and wrong-path effects. Real IFU/EXU supply fetch/queue/recovery timing; architectural correctness remains verified against the ISS. (3) Predictor coverage events for CG-01..CG-07, CG-09, CG-11..CG-13 are sampled by the core predictor monitor; CG-08/CG-10 remain core-stream/perf events. |
+| Impact on tests | BPU-T-B05, B06, B08, B13–B16 are executed by the core predictor harness over the listed directed programs and SVA (mapping in §4.3); B01–B04, B07, B09–B12 remain L1 leaf tests (B10 trace replay is P2 offline replay). No test ID is dropped; its level/implementation changes. |
+| Impact on plan sections | §3.3.1, §3.3.2, §4.3 (mapping), §5.1, Appendix B sampling note, §12.1 M2 wording. Feature list §2.9, configuration matrix §9, entry/exit criteria §12.2 unchanged. |
+| Approval | Verification lead: approved 2026-12-17 (execution proceeds under Rev. 1.1). Project owner: requested in the next checkpoint report. |
 
 ### 0.3 Verification ID convention
 
@@ -455,45 +471,47 @@ blocker for claiming coverage closure.
 
 ### 3.3 Verification environment architecture
 
-#### 3.3.1 Block-level UVM environment (`tb/uvm/bp`, L1)
+#### 3.3.1 Block-level UVM environment (`tb/uvm/bp`, L1) — leaf predictor blocks
+
+Per change order CO-01, L1 is a grey-box **leaf-block unit environment** for the five
+committed predictor blocks. Integrated predictor logic (queue/steer/head/redirect) is
+verified by the core predictor harness in §3.3.2; there is no standalone wrapper in the
+baseline RTL.
 
 ```
-tb_bp_uvm_top
-  +-- bp_if (virtual interface: fetch query, prediction, steer, redirect, resolve/train, reset, config)
-  +-- uvm_test (bp_directed_test / bp_random_test / bp_stress_test / bp_reset_test / bp_trace_test)
+tb_bp_top
+  +-- committed leaf blocks: scr1_pipe_bht, scr1_pipe_btb, scr1_pipe_ibtb,
+  |                           scr1_pipe_ras, scr1_pipe_bpred (BTFN)
+  +-- bp_if (virtual interface: leaf stimulus and observed outputs; 32-bit index buses)
+  +-- bp_state_if (flattened table snapshots for end-of-test compare)
+  +-- uvm_test (bp_smoke; directed/random leaf tests per §4.3)
         +-- bp_env
               +-- bp_agent (active)
-              |     +-- bp_sequencer  <-- bp_sequences (directed + constrained-random)
-              |     +-- bp_driver     (pipeline-like timing, wrong-path fetch model)
-              |     +-- bp_monitor    (transactions: query, prediction, resolve, train, redirect)
-              +-- bp_ref_model  (SV behavioural predictor)
-              +-- bp_scoreboard (prediction compare each cycle; training compare; table content at end)
-              +-- bp_coverage   (CG-01..CG-09, CG-11, CG-12, CG-13)
-              +-- bp_bind       (SVA: BPU-A-xxx, cover properties)
+              |     +-- bp_sequencer  <-- bp_sequences (deterministic per-cycle leaf cycles)
+              |     +-- bp_driver     (negedge stimulus; all inputs driven every cycle)
+              |     +-- bp_monitor    (posedge+1 snapshot; 4-state outputs preserved)
+              +-- bp_ref_model  (RM-01: BTFN/BHT/BTB/IBTB/RAS + control-transfer classify)
+              +-- bp_scoreboard (per-cycle output compare + end-of-test table compare)
+              +-- bp_coverage   (skeleton only; the 13-CG model is sampled by the core
+              |                  predictor monitor in §3.3.2 per §5.1 / CO-01)
+              +-- bp_assertions (leaf SVA BPU-A-001..011, A-019, A-031, A-032 + covers)
 ```
 
-- **`bp_driver`**: emulates the pipeline boundary: issues fetch queries with configurable
-  latency/back-pressure; returns resolved outcomes `pipe_lat` cycles after the branch is
-  predicted; on misprediction or mis-steer keeps fetching the wrong path for the recovery window
-  and then flushes — this stresses speculative-path effects on BHT/RAS/steer state and matches the
-  technique used by the reference predictor plan (`docs/verification.md` of the analogue project,
-  see companion document).
-- **`bp_monitor`**: passive; samples the interface every cycle; publishes transaction items to the
-  scoreboard and coverage collector (monitor does not check; checker is the scoreboard).
-- **`bp_ref_model`**: implements the behavioural specification of §2.4: BTFN decode/target,
-  BHT with valid/2-bit counters/warm start, BTB tags/targets/safe/is_cond/rvclo/bht_index, IBTB
-  last-target cache (halfword-granular), steer classes (safe / rvc_low / rvi_unaligned) with
-  arm/apply and commit-skip rules, head prediction priority (RAS > IBTB > BTFN/BHT), RAS policy,
-  training contract and redirect priority. It is advanced with the exact stimulus applied to the
-  DUT.
-- **`bp_scoreboard`**: compares predicted direction/target/is-branch, steer decisions, redirect
-  causes and training updates cycle by cycle; at end of test compares BHT/BTB/RAS contents with
-  the model; classifies mismatches for triage.
-- **`bp_sequences`**: directed (`loop`, `pattern`, `callret`, `alias`, `ibtb`, `rvc`, `straddle`,
-  `steer_classes`, `reset`, `wrong-path`) and constrained-random `bp_random_seq` (per-site
-  randomisation: kind, bias, periodic pattern, loop trips, multiple targets, PC aliasing,
-  encoding, alignment, steer class).
-- **`bp_cfg`**: configuration object matching §2.5; parameterizes the DUT build and the model.
+- **`bp_driver`**: deterministic per-cycle leaf stimulus applied on `negedge`; every input
+  is driven explicitly (reset, query indices/PC, train pulses/fields, RAS controls, BTFN
+  instruction). No pipeline-latency or wrong-path model is duplicated in L1: the real
+  IFU/EXU in §3.3.2 provide fetch/queue/recovery timing (CO-01).
+- **`bp_monitor`**: passive; samples inputs and 4-state outputs at `posedge+1` and publishes
+  `bp_cycle`; the scoreboard (not the monitor) checks.
+- **`bp_ref_model`**: RM-01 for the leaf structures: BTFN decode/target, BHT valid/2-bit
+  counters/warm start, BTB tags/targets/safe/is_cond/rvclo/bht_index, IBTB last-target
+  cache (halfword-granular), RAS policy, plus control-transfer classification; configured by
+  `bp_cfg` sizes/depths. It is advanced with the exact stimulus applied to the DUT.
+- **`bp_scoreboard`**: compares leaf outputs every cycle, then compares every configured
+  table entry with the model in `check_phase`; strict 4-state compares with data fields
+  gated by `valid`.
+- **`bp_sequences`**: `bp_smoke` implemented (M1); leaf directed/random tests per §4.3 (M2).
+- **`bp_cfg`**: sizes/depths of BHT/BTB/IBTB/RAS; enable-switch matrix is §9/M6.
 
 #### 3.3.2 Core-level UVM environment (`tb/uvm/core`, L2)
 
@@ -506,11 +524,21 @@ tb_core_uvm_top
   +-- core_coverage          : control-flow and microarchitectural event coverage
   +-- perf_monitor           : cycles, instret, branch/mispredict counters (implementation counters)
   +-- core_bind              : SVA at core/BPU interfaces
+  +-- pred_if / bp_pred_monitor : observation-only predictor harness (CO-01): RM-01 advanced
+  |                               from retire-derived training + head-decoded RAS; per-cycle
+  |                               leaf-query, combined head, steer and redirect checks;
+  |                               sampling point for CG-01..CG-07, CG-09, CG-11..CG-13
+  +-- bp_core_assertions     : core SVA BPU-A-012..036 + covers
 ```
 
 The L2 environment runs directed and random programs with a DPI-attached ISS. The plan adds
 coverage groups of §5, assertions of §6, a root-cause decoder (mismatch → failing instruction +
-predicted vs actual), and performance hooks.
+predicted vs actual), and performance hooks. Under CO-01 it also hosts the **core predictor
+harness**: `pred_if` observes the committed IFU/EXU without driving them, and `bp_pred_monitor`
+advances RM-01 from independently derived training/RAS events and checks BTF/BHT/BTB/IBTB/RAS
+queries, combined head prediction, steer request/outcome and redirect equations every cycle.
+Real IFU/EXU behaviour supplies fetch/queue/recovery timing; architectural state is checked
+separately against the ISS.
 
 #### 3.3.3 Lock-step scripted flow (`sim/bpu_l2`, L2 fallback)
 
@@ -710,6 +738,24 @@ and at least one hit coverage bin. Method follows from the listed test and §4.3
 | BPU-T-B15 | `bp_rvclo_directed` | RVC-low (pc[1]=0) early steer: entered_high gate, per-halfword flags, commit/squash, alignment | F-029, F-020 | RM-01 | CG-01/04/08 | P1 |
 | BPU-T-B16 | `bp_steer_classes` | steer class × outcome matrix (safe/rvc_low/straddle/none), BTB fields (safe/is_cond/rvclo), no double steer/conflict | F-009, F-028, F-029 | RM-01 | CG-01/02/04 | P1 |
 
+**CO-01 mapping for integrated predictor tests.** These IDs stay in the `BPU-T-Bxx` series but
+are executed by the core predictor harness (§3.3.2) over the listed directed programs, with the
+RM-01 checkers, core SVA and ISS lock-step; they are not re-implemented as leaf-block sequences:
+
+| ID | Core predictor-harness runs (programs) | What the harness checks |
+|---|---|---|
+| BPU-T-B05 | `bpu_safe`, `bpu_btb_alias`, `bpu_entered_high`, `bpu_straddle` | BTB hit/miss/tag/safe/class fields, steer request, steer commit/misfetch |
+| BPU-T-B06 | `bpu_rvclo`, `bpu_straddle`, `bpu_midword`, `bpu_entered_high`, `bpu_rvc_loop` | RVC/RVI transfer classes, halfword PCs/targets, straddle, entered-high |
+| BPU-T-B08 | `bpu_btb_alias`, `bpu_straddle`, `bpu_rvclo`, `bpu_rand*` (mispredict/recovery runs) | wrong-path fetch/recovery, no stale predictor training, architectural equality |
+| BPU-T-B13 | leaf IBTB unit + `bpu_ibtb`, `bpu_indirect` (harness) | IBTB hit/miss, halfword index/tag, training, RAS priority/wrong-target recovery |
+| BPU-T-B14 | `bpu_straddle` (harness) | RVI straddle arm/apply, target alignment, commit squash, no steer on redirect |
+| BPU-T-B15 | `bpu_rvclo`, `bpu_entered_high` (harness) | RVC-low entered-high gate, steer marking, commit squash, alignment |
+| BPU-T-B16 | `bpu_safe`, `bpu_rvclo`, `bpu_straddle`, `bpu_btb_alias` (harness) + A-034..036 | steer class x outcome matrix, no double steer/conflict |
+
+B01–B04, B07, B09–B12 remain L1 leaf tests (`bp/uvm/bp`); B10 (trace replay, P2) is an offline
+RM-01 replay of captured predictor events. The full L1/L2 status is tracked in the verification
+report, not in this baseline.
+
 **L2 — core-level tests (`BPU-T-Cxx`, `BPU-T-Pxx`)**
 
 | ID | Test / program | Scenario | Features | Checker | Prio | Status |
@@ -783,10 +829,12 @@ property.
 
 ### 5.1 Coverage architecture
 
-- **Sampling points**: (a) block-level predictor interface (fetch query, prediction, steer,
-  resolve/train, redirect) — covergroups CG-01..CG-07, CG-09, CG-11..CG-13; (b) core-level
-  committed stream and [BPU, IFU, EXU] events — CG-08, CG-10 (events reconstructed from the
-  architectural stream + DUT event taps where required).
+- **Sampling points (CO-01)**: (a) the core predictor monitor (`pred_if` in `tb/uvm/core`) —
+  covergroups CG-01..CG-07, CG-09, CG-11..CG-13, sampled from observed fetch/head/steer/
+  resolve/redirect events with event-qualified bins; (b) the core-level committed stream and
+  [BPU, IFU, EXU] events — CG-08, CG-10 (events reconstructed from the architectural stream +
+  DUT event taps where required). The L1 leaf env provides unit stimulus/checking and the
+  end-of-test table compare; it is not a second coverage sampling point.
 - **Tooling:** the coverage model is defined independently of the simulator. Where SFC/`covergroup`
   is supported, the groups below are implemented as native covergroups; otherwise the same bins
   are collected as procedural bin counters/cover properties over the same definitions, with the
@@ -1135,7 +1183,7 @@ links and explicit list of what was not verified.
 | Milestone | Entry condition | Exit condition |
 |---|---|---|
 | **M1 — Plan & environment ready** | Plan released; baseline commit buildable | L1 block env compiles and passes `bp_smoke`; L2 lock-step and UVM core env run a directed test; coverage skeleton present |
-| **M2 — Block-level closure** | M1 | L1 directed + random suites pass; RM-01 scoreboard/table compare clean; CG-01..CG-07, CG-09, CG-11..CG-13 ≥ 95% (target 100%); assertions no failures |
+| **M2 — Block-level closure** | M1 | L1 leaf directed + random suites pass and the integrated predictor-harness tests (CO-01) pass; RM-01 scoreboard/table compare clean; CG-01..CG-07, CG-09, CG-11..CG-13 ≥ 95% (target 100%) sampled by the core predictor monitor; assertions no failures |
 | **M3 — Core-level functional closure** | M1 | 25 directed + 12 random + 56 ISA + sweep pass with 0 mismatches; CG-08, CG-10 partial; RVC/alignment/trap/alias/IBTB/steer-class tests pass |
 | **M4 — Formal closure** | M1 | All P1 formal properties proven/bounded with justification; covers hit; assumptions approved |
 | **M5 — Performance closure** | M2/M3 | Microbenchmark/synthetic performance suite runs and validates; targets §8.5 met or deviations waived (benchmark-based verification out of scope for this release) |
@@ -1447,10 +1495,11 @@ stated; transitions are unordered unless noted; illegal bins are explicitly `ign
 - `cp_ibtb_halfword_pc` : {aligned4, halfword2} (2)
 - crosses: `cp_ibtb_class × cp_ibtb_hit` (10), `cp_ibtb_hit × cp_ibtb_priority` (8)
 
-*Coverage-sampling note*: covergroups requiring internal predictor events (CG-01..CG-07, CG-11,
-CG-12) are sampled by block-level monitors; covergroup definitions are the same as for the
-block-level environment. CG-08/CG-10 are also sampleable at core level from the architectural
-stream + event taps.
+*Coverage-sampling note (CO-01)*: covergroups requiring internal predictor events (CG-01..CG-07,
+CG-11, CG-12) are sampled by the core predictor monitor over the committed IFU/EXU; CG-09 is
+sampled at test/config start; CG-13 at each IBTB query/training event. CG-08/CG-10 are sampled
+at core level from the architectural stream + event taps. The L1 leaf environment contributes
+unit checking and table compare, not a separate copy of these bins.
 
 ## Appendix C — SVA / formal property details (intent sketches)
 

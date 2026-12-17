@@ -1,6 +1,6 @@
 # Верификационное окружение предсказателя переходов SCR1
 
-[План верификации](../../../../bpd_docs/verification_plan.md) · [Вопросы к спецификации](./verification_questions.md) · [Условия тестов](./test_conditions.md) · [Моменты выборки](./timing.md)
+[План верификации](../../../../bpd_docs/verification_plan.md) · [Вопросы к спецификации](./verification_questions.md) · [Условия тестов](./test_conditions.md) · [Моменты выборки](./timing.md) · [SVA-утверждения](./assertions.md)
 
 Ветка `verif_bpd` проверяет закоммиченный предсказатель переходов `bpd@8b25359` без
 изменений RTL. Окружение состоит из двух уровней:
@@ -37,7 +37,11 @@ flowchart LR
 - `bp_if` — 32-битные индексные шины и все входы/выходы блоков; `bp_state_if` — плоские
   срезы таблиц максимальных размеров (4096/256/64/8) для полного сравнения.
 - `bp_driver` применяет стимул на `negedge`, `bp_monitor` снимает состояние на `posedge + 1`
-  (см. [timing](./timing.md)). Сейчас тест один — `bp_smoke`; расширение набора — M2.
+  (см. [timing](./timing.md)). Базовый тест — `bp_smoke`; для проверки SVA добавлен
+  directed-тест `bp_sva_directed` (`bp_sva_pkg.sv`, не меняет `bp_smoke`).
+- `bp_assertions` (SVA, BPU-A-001..011/019/031/032) подключён в `tb_bp_top` и наблюдает
+  `bp_if`/`bp_state_if`; отказы и cover-счётчики печатаются в `BPU_SVA_*` (см.
+  [assertions](./assertions.md)).
 
 ## Общий харнесс на уровне ядра
 
@@ -57,6 +61,9 @@ flowchart LR
   и RAS и сравнивает запросы BTB/BHT/BTFN/IBTB/RAS, комбинированное предсказание на голове,
   `btb_steer_req` и уравнения `steer_commit`/`steer_misfetch`/`bp_redirect_req`.
 - Полный список проверок и ограничений — в [bp_pred_harness](./tb/bp_pred_harness.md).
+- `bp_core_assertions` (SVA, BPU-A-012..018, A-020..030, A-032..036) подключён в
+  `core/tb_top` через observation-only пробы `pred_if`; отказы учитываются `core/run.sh`
+  и печатаются в `BPU_SVA_*` (см. [assertions](./assertions.md)).
 
 ## Разбор блоков по исходному коду
 
@@ -70,12 +77,15 @@ flowchart LR
 | `bp_coverage` | Скелет функционального покрытия | [`bp_pkg.sv`](../bp_pkg.sv) | [bp_coverage](./tb/bp_coverage.md) |
 | `bp_smoke_seq`, `bp_smoke` | smoke-стимул и вердикт теста | [`bp_pkg.sv`](../bp_pkg.sv) | [bp_sequences](./tb/bp_sequences.md) |
 | `pred_if`, `bp_pred_monitor` | Общий харнесс предсказателя на уровне ядра | [`pred_if.sv`](../pred_if.sv), [`bp_pred_pkg.sv`](../bp_pred_pkg.sv) | [bp_pred_harness](./tb/bp_pred_harness.md) |
+| `bp_assertions`, `bp_core_assertions` | SVA-набор BPU-A-001..036 (L1 и ядро), cover-счётчики, сводка `BPU_SVA_*` | [`bp_assertions.sv`](../bp_assertions.sv), [`bp_core_assertions.sv`](../bp_core_assertions.sv) | [assertions](./assertions.md) |
+| `bp_sva_pkg` | Directed-стимул `bp_sva_directed` для L1-утверждений | [`bp_sva_pkg.sv`](../bp_sva_pkg.sv) | [bp_sequences](./tb/bp_sequences.md) |
 | Скрипты сборки/запуска | `run.sh` L1, `run.sh` core UVM, `build_l2.sh`/`run_l2.sh` | [`run.sh`](../run.sh), [`core/run.sh`](../../core/run.sh), [`sim/bpu_l2`](../../../../sim/bpu_l2) | [scripts](./tb/scripts.md) |
 
 ## Подход и источники ожиданий
 
-- **Ожидания** — план верификации Rev 1.0, закоммиченные README/документы измерений и
-  уточнения из [вопросов](./verification_questions.md). При расхождении спецификации и
+- **Ожидания** — план верификации Rev. 1.1 (change order CO-01: L1 — листовые блоки,
+  интегрированная логика предсказателя — core-харнесс; см. §0.2.1 плана), закоммиченные
+  README/документы измерений и уточнения из [вопросов](./verification_questions.md). При расхождении спецификации и
   RTL план фиксирует принятое решение (например, политика RAS и ограничение без flush).
 - **Независимость**: RM-01 не использует RTL-код и не принимает предсказания DUT как вход;
   входы модели — только наблюдаемые стимулы/события.
@@ -88,9 +98,15 @@ flowchart LR
 
 | Возможность | Статус |
 |---|---|
-| L1 leaf env: `bp_smoke` (reset, idle, query, BHT/BTB/IBTB/RAS train, table compare) | PASS: 2568 проверок, 0 расхождений |
+| L1 leaf env: `bp_smoke` (reset, idle, query, BHT/BTB/IBTB/RAS train, table compare) | PASS: 2568 проверок, 0 расхождений; skeleton coverage 96.00% (22 samples) |
+| L1 SVA-набор (A-001..011,019,031,032) + `bp_sva_directed` | PASS: 2967 проверок, 0 расхождений, `BPU_SVA_SUMMARY L1 failures=0` |
 | RM-01: конфигурируемая модель и `bp_cfg` | Реализовано; дефолтная конфигурация BHT 1024/10, BTB 256/8, IBTB 64/6, RAS 4 |
-| Core-харнесс: RM-сверка запросов, combined prediction, steer/redirect | PASS на `bpu_safe`, `bpu_rvclo`, `bpu_straddle`, `bpu_ibtb`, `bpu_btb_alias`, `bpu_bht_weak`, `bpu_ras` |
+| Core-харнесс: независимый RM-01 (обучение из retire-состояния EXU, RAS из head-инструкции), запросы BTF/BHT/BTB/IBTB/RAS, combined prediction, steer request/outcome, redirect | PASS (0 mismatches, SVA failures=0) на `bpu_safe`, `bpu_rvclo`, `bpu_straddle`, `bpu_entered_high`, `bpu_midword`, `bpu_ibtb`, `bpu_btb_alias`, `bpu_ras`, `bpu_trap`, `bpu_rand1`; 19.8k–93.1k проверок на тест |
+| Core SVA (A-012..018,020..030,032..036) | PASS, 0 failures на всех перечисленных прогонах; A-016 (steer misfetch) пока без cover-попаданий |
+| L2 lock-step (26 тестов, строгий компаратор) | 26/26 PASS: точная длина потока, все поля включая `trap`, trap tail от `0x1C0` до `SIM_EXIT`, TB PASS (`a0==0`), `simrc==0`, commit check; `bpu_trap` добавлен |
+| Core UVM: `PRELOAD` и активная загрузка через `prog_if` | Оба режима проверены на `bpu_safe`: `PRELOAD=1024` слова; без `PRELOAD` — 1024 слова через sequencer при удерживаемом reset, 0 mismatches, 0 SVA failures; `a0==0` проверяется на завершении |
 | Полная модель покрытия 13 CG | Не реализована; в L1 только скелет, в core-мониторе — без покрытия |
-| SVA (36) и formal (14) | Не реализованы |
-| Остальные тесты B02–B16, прогон матрицы конфигураций | В работе |
+| SVA (36) и formal (14) | SVA BPU-A-001..036 реализованы на L1 и ядре; 0 отказов на `bp_smoke`, `bp_sva_directed`, `bpu_safe/rvclo/straddle/ibtb`; счётчики покрытия печатаются в логе. A-016 (steer misfetch) пока без cover-попаданий — нужен directed-тест. Formal (14) — не реализован |
+| Остальные L1-тесты B02–B04, B07, B09–B12; матрица конфигураций; полная 13-CG модель | В работе |
+| Directed-тест SVA `bp_sva_directed` | Реализован; PASS: 2967 проверок, 0 расхождений, SVA failures=0 |
+| Документация SVA | [assertions.md](./assertions.md): таблица 36 ID, cover-счётчики, мутационные проверки «зубов», fallback'и xsim |

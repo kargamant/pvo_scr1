@@ -24,6 +24,7 @@ build() {
             "$SCR1/tb/uvm/core/rip_if.sv"
             "$SCR1/tb/uvm/bp/bp_ref_pkg.sv"
             "$SCR1/tb/uvm/bp/pred_if.sv"
+            "$SCR1/tb/uvm/bp/bp_core_assertions.sv"
             "$SCR1/tb/uvm/bp/bp_pred_pkg.sv"
             "$SCR1/tb/uvm/core/bpu_uvm_pkg.sv"
             "$SCR1/tb/uvm/core/tb_top.sv"
@@ -48,8 +49,24 @@ run() {
         case "$a" in UVM_TESTNAME=*) has_test=1 ;; esac
     done
     [ "$has_test" = 1 ] || args+=(--testplusarg "UVM_TESTNAME=bpu_l2_test")
-    echo "baseline: design bpd@8b25359; verification commit $(git -C "$SCR1" rev-parse --short HEAD 2>/dev/null || echo n/a)"
-    xsim tb -R "${args[@]}"
+    local build_commit head_commit
+    build_commit=$(cat "$OUT/verification_commit.txt" 2>/dev/null || echo unknown)
+    head_commit=$(git -C "$SCR1" rev-parse HEAD 2>/dev/null || echo unknown)
+    echo "baseline: design bpd@8b25359; verification commit (build) ${build_commit:0:7}, HEAD ${head_commit:0:7}"
+    if [ "$build_commit" != "$head_commit" ] && [ "${ALLOW_COMMIT_MISMATCH:-0}" != "1" ]; then
+        echo "run.sh: build commit ${build_commit:0:7} != HEAD ${head_commit:0:7}; rebuild (ALLOW_COMMIT_MISMATCH=1 bypasses)" >&2
+        return 2
+    fi
+    local log="$OUT/run.log"
+    xsim tb -R "${args[@]}" 2>&1 | tee "$log"
+    if grep -Eq '^BPU_SVA_SUMMARY .*failures=[1-9]' "$log"; then
+        echo "BPU_SVA: assertion failures detected (see $log)" >&2
+        return 1
+    fi
+    if grep -Eq '^UVM_ERROR *: *[1-9]' "$log" || grep -Eq '^UVM_FATAL *: *[1-9]' "$log"; then
+        echo "UVM errors/fatals detected (see $log)" >&2
+        return 1
+    fi
 }
 
 case ${1:-} in

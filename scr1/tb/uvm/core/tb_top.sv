@@ -101,6 +101,8 @@ int unsigned                            tests_total;
 
 bit [1:0]                               rst_cnt;
 bit                                     rst_init;
+bit                                     preload_mode = 1'b0;
+bit                                     prog_done = 1'b0;
 
 
 `ifdef VERILATOR
@@ -250,11 +252,15 @@ always #5   clk     = ~clk;         // 100 MHz
 always #500 rtc_clk = ~rtc_clk;     // 1 MHz
 `endif // VERILATOR
 
-// Reset logic
-assign rst_n = &rst_cnt;
+// Reset logic. With +PRELOAD the image is in memory before reset release. Without it,
+// reset is held low until prog_driver has written the whole image through prog_if and
+// pulsed boot (F8: the sequencer load path is real, not masked by an unconditional
+// readmemh).
+assign rst_n = (&rst_cnt) & (preload_mode | prog_done);
 
 always_ff @(posedge clk) begin
     if (~&rst_cnt) rst_cnt <= rst_cnt + 1'b1;
+    if (prog_vif.boot) prog_done <= 1'b1;
 end
 
 
@@ -283,10 +289,17 @@ initial begin
     imem_req_ack_stall = 32'hFFFFFFFF;
     dmem_req_ack_stall = 32'hFFFFFFFF;
     fuse_mhartid = 32'h0;
+    preload_mode = $test$plusargs("PRELOAD");
     for (int i = 0; i < SCR1_MEM_SIZE; i++) i_memory_tb.memory[i] = 8'h00;
-    if ($value$plusargs("PROG=%s", preload_file)) begin
-        $readmemh(preload_file, i_memory_tb.memory);
-        $display("PRELOAD: %s into the memory model", preload_file);
+    if (preload_mode) begin
+        if ($value$plusargs("PROG=%s", preload_file)) begin
+            $readmemh(preload_file, i_memory_tb.memory);
+            $display("PRELOAD: %s into the memory model", preload_file);
+        end else begin
+            $display("PRELOAD: +PRELOAD set but +PROG=<hex> missing");
+        end
+    end else begin
+        $display("PRELOAD: off; loading through prog_if (reset held until boot)");
     end
 end
 //-------------------------------------------------------------------------------
@@ -702,12 +715,107 @@ assign pred_vif.jb_new_pc      = `PEXU.jb_new_pc;
 assign pred_vif.mispredict     = `PEXU.bp_mispredict;
 
 //-------------------------------------------------------------------------------
+// SVA observation probes (BPU-A-012..036): observation only, added for bp_core_assertions.
+//-------------------------------------------------------------------------------
+// IFU queue / steer datapath
+assign pred_vif.q_is_empty      = `PIFU.q_is_empty;
+assign pred_vif.q_flush_req     = `PIFU.q_flush_req;
+assign pred_vif.q_rd_vd         = `PIFU.q_rd_vd;
+assign pred_vif.q_rd_hword      = `PIFU.q_rd_hword;
+assign pred_vif.q_rd_none       = `PIFU.q_rd_none;
+assign pred_vif.q_rd_squash     = `PIFU.q_rd_squash;
+assign pred_vif.q_rd_squash3    = `PIFU.q_rd_squash3;
+assign pred_vif.q_rptr          = `PIFU.q_rptr;
+assign pred_vif.q_wptr          = `PIFU.q_wptr;
+assign pred_vif.q_rptr_next     = `PIFU.q_rptr_next;
+assign pred_vif.q_wptr_next     = `PIFU.q_wptr_next;
+assign pred_vif.q_ocpd_h        = `PIFU.q_ocpd_h;
+assign pred_vif.q_wr_en         = `PIFU.q_wr_en;
+assign pred_vif.q_wr_full       = `PIFU.q_wr_full;
+assign pred_vif.q_wr_none       = `PIFU.q_wr_none;
+assign pred_vif.q_steered_head         = `PIFU.q_steered_head;
+assign pred_vif.q_steered_rvclo_head   = `PIFU.q_steered_rvclo_head;
+assign pred_vif.q_steered_straddle_head= `PIFU.q_steered_straddle_head;
+assign pred_vif.steer_resp              = `PIFU.steer_resp;
+assign pred_vif.steer_rvclo_resp        = `PIFU.steer_rvclo_resp;
+assign pred_vif.steer_straddle_resp     = `PIFU.steer_straddle_resp;
+assign pred_vif.steer_unal_resp         = `PIFU.steer_unal_resp;
+assign pred_vif.straddle_tgt_unal_resp  = `PIFU.straddle_tgt_unal_resp;
+assign pred_vif.imem_resp_received      = `PIFU.imem_resp_received;
+assign pred_vif.imem_resp_vd            = `PIFU.imem_resp_vd;
+assign pred_vif.new_pc_unaligned        = `PIFU.new_pc_unaligned_ff;
+assign pred_vif.new_pc_unaligned_next   = `PIFU.new_pc_unaligned_next;
+assign pred_vif.stop_fetch              = `PIFU.pipe2ifu_stop_fetch_i;
+localparam int BP_SVA_QH = 2 * SCR1_IFU_QUEUE_SIZE_WORD;
+for (genvar gi = 0; gi < 16; gi++) begin : g_qsteer_vec
+    if (gi < BP_SVA_QH) begin : g_on
+        assign pred_vif.q_steered_vec[gi]          = `PIFU.q_steered[gi];
+        assign pred_vif.q_steered_rvclo_vec[gi]    = `PIFU.q_steered_rvclo[gi];
+        assign pred_vif.q_steered_straddle_vec[gi] = `PIFU.q_steered_straddle[gi];
+    end else begin : g_off
+        assign pred_vif.q_steered_vec[gi]          = 1'b0;
+        assign pred_vif.q_steered_rvclo_vec[gi]    = 1'b0;
+        assign pred_vif.q_steered_straddle_vec[gi] = 1'b0;
+    end
+end
+// IFU steer-class internals
+assign pred_vif.btb_dir_ok              = `PIFU.btb_dir_ok;
+assign pred_vif.btb_rvclo_fetch         = `PIFU.btb_rvclo_fetch;
+assign pred_vif.btb_straddle_steerable  = `PIFU.btb_straddle_steerable;
+assign pred_vif.btb_straddle_arm        = `PIFU.btb_straddle_arm;
+assign pred_vif.straddle_apply          = `PIFU.straddle_apply;
+assign pred_vif.straddle_pend_tgt       = `PIFU.straddle_pend_tgt_ff;
+assign pred_vif.straddle_pend_unal      = `PIFU.straddle_pend_unal_ff;
+assign pred_vif.bp_rvclo_pos            = `PIFU.bp_rvclo_pos;
+assign pred_vif.bp_straddle_pos         = `PIFU.bp_straddle_pos;
+assign pred_vif.bp_rvclo_squash         = `PIFU.bp_rvclo_squash;
+assign pred_vif.bp_straddle_squash      = `PIFU.bp_straddle_squash;
+assign pred_vif.bp_seq_pc               = `PIFU.bp_seq_pc;
+assign pred_vif.pc_new_i2               = `PIFU.pc_new_i2;
+assign pred_vif.ras_predict_vd          = `PIFU.ras_predict_vd;
+assign pred_vif.ibtb_predict_vd         = `PIFU.ibtb_predict_vd;
+// EXU resolve / train / redirect internals
+assign pred_vif.exu_queue_vd            = `PEXU.exu_queue_vd;
+assign pred_vif.exu_branch_req          = `PEXU.exu_queue.branch_req;
+assign pred_vif.exu_jump_req            = `PEXU.exu_queue.jump_req;
+assign pred_vif.exu_sum2_op             = `PEXU.exu_queue.sum2_op;
+assign pred_vif.exu_instr_rvc           = `PEXU.exu_queue.instr_rvc;
+assign pred_vif.exu_exc_req             = `PEXU.exu_exc_req;
+assign pred_vif.instret                 = `PEXU.exu2pipe_instret_o;
+assign pred_vif.exu_bp_index            = {{(32-SCR1_BP_BHT_IDX_W){1'b0}}, `PEXU.exu_bp_index};
+assign pred_vif.exu_bp_predicted_taken  = `PEXU.exu_bp_predicted_taken;
+assign pred_vif.exu_bp_ras_vd           = `PEXU.exu_bp_ras_vd;
+assign pred_vif.exu_bp_ras_target       = `PEXU.exu_bp_ras_target;
+assign pred_vif.exu_bp_ibtb_vd          = `PEXU.exu_bp_ibtb_vd;
+assign pred_vif.exu_bp_ibtb_target      = `PEXU.exu_bp_ibtb_target;
+assign pred_vif.exu_inc_pc              = `PEXU.inc_pc;
+assign pred_vif.exu_pc_transfer         = `PEXU.pc_curr_transfer;
+assign pred_vif.mprf_w_req              = i_top.i_core_top.i_pipe_top.exu2mprf_w_req;
+assign pred_vif.csr_w_req               = i_top.i_core_top.i_pipe_top.exu2csr_w_req;
+assign pred_vif.dmem_wr                 = i_top.i_core_top.i_pipe_top.pipe2dmem_req_o &&
+                                          (i_top.i_core_top.i_pipe_top.pipe2dmem_cmd_o == 1'b1);
+assign pred_vif.csr_access_init         = `PEXU.csr_access_init;
+// IMEM handshake / protocol
+assign pred_vif.imem_req                = `PIFU.ifu2imem_req_o;
+assign pred_vif.imem_ack                = `PIFU.imem2ifu_req_ack_i;
+assign pred_vif.imem_addr               = `PIFU.ifu2imem_addr_o;
+assign pred_vif.imem_pend_cnt           = `PIFU.imem_pnd_txns_cnt;
+
+//-------------------------------------------------------------------------------
 // L2 UVM wiring: retire tap, program-load backdoor, config_db, test launch
 //-------------------------------------------------------------------------------
 rip_if  rip_vif (clk);
 prog_if prog_vif(clk);
 assign prog_vif.ready = 1'b1;
 assign rip_vif.rst_n  = rst_n;
+assign rip_vif.a0     = i_top.i_core_top.i_pipe_top.i_pipe_mprf.mprf_int[10];
+assign pred_vif.rvfi_valid = rip_vif.valid;
+
+// Core-level BPU-A-xxx SVA set (observation only; see bp_core_assertions.sv).
+bp_core_assertions u_bp_core_assertions (
+    .clk  (clk),
+    .pred (pred_vif)
+);
 
 `ifdef SCR1_RVFI_TAP
 rvfi_tap u_rvfi_tap (

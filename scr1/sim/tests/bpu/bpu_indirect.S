@@ -17,6 +17,8 @@ main:
     // --- jump table: 4 distinct targets for one indirect jump site ---
     li   s0, 0
     li   s1, 16
+    li   s2, 0
+    li   s3, 0
 1:  andi t0, s0, 3
     la   t1, jtab
     slli t2, t0, 2
@@ -56,7 +58,17 @@ back2:
     // --- nested call chain deeper than four ---
     jal  ra, d1
 
+    // Self-check: jtab 16x(1+2+3+4 cycle)=40, jtab2 6x(5+6)=33, d1..d5=5 -> 78;
+    // pointer calls f0/f1/f0/f0 -> s3=5.
+    li   t0, 78
+    bne  s2, t0, indirect_fail
+    li   t0, 5
+    bne  s3, t0, indirect_fail
     li   a0, 0
+    j    indirect_done
+indirect_fail:
+    li   a0, 1
+indirect_done:
     lw   ra, 20(sp)
     lw   s0, 16(sp)
     lw   s1, 12(sp)

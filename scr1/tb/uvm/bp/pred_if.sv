@@ -61,4 +61,59 @@ interface pred_if (input logic clk);
     logic        jb_taken;
     logic [31:0] jb_new_pc;
     logic        mispredict, mis_dir, mis_ind, mis_ret;
+
+    // -------------------------------------------------------------------------
+    // Additional observation-only probes for the SVA set (BPU-A-012..036).
+    // Wired in tb/uvm/core/tb_top.sv from existing IFU/EXU/pipe signals; nothing
+    // here drives the DUT.
+    // -------------------------------------------------------------------------
+
+    // IFU queue / steer datapath
+    logic        q_is_empty;
+    logic        q_flush_req;
+    logic        q_rd_vd, q_rd_hword, q_rd_none;
+    logic        q_rd_squash, q_rd_squash3;
+    logic [4:0]  q_rptr, q_wptr, q_rptr_next, q_wptr_next, q_ocpd_h;
+    logic        q_wr_en, q_wr_full, q_wr_none;
+    logic        q_steered_head, q_steered_rvclo_head, q_steered_straddle_head;
+    logic [15:0] q_steered_vec, q_steered_rvclo_vec, q_steered_straddle_vec;
+    logic        steer_resp, steer_rvclo_resp, steer_straddle_resp;
+    logic        steer_unal_resp, straddle_tgt_unal_resp;
+    logic        imem_resp_received, imem_resp_vd;
+    logic        new_pc_unaligned, new_pc_unaligned_next;
+    logic        stop_fetch;
+
+    // IFU steer-class internals
+    logic        btb_dir_ok, btb_rvclo_fetch;
+    logic        btb_straddle_steerable, btb_straddle_arm;
+    logic        straddle_apply;
+    logic [29:0] straddle_pend_tgt;
+    logic        straddle_pend_unal;
+    logic        bp_rvclo_pos, bp_straddle_pos;
+    logic        bp_rvclo_squash, bp_straddle_squash;
+    logic [31:0] bp_seq_pc, pc_new_i2;
+    logic        ras_predict_vd, ibtb_predict_vd;
+
+    // EXU resolve / train / redirect internals
+    logic        exu_queue_vd;
+    logic        exu_branch_req, exu_jump_req;
+    logic        exu_sum2_op;          // 1 = REG_IMM (indirect), 0 = PC_IMM (direct)
+    logic        exu_instr_rvc;
+    logic        exu_exc_req;
+    logic        instret;
+    logic [31:0] exu_bp_index;         // carried BHT index (fetch-side), zero-extended
+    logic        exu_bp_predicted_taken;
+    logic        exu_bp_ras_vd, exu_bp_ibtb_vd;
+    logic [31:0] exu_bp_ras_target, exu_bp_ibtb_target;
+    logic [31:0] exu_inc_pc;
+    logic        exu_pc_transfer;
+    logic        mprf_w_req, csr_w_req, dmem_wr, csr_access_init;
+
+    // IMEM handshake / protocol
+    logic        imem_req, imem_ack;
+    logic [31:0] imem_addr;
+    logic [4:0]  imem_pend_cnt;
+
+    // RVFI retire-stream tap (used for the TB perf-counter consistency check)
+    logic        rvfi_valid;
 endinterface

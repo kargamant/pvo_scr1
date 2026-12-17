@@ -28,6 +28,7 @@ package bpu_uvm_pkg;
         `uvm_object_utils(prog_item)
         bit [31:0] addr;
         bit [31:0] data;
+        bit        last;      // final word of the load: pulse boot to release reset
         function new(string name = "prog_item"); super.new(name); endfunction
         function string convert2string(); return $sformatf("0x%08h=0x%08h", addr, data); endfunction
     endclass
@@ -57,6 +58,7 @@ package bpu_uvm_pkg;
         task run_phase(uvm_phase phase);
             prog_item t;
             vif.valid <= 1'b0;
+            vif.boot  <= 1'b0;
             forever begin
                 seq_item_port.get_next_item(t);
                 // drive with non-blocking assignments: the DUT-side always_ff must see the
@@ -64,11 +66,19 @@ package bpu_uvm_pkg;
                 vif.valid <= 1'b1;
                 vif.addr  <= t.addr;
                 vif.data  <= t.data;
+                vif.boot  <= 1'b0;
                 @(posedge vif.clk);
                 while (!vif.ready) @(posedge vif.clk);
                 vif.valid <= 1'b0;
                 n_written++;
                 seq_item_port.item_done();
+                if (t.last) begin
+                    // the last word is being written on this edge: pulse boot so the TB
+                    // releases reset only after the memory image is complete
+                    vif.boot <= 1'b1;
+                    @(posedge vif.clk);
+                    vif.boot <= 1'b0;
+                end
             end
         endtask
     endclass
@@ -133,9 +143,10 @@ package bpu_uvm_pkg;
     //---------------------------------------------------------------- scoreboard
     class sb_l2 extends uvm_subscriber #(retire_item);
         `uvm_component_utils(sb_l2)
-        int unsigned n, n_err;
+        int unsigned n, n_err, n_tail;
         bit          done;
         bit          active;
+        bit          trap_seen;
         virtual rip_if vif;
 
         function new(string name, uvm_component parent); super.new(name, parent); endfunction
@@ -151,7 +162,7 @@ package bpu_uvm_pkg;
             forever begin
                 wait (!vif.rst_n);          // level-sensitive: the reset is low at time 0
                 active = 1'b0;
-                n = 0; n_err = 0; done = 0;
+                n = 0; n_err = 0; n_tail = 0; done = 0; trap_seen = 0;
                 iss_reset(32'h200);
                 wait (vif.rst_n);
                 active = 1'b1;
@@ -163,6 +174,32 @@ package bpu_uvm_pkg;
             int unsigned v_pc, v_next, v_wdata;
             int          v_rd, v_trap;
             if (!active || done) return;
+            // After the reference trapping record the ISS ends (plan §3.5: the
+            // comparison window ends at the first reference trap). The DUT continues
+            // through the trap handler: check the tail explicitly, do not feed it to
+            // the ISS. The handler's own cause/EPC check is the trap test's TB a0 gate.
+            if (trap_seen) begin
+                n_tail++;
+                if (n_tail == 1 && t.pc !== 32'h0000_01C0) begin
+                    n_err++;
+                    if (n_err <= 10)
+                        `uvm_error("L2", $sformatf("trap tail starts at pc=0x%08h (expected 0x000001c0)", t.pc))
+                end
+                if (t.trap === 1'b1) begin
+                    n_err++;
+                    if (n_err <= 10)
+                        `uvm_error("L2", $sformatf("trap tail record #%0d traps again at pc=0x%08h", n_tail, t.pc))
+                end
+                if (t.pc === SIM_EXIT) begin
+                    done = 1;
+                    if (vif.a0 !== 32'd0) begin
+                        n_err++;
+                        if (n_err <= 10)
+                            `uvm_error("L2", $sformatf("trap-tail completion: a0=0x%08h (expected 0)", vif.a0))
+                    end
+                end
+                return;
+            end
             iss_step();
             v_pc    = iss_pc();
             v_next  = iss_pc_next();
@@ -176,26 +213,29 @@ package bpu_uvm_pkg;
             m.rd_wdata = v_wdata[31:0];
             m.trap     = v_trap[0];
             n++;
-            if (m.trap) begin
-                // the ISS stops at the first trapping instruction; the DUT continues
-                // into the trap handler, so this is the end of the compared window
-                done = 1;
-                return;
-            end
-            // strict 4-state compare: an X/Z on any retired field is a mismatch
+            // strict 4-state compare of every field, including trap
             if (t.pc !== m.pc || t.pc_next !== m.pc_next ||
-                t.rd_addr !== m.rd_addr || t.rd_wdata !== m.rd_wdata) begin
+                t.rd_addr !== m.rd_addr || t.rd_wdata !== m.rd_wdata ||
+                t.trap !== m.trap) begin
                 n_err++;
                 if (n_err <= 10)
                     `uvm_error("L2", $sformatf("mismatch #%0d: dut %s | iss %s",
                                                n, t.convert2string(), m.convert2string()))
             end
-            if (t.pc == SIM_EXIT) done = 1;
+            if (m.trap) trap_seen = 1'b1;
+            if (t.pc == SIM_EXIT) begin
+                done = 1;
+                if (vif.a0 !== 32'd0) begin
+                    n_err++;
+                    if (n_err <= 10)
+                        `uvm_error("L2", $sformatf("completion: a0=0x%08h (expected 0)", vif.a0))
+                end
+            end
         endfunction
 
         function void report_phase(uvm_phase phase);
-            `uvm_info("L2", $sformatf("%0d instructions compared, %0d mismatches%s",
-                                      n, n_err, done ? "" : " (stream ended early)"), UVM_LOW)
+            `uvm_info("L2", $sformatf("%0d instructions compared, %0d trap-tail records, %0d mismatches%s",
+                                      n, n_tail, n_err, done ? "" : " (stream ended early)"), UVM_LOW)
             if (!done) `uvm_error("L2", "compared window did not reach the end of the program")
         endfunction
     endclass
@@ -224,6 +264,7 @@ package bpu_uvm_pkg;
                 start_item(t);
                 t.addr = 4 * w;
                 t.data = {image[4*w+3], image[4*w+2], image[4*w+1], image[4*w]};
+                t.last = (w == n_words - 1);
                 iss_load(4 * w, t.data);
                 finish_item(t);
             end
@@ -262,6 +303,8 @@ package bpu_uvm_pkg;
             virtual prog_if vif;
             string file;
             bit preload;
+            int unsigned timeout_ns = 500000;
+            void'($value$plusargs("TEST_TIMEOUT_NS=%d", timeout_ns));
             phase.raise_objection(this);
             if (!$value$plusargs("PROG=%s", file)) `uvm_fatal("TEST", "give +PROG=<program.hex>")
             if (!uvm_config_db #(virtual prog_if)::get(this, "", "prog_vif", vif))
@@ -283,7 +326,7 @@ package bpu_uvm_pkg;
             end
             fork
                 begin wait (e.sb.done); end
-                begin #500us; end
+                begin #(timeout_ns * 1ns); end
             join_any
             if (e.sb.n_err == 0 && e.sb.done)
                 `uvm_info("TEST", $sformatf("PASS: %0d instructions", e.sb.n), UVM_NONE)

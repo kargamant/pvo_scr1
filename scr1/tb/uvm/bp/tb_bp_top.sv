@@ -4,12 +4,20 @@ module tb_bp_top;
     import uvm_pkg::*;
     import bp_ref_pkg::*;
     import bp_pkg::*;
+    import bp_sva_pkg::*;
 
     logic clk = 1'b0;
     always #5 clk = ~clk;
 
     bp_if bp (clk);
     bp_state_if state();
+
+    // BPU-A-xxx SVA set for the leaf blocks (observation only; see bp_assertions.sv).
+    bp_assertions u_bp_assertions (
+        .clk   (clk),
+        .bp    (bp),
+        .state (state)
+    );
 
     // Flatten the configured predictor tables for the end-of-test table compare.
     for (genvar gi = 0; gi < 4096; gi++) begin : g_bht_state

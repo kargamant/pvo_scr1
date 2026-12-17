@@ -7,6 +7,7 @@ interface rip_if (input logic clk);
     logic [4:0]  rd_addr;
     logic [31:0] rd_wdata;
     logic        trap;
+    logic [31:0] a0;        // architectural x10 for the a0==0 completion gate
 
     clocking mon_cb @(posedge clk);
         default input #1step;

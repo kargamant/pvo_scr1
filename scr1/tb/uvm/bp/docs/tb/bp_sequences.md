@@ -1,6 +1,6 @@
-# bp_sequences, bp_smoke — стимул и smoke-тест
+# bp_sequences, bp_smoke, bp_sva_directed — стимул и тесты L1
 
-[Обзор окружения](../environment.md) · [Исходный код](../../bp_pkg.sv) · [bp_driver](./bp_driver.md) · [Условия тестов](../test_conditions.md)
+[Обзор окружения](../environment.md) · [Исходный код](../../bp_pkg.sv) · [bp_driver](./bp_driver.md) · [Условия тестов](../test_conditions.md) · [SVA](../assertions.md)
 
 ## `bp_smoke_seq`
 
@@ -30,6 +30,26 @@ objection. Вердикт выносится в `report_phase` (после `chec
 `e.sb.n_err==0` и `n_checks>0`. Имя теста выбирается плюсаргом `UVM_TESTNAME`; по умолчанию
 `run.sh` подставляет `UVM_TESTNAME=bp_smoke`.
 
+## `bp_sva_directed` (`bp_sva_pkg.sv`)
+
+Directed-компаньон `bp_smoke` для проверки SVA-набора BPU-A-001..011/019/031/032.
+Живёт в отдельном пакете [`bp_sva_pkg.sv`](../../bp_sva_pkg.sv), чтобы не менять
+`bp_pkg.sv`/`bp_smoke`; использует тот же `bp_env` и RM-01 scoreboard. Последовательность
+`bp_sva_seq` (55 тактов) покрывает:
+
+- снятие сброса (в начале, в середине и в конце — после обученных таблиц);
+- BHT: тёплый старт taken/not-taken, насыщение 11 и 00 без переноса, «залипание» valid;
+- BTB: обучение/hit с проверкой полей, промах по тегу при совпадении индекса,
+  word-гранулярный запрос (`0x601` → hit `0x600`), перезапись записи по тому же индексу;
+- IBTB: hit, полусловная гранулярность (`0x301` попадает в запись `0x300`), промах по
+  тегу (`0x380`), перезапись цели;
+- RAS: push, переполнение (4 записи), одновременный push+pop, pop до пустого, pop на
+  пустом, flush (в том числе одновременно с push).
+
+Запуск: `./scr1/tb/uvm/bp/run.sh run UVM_TESTNAME=bp_sva_directed`.
+Ожидается **PASS: 2967 проверок, 0 расхождений**, `BPU_SVA_SUMMARY L1 failures=0`,
+cover-попадания по всем 14 L1 ID (см. [assertions](../assertions.md)).
+
 Будущие directed/random-тесты B02–B16 (план §4.3) добавляются по тому же шаблону: новая
 последовательность + `uvm_test`, наследующий общий env; проверки — автоматически через
-scoreboard и покрытие. На момент M2 в L1 реализован только `bp_smoke`.
+scoreboard и покрытие.

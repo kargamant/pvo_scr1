@@ -50,8 +50,8 @@ package bp_pkg;
             cp_btb_upd:  coverpoint tr.btb_upd_vd  { bins off = {0}; bins on = {1}; }
             cp_ibtb_upd: coverpoint tr.ibtb_upd_vd { bins off = {0}; bins on = {1}; }
             cp_ras_op:   coverpoint {tr.ras_flush, tr.ras_push, tr.ras_pop} {
-                bins none = {3'b000}; bins push = {3'b100}; bins pop = {3'b010};
-                bins push_pop = {3'b110}; bins flush = {3'b001};
+                bins none = {3'b000}; bins push = {3'b010}; bins pop = {3'b001};
+                bins push_pop = {3'b011}; bins flush = {3'b100};
             }
             cp_btb_hit:   coverpoint tr.btb_hit_o  { bins miss = {0}; bins hit = {1}; }
             cp_ibtb_hit:  coverpoint tr.ibtb_hit_o { bins miss = {0}; bins hit = {1}; }
@@ -70,6 +70,10 @@ package bp_pkg;
             tr = t;
             n_samples++;
             cg_bp_ops.sample();
+        endfunction
+        function void report_phase(uvm_phase phase);
+            `uvm_info("BP/COV", $sformatf("skeleton coverage: %0.2f%% (%0d samples)",
+                      cg_bp_ops.get_inst_coverage(), n_samples), UVM_LOW)
         endfunction
     endclass
 

@@ -37,10 +37,17 @@ L4: andi t1, s0, 0x1F
 L5: addi s1, s1, -1
     bnez s1, loop
 
-    li   t3, 0
+    // Real self-check: deterministic LFSR + checksum (s2) and helper-call count (s3).
+    li   t0, 108750
+    bne  s2, t0, stress_fail
+    li   t0, 1250
+    bne  s3, t0, stress_fail
     li   a0, 0
-    j    9f
-9:  lw   ra, 12(sp)
+    j    stress_done
+stress_fail:
+    li   a0, 1
+stress_done:
+    lw   ra, 12(sp)
     addi sp, sp, 16
     ret
 

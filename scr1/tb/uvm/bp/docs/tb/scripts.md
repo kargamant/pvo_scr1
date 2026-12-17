@@ -13,12 +13,19 @@ run.sh run UVM_TESTNAME=<test>    # выбор теста
 - Симулятор — xsim 2023.2; `VIVADO_SETTINGS` по умолчанию
   `/home/toast/Vivado_2023/Vivado/2023.2/settings64.sh`; встроенная UVM 1.2 (`-L uvm`).
 - Компиляция: `xvlog -sv --relax -L uvm -d SCR1_CFG_RV32IMC_MAX` с исходниками пяти
-  predictor-блоков, `bp_if`, `bp_state_if`, `bp_ref_pkg`, `bp_pkg`, `tb_bp_top`.
+  predictor-блоков, `bp_if`, `bp_state_if`, `bp_assertions`, `bp_ref_pkg`, `bp_pkg`,
+  `bp_sva_pkg`, `tb_bp_top`.
 - `--relax` нужен из-за implicit forward-деклараций в `scr1_pipe_ifu.sv`; RTL не меняется.
 - Плюсарги передаются **без** ведущего `+`: `run.sh run UVM_TESTNAME=... UVM_VERBOSITY=...`
   (xsim принимает их как `--testplusarg NAME=value`).
-- `OUT` переопределяет каталог сборки; `run` печатает `baseline: design bpd@8b25359;
-  verification commit <hash>`, `build` пишет `verification_commit.txt`.
+- `OUT` переопределяет каталог сборки; `build` пишет `verification_commit.txt`, `run` печатает
+  `verification commit (build) <hash>, HEAD <hash>` и возвращает код 2 при расхождении (собрано
+  не из текущего дерева), если не задано `ALLOW_COMMIT_MISMATCH=1`; при `UVM_ERROR/UVM_FATAL > 0`
+  или `BPU_SVA_SUMMARY ... failures!=0` возвращает 1.
+- `run` дублирует вывод в `$OUT/run.log` и возвращает ненулевой код, если в логе есть
+  `BPU_SVA_SUMMARY ... failures=[1-9]` (отказ SVA — ошибка прогона). Сводка и cover-счётчики
+  печатаются в `final` строками `BPU_SVA_*` (см. [assertions](../assertions.md)).
+- `run UVM_TESTNAME=bp_sva_directed` — directed-тест SVA-сценариев L1.
 
 ## Core UVM: `scr1/tb/uvm/core/run.sh`
 
@@ -29,13 +36,26 @@ run.sh run <image.hex> PRELOAD UVM_TESTNAME=<test>
 ```
 
 - Собирает полное ядро (`core.files` + `ahb_top.files` + TB + tap + `bp_ref_pkg` +
-  `pred_if` + `bp_pred_pkg` + `bpu_uvm_pkg` + `tb_top`) под xsim 2023.2.
+  `pred_if` + `bp_core_assertions` + `bp_pred_pkg` + `bpu_uvm_pkg` + `tb_top`) под xsim 2023.2.
 - DPI-ISS: `dpi_iss.c` + `rv32_iss.c` собираются в `libiss.so` (`gcc -fPIC -shared`), грузятся
   через `xelab --sv_root <out> --sv_lib libiss`.
 - `--relax` обязателен для baseline IFU; RTL не меняется.
-- Образ программы задаётся `PROG=prog.hex` (копируется в `OUT`) и `PRELOAD`; `run.sh` сам
-  добавляет `UVM_TESTNAME=bpu_l2_test`, если тест не передан.
+- Образ программы задаётся `PROG=prog.hex` (копируется в `OUT`); `run.sh` сам добавляет
+  `UVM_TESTNAME=bpu_l2_test`, если тест не передан. С `PRELOAD` образ читается в память до
+  снятия reset; **без `PRELOAD`** память стартует нулевой, `load_seq` пишет образ через
+  `prog_if` (1024 слова на `bpu_safe`), reset удерживается до импульса `boot` после последнего
+  слова — оба режима проверены.
+- `bpu_l2_test` проверяет `a0==0` при достижении `SIM_EXIT` (оба режима, включая trap tail);
+  watchdog по умолчанию 500 µs, переопределяется `TEST_TIMEOUT_NS=<ns>` (нужно для длинных
+  `bpu_stress`/`bpu_rvc_loop`).
+- `run` печатает `verification commit (build) <hash>, HEAD <hash>`, падает при расхождении
+  (если не `ALLOW_COMMIT_MISMATCH=1`), дублирует лог в `$OUT/run.log`, возвращает 1 при
+  `UVM_ERROR/UVM_FATAL > 0` или `BPU_SVA_SUMMARY ... failures!=0`.
 - В лог идёт `bp_pred_monitor` (проверки RM-01) и `sb_l2` (сверка retire-потока с ISS).
+- `run` дублирует вывод в `$OUT/run.log` и возвращает ненулевой код при
+  `BPU_SVA_SUMMARY ... failures=[1-9]`; core-утверждения BPU-A-012..036 и их cover-счётчики
+  печатаются в `final` (`BPU_SVA_SUMMARY CORE`, `BPU_SVA_COVER CORE`, `BPU_SVA_DETAIL CORE`,
+  `BPU_SVA_PERF CORE`).
 
 ## L2 lock-step (Verilator): `scr1/sim/bpu_l2/`
 
@@ -49,15 +69,23 @@ scr1/sim/bpu_l2/run_l2.sh -t <tests_dir> -n <name>
   `rvfi_tap.sv`; `tb_l2.sv` — копия закоммиченного `scr1_top_tb_ahb.sv` с добавленным
   `ifdef SCR1_RVFI_TAP`-инстансом тапа. RTL не изменяется.
 - `run_l2.sh` запускает образ на `build/l2`, строит `iss_main` в каталоге сборки (если его
-  нет), запускает standalone ISS и сравнивает потоки через `l2_compare.py`.
-- Переменные: `VERILATOR`, `RISCV_OBJCOPY` (для `.elf`), `HOST_CC` (для `iss_main`).
-- По умолчанию `BUILD=scr1/build/l2`, `TESTS=scr1/build/bpu_tests`.
+  нет), запускает standalone ISS и строго сравнивает потоки через `l2_compare.py`:
+  все поля каждой записи включая `trap`, **точное равенство длин** (никакого `min`), для
+  trap-теста — совпадение trap-записи и явная проверка trap tail (`pc=0x1C0` → `SIM_EXIT`, без
+  повторного trap).
+- Гейт проходит только при `simrc==0` (timeout — ошибка), `issrc==0`, `cmp_rc==0` и
+  `res.txt` с `OK PASS` (TB `a0==0`); `res.txt` очищается перед каждым тестом. Печатает
+  baseline/commit; при расхождении `verification_commit.txt` с HEAD — код 2 (обойти:
+  `ALLOW_COMMIT_MISMATCH=1`).
+- Переменные: `VERILATOR`, `RISCV_OBJCOPY` (для `.elf`), `HOST_CC` (для `iss_main`),
+  `ALLOW_COMMIT_MISMATCH`.
+- По умолчанию `BUILD=scr1/build/l2`, `TESTS=scr1/build/bpu_tests` (26 тестов).
 
 ## Тесты
 
 ```bash
 RISCV_GCC=riscv-none-elf-gcc RISCV_OBJCOPY=riscv-none-elf-objcopy \
-  bash scr1/sim/build_bpu_tests.sh          # -> scr1/build/bpu_tests (25 тестов)
+  bash scr1/sim/build_bpu_tests.sh          # -> scr1/build/bpu_tests (26 тестов)
 ```
 
 `build_bpu_tests.sh` собирает `sim/tests/bpu/*.S` (crt.S + link.ld, без libc); xpack-тулчейн
@@ -65,8 +93,9 @@ RISCV_GCC=riscv-none-elf-gcc RISCV_OBJCOPY=riscv-none-elf-objcopy \
 
 ## Что важно помнить
 
-- Все скрипты пишут `verification_commit.txt` (или печатают `design bpd@8b25359` + хеш
-  коммита), чтобы прогон был привязан к состоянию дерева.
+- Все три раннера (`bp/run.sh`, `core/run.sh`, `run_l2.sh`) пишут/читают
+  `verification_commit.txt` и сверяют его с текущим HEAD (код 2 при расхождении), а также
+  печатают `design bpd@8b25359` и хеши; прогон привязан к состоянию дерева.
 - Сборки лежат в `scr1/build/` (игнорируется git) и не коммитятся.
 - Два одновременных прогона в одном каталоге сборки могут мешать друг другу (общие имена
   логов), особенно при использовании `+rvfi_log`.

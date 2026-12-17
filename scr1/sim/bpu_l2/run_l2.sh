@@ -4,13 +4,16 @@
 # For every test (a .hex in the TB build dir or an .elf image) it
 #   1) runs the DUT with -DSCR1_RVFI_TAP, logging the rvfi-lite retire stream,
 #   2) runs the ISS on the same image,
-#   3) diffs the two streams (pc, pc_next, rd_addr, rd_wdata, trap per instruction).
+#   3) strictly compares the two streams (all fields incl. trap, exact length, trap tail),
+#   4) requires the TB result file to report PASS (a0 == 0) and the simulator to exit 0
+#      (timeout is a failure).
 #
 # Usage: run_l2.sh [-b <build_dir>] [-t <test_dir>] [-n <name>] [-k]
 #   -b  Verilator build dir (must be built with -DSCR1_RVFI_TAP)
 #   -t  dir with .hex or .elf images (default: scr1/build/bpu_tests)
 #   -n  run a single test name
-#   -k  keep going on failures (default: report and continue anyway)
+#   -k  accepted for compatibility (failures never abort the loop)
+# Env: ALLOW_COMMIT_MISMATCH=1 (or L2_ALLOW_COMMIT_MISMATCH=1) bypasses the build-vs-HEAD check.
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 SCR1=$(cd "$HERE/../.." && pwd)
@@ -19,12 +22,21 @@ GCC=${HOST_CC:-cc}
 BUILD=""; TESTS=""; ONLY=""
 while getopts "b:t:n:kh" o; do case $o in
   b) BUILD=$OPTARG ;; t) TESTS=$OPTARG ;; n) ONLY=$OPTARG ;;
-  k) ;; *) sed -n '2,16p' "$0"; exit 2 ;; esac; done
+  k) ;; *) sed -n '2,18p' "$0"; exit 2 ;; esac; done
 [ -n "$BUILD" ] || BUILD=$(ls -dt "$SCR1"/build/l2 2>/dev/null | head -1)
 BUILD=$(cd "$BUILD" && pwd)
 [ -x "$BUILD/verilator/Vscr1_top_tb_ahb" ] || { echo "run_l2: no simulator in $BUILD" >&2; exit 2; }
 [ -n "$TESTS" ] || TESTS=$SCR1/build/bpu_tests
 TESTS=$(cd "$TESTS" && pwd)
+
+# Evidence binding: the binary must be built from the current tree.
+build_commit=$(cat "$BUILD/verification_commit.txt" 2>/dev/null || echo unknown)
+head_commit=$(git -C "$SCR1" rev-parse HEAD 2>/dev/null || echo unknown)
+echo "baseline: design bpd@8b25359; verification commit (build) ${build_commit:0:7}, HEAD ${head_commit:0:7}"
+if [ "$build_commit" != "$head_commit" ] && [ "${ALLOW_COMMIT_MISMATCH:-${L2_ALLOW_COMMIT_MISMATCH:-0}}" != "1" ]; then
+  echo "run_l2: build commit ${build_commit:0:7} != HEAD ${head_commit:0:7}; rebuild with build_l2.sh (or set ALLOW_COMMIT_MISMATCH=1)" >&2
+  exit 2
+fi
 
 OBJCOPY=${RISCV_OBJCOPY:-riscv64-unknown-elf-objcopy}
 ISS=$BUILD/iss_main
@@ -44,16 +56,26 @@ for n in $names; do
   elif [ -f "$TESTS/$n.elf" ]; then hex=$work/$n.hex; "$OBJCOPY" -O verilog "$TESTS/$n.elf" "$hex" || { failed="$failed $n"; fail=$((fail+1)); continue; }; fi
   [ -n "$hex" ] || { failed="$failed $n"; fail=$((fail+1)); continue; }
   echo "$n.hex" > "$work/ti.txt"; cp "$hex" "$BUILD/$n.hex"
+  rm -f "$work/res.txt" "$work/$n.dut.log" "$work/$n.ref.log" "$work/$n.ref.err"
   ( cd "$BUILD" && timeout 900 ./verilator/Vscr1_top_tb_ahb \
         +test_info="$work/ti.txt" +test_results="$work/res.txt" \
         +imem_pattern=FFFFFFFF +dmem_pattern=FFFFFFFF \
         +rvfi_log="$work/$n.dut.log" >/dev/null 2>&1 )
-  "$ISS" "$hex" --reset 0x200 --stop 0xf8 > "$work/$n.ref.log" 2>/dev/null
-  out=$(python3 "$HERE/l2_compare.py" "$work/$n.dut.log" "$work/$n.ref.log" 2>&1 | tail -2)
-  if echo "$out" | grep -q " 0 mismatches"; then
-    pass=$((pass+1)); echo "L2 PASS $n: $(echo "$out" | head -1)"
+  simrc=$?
+  "$ISS" "$hex" --reset 0x200 --stop 0xf8 > "$work/$n.ref.log" 2> "$work/$n.ref.err"
+  issrc=$?
+  cmp_out=$(python3 "$HERE/l2_compare.py" "$work/$n.dut.log" "$work/$n.ref.log" 2>&1)
+  cmp_rc=$?
+  tb_ok=0
+  if [ -f "$work/res.txt" ] && grep -q "$n\.hex[[:space:]]\+OK[[:space:]]\+PASS" "$work/res.txt"; then tb_ok=1; fi
+  if [ "$simrc" = 0 ] && [ "$issrc" = 0 ] && [ "$cmp_rc" = 0 ] && [ "$tb_ok" = 1 ]; then
+    pass=$((pass+1)); echo "L2 PASS $n: $(echo "$cmp_out" | head -2)"
   else
-    fail=$((fail+1)); failed="$failed $n"; echo "L2 FAIL $n:"; echo "$out" | sed 's/^/    /'
+    fail=$((fail+1)); failed="$failed $n"
+    echo "L2 FAIL $n: simrc=$simrc issrc=$issrc cmp_rc=$cmp_rc tb_pass=$tb_ok"
+    echo "$cmp_out" | sed 's/^/    /'
+    [ -s "$work/$n.ref.err" ] && sed 's/^/    iss: /' "$work/$n.ref.err" | tail -3
+    [ -f "$work/res.txt" ] && sed 's/^/    res: /' "$work/res.txt" | tail -2
   fi
 done
 echo "L2 summary: $pass passed, $fail failed${failed:+ (failed:$failed)}"

@@ -3,14 +3,16 @@
 [Обзор окружения](../environment.md) · [Исходный код](../../bp_pkg.sv) · [План §5](../../../../../bpd_docs/verification_plan.md)
 
 `bp_coverage` — `uvm_subscriber #(bp_cycle)`, сэмплирующий одну `covergroup` `cg_bp_ops`
-на каждый такт и печатающий статистику через `option.per_instance=1`.
+на каждый такт; `report_phase` печатает `get_inst_coverage()` и число сэмплов, у группы
+`option.per_instance=1`. Бины `cp_ras_op` исправлены: `{flush,push,pop}`, т.е. push=`010`,
+pop=`001`, push_pop=`011`, flush=`100`.
 
 ## Что уже собирается
 
 | Coverpoint | Источник | Бины |
 |---|---|---|
 | `cp_bht_upd`, `cp_btb_upd`, `cp_ibtb_upd` | импульсы обучения | off/on |
-| `cp_ras_op` | `{ras_flush, ras_push, ras_pop}` | none, push, pop, push_pop, flush |
+| `cp_ras_op` | `{ras_flush, ras_push, ras_pop}` | none=`000`, push=`010`, pop=`001`, push_pop=`011`, flush=`100` |
 | `cp_btb_hit`, `cp_ibtb_hit` | выходы блоков | miss/hit |
 | `cp_bht_valid`, `cp_ras_valid` | выходы блоков | untrained/trained, empty/valid |
 | `cp_btf_taken` | выход BTFN | nt/taken |

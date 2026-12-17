@@ -15,6 +15,7 @@
 | `bp_state_if state` | Плоские срезы таблиц DUT максимальных размеров: BHT valid/sat (4096 записей), BTB (256: valid, tag, target, safe, is_cond, rvclo, bht_index), IBTB (64: valid, tag, target), RAS (8: valid, ra). Заполняются `generate`-циклами; записи вне конфигурации равны 0. |
 | `btb_bht_index_w` | Явное расширение 10-битного `btb_bht_index_q` до 32-битной шины `bp_if` (без него старшие биты остаются Z). |
 | `initial` | Создаёт `bp_cfg` из параметров заголовка, кладёт `bp_cfg`, `bp_vif`, `bp_state_vif` в `uvm_config_db`, вызывает `run_test()`. |
+| `u_bp_assertions` | Модуль [`bp_assertions`](../../bp_assertions.sv): SVA BPU-A-001..011/019/031/032 по `bp_if`/`bp_state_if`; наблюдение только, RTL не меняется. Подробно — [assertions](../assertions.md). |
 
 ## Границы L1
 
