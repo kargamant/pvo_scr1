@@ -2,11 +2,25 @@
  *
  * The decoder/executor is the one validated against SCR1 in simulation (hello, dhrystone,
  * rv32im and rv32imc) and on silicon; refmodel.c is a thin command-line front end over it.
+ *
+ * rv32_set_full_traps() adds the SCR1 M-mode CSR/trap subset used by the riscv-tests ISA
+ * pretests (mstatus/misa/mie/mtvec/mscratch/mepc/mcause/mtval/mip/mcounten, exception entry,
+ * mret and illegal CSR accesses). The CSR constants below mirror scr1/src/includes/scr1_csr.svh
+ * and the read/write decode of scr1/src/core/pipeline/scr1_pipe_csr.sv for the RV32IMC build.
  */
 #include "rv32_iss.h"
 
 #define LD(a,n)   (s->env.load(s->env.ctx, (a), (n)))
 #define ST(a,n,v) (s->env.store(s->env.ctx, (a), (n), (v)))
+
+/* SCR1 RV32IMC build identification / reset values (scr1_arch_description.svh, scr1_csr.svh). */
+#define SCR1_MISA_RV32IMC   0x40001104u  /* MXL=1, I, M, C */
+#define SCR1_MVENDORID      0x00000000u
+#define SCR1_MARCHID        0x00000008u
+#define SCR1_MIMPID         0x22011200u
+#define SCR1_MHARTID        0x00000000u
+#define SCR1_MTVEC_RESET    0x000001C0u  /* SCR1_ARCH_MTVEC_BASE, direct mode */
+#define SCR1_MSTATUS_MPP_M  0x00001800u  /* MPP is hardwired to machine mode */
 
 int rv32_is_timing_csr(uint32_t csr){
     switch(csr){case 0xC00:case 0xC01:case 0xC02:case 0xC80:case 0xC81:case 0xC82:
@@ -82,9 +96,80 @@ uint32_t rv32_rvc_expand(uint16_t c){
     return 0;
 }
 
+void rv32_set_full_traps(rv32_iss_t *s, int enable){ s->full_traps = enable ? 1 : 0; }
+
+/* ---- SCR1 CSR read/write subset for the full trap mode ------------------------------ */
+/* Returns 1 and *val when the read is legal, 0 when it raises illegal instruction. */
+static int csr_read_val(rv32_iss_t *s, uint32_t csr, uint32_t *val, int *timing){
+    uint32_t v=0, idx=csr&0x1fu;
+    int ok=1, is_cnt=0, is_hi=0, tm=0;
+    switch(csr){
+        case 0xF11: v=SCR1_MVENDORID; break;
+        case 0xF12: v=SCR1_MARCHID;   break;
+        case 0xF13: v=SCR1_MIMPID;    break;
+        case 0xF14: v=SCR1_MHARTID;   break;
+        case 0x300: v=SCR1_MSTATUS_MPP_M | ((s->csr_mstatus_mie&1u)<<3)
+                                          | ((s->csr_mstatus_mpie&1u)<<7); break;
+        case 0x301: v=SCR1_MISA_RV32IMC; break;
+        case 0x304: v=s->csr_mie & 0x888u; break;
+        case 0x305: v=s->csr_mtvec_base | (s->csr_mtvec_mode & 1u); break;
+        case 0x340: v=s->csr_mscratch; break;
+        case 0x341: v=s->csr_mepc & ~1u; break;
+        case 0x342: v=s->csr_mcause & 0x8000000Fu; break;
+        case 0x343: v=s->csr_mtval; break;
+        case 0x344: v=0u; break;   /* mip: interrupt lines are idle in these tests */
+        case 0x7E0: v=s->csr_mcounten & 0x5u; break;
+        default:
+            if(csr>=0xC00 && csr<=0xC1F){ is_cnt=1; is_hi=0; }             /* user HPM counters */
+            else if(csr>=0xC80 && csr<=0xC9F){ is_cnt=1; is_hi=1; }
+            else if(csr>=0xB00 && csr<=0xB1F){ is_cnt=1; is_hi=0; if(idx==1) ok=0; } /* machine HPM */
+            else if(csr>=0xB80 && csr<=0xB9F){ is_cnt=1; is_hi=1; if(idx==1) ok=0; }
+            else if(csr>=0x320 && csr<=0x33F){ if(idx<=2) ok=0; }            /* mhpmevent */
+            else ok=0;   /* unimplemented (incl. medeleg, s* CSRs, debug/TDU/IPIC) */
+            break;
+    }
+    if(ok && is_cnt){
+        uint32_t supplied=0;
+        int have=0;
+        tm = rv32_is_timing_csr(csr);
+        if(tm && s->env.timing_csr && s->env.timing_csr(s->env.ctx, csr, s->order, &supplied)) have=1;
+        if(have) v=supplied;
+        else if(idx==2) v = is_hi ? (uint32_t)(s->order>>32) : (uint32_t)s->order; /* minstret/instret */
+        else v=0;   /* mcycle/time are cycle-dependent; supplied via env.timing_csr when needed */
+    }
+    *val=v; if(timing) *timing=tm;
+    return ok;
+}
+
+/* Returns 1 when the write is legal (and applies it), 0 on illegal CSRs / read-only CSRs. */
+static int csr_write_val(rv32_iss_t *s, uint32_t csr, uint32_t w){
+    switch(csr){
+        case 0x300: s->csr_mstatus_mie=(w>>3)&1u; s->csr_mstatus_mpie=(w>>7)&1u; return 1;
+        case 0x301: return 1;   /* misa is read-only in SCR1: write ignored, no exception */
+        case 0x304: s->csr_mie=w & 0x888u; return 1;
+        case 0x305: s->csr_mtvec_base=w & ~0x3Fu; s->csr_mtvec_mode=w & 1u; return 1;
+        case 0x340: s->csr_mscratch=w; return 1;
+        case 0x341: s->csr_mepc=w & ~1u; return 1;
+        case 0x342: s->csr_mcause=w & 0x8000000Fu; return 1;
+        case 0x343: s->csr_mtval=w; return 1;
+        case 0x344: return 1;   /* mip is derived from IRQ lines: write ignored, no exception */
+        case 0x7E0: s->csr_mcounten=w & 0x5u; return 1;
+        default:
+            if(csr>=0xB00 && csr<=0xB1F) return (csr&0x1fu)==1 ? 0 : 1; /* mcycle/minstret writable */
+            if(csr>=0xB80 && csr<=0xB9F) return (csr&0x1fu)==1 ? 0 : 1;
+            if(csr>=0x320 && csr<=0x33F) return (csr&0x1fu)<=2 ? 0 : 1; /* mhpmevent 0..2 read-only */
+            return 0;
+    }
+}
+
 void rv32_reset(rv32_iss_t *s, const rv32_env_t *env, uint32_t reset_pc){
     for(int i=0;i<32;i++) s->x[i]=0;
     s->pc=reset_pc; s->order=0; s->env=*env;
+    s->full_traps=0;
+    s->csr_mstatus_mie=0; s->csr_mstatus_mpie=1;   /* SCR1 reset: MIE=0, MPIE=1 */
+    s->csr_mtvec_base=SCR1_MTVEC_RESET; s->csr_mtvec_mode=0;
+    s->csr_mie=0; s->csr_mscratch=0; s->csr_mepc=0;
+    s->csr_mcause=0; s->csr_mtval=0; s->csr_mcounten=5; /* CY=1, IR=1 */
 }
 
 void rv32_step(rv32_iss_t *s, rv32_retire_t *r){
@@ -95,30 +180,46 @@ void rv32_step(rv32_iss_t *s, rv32_retire_t *r){
     else          { insn=LD(pc,4);                       ilen=4; }
     uint32_t opcode=insn&0x7f, rd=(insn>>7)&0x1f, f3=(insn>>12)&7, rs1=(insn>>15)&0x1f, rs2=(insn>>20)&0x1f, f7=(insn>>25)&0x7f;
     uint32_t a=x[rs1], b=x[rs2];
-    uint32_t next=pc+ilen, wv=0; int wen=0, trap=0, mask_rdd=0;
+    uint32_t seq=pc+ilen, next=seq, rfi_next=seq, wv=0; int wen=0, trap=0, mask_rdd=0;
+    uint32_t trap_cause=0, trap_tval=0;
     uint32_t mwe=0, mmask=0, maddr=0, mdata=0, cwe=0, ccmd=0, caddr=0, cdata=0;
+    int full=s->full_traps;
 
         switch(opcode){
         case 0x37: wv=insn&0xfffff000; wen=1; break;                       /* LUI  */
         case 0x17: wv=pc+(insn&0xfffff000); wen=1; break;                  /* AUIPC*/
         case 0x6f:{ int32_t imm=(sext(((insn>>31)&1),1)<<20)|((insn&0xff000))|(((insn>>20)&1)<<11)|(((insn>>21)&0x3ff)<<1);
-                    wv=pc+ilen; wen=1; next=pc+imm; } break;                  /* JAL  */
-        case 0x67:{ int32_t imm=sext(insn>>20,12); wv=pc+ilen; wen=1; next=(a+imm)&~1u; } break; /* JALR */
+                    wv=pc+ilen; wen=1; next=pc+imm; rfi_next=next; } break; /* JAL  */
+        case 0x67:{ int32_t imm=sext(insn>>20,12);
+                    if(f3!=0){ trap=1; trap_cause=2; trap_tval=insn; }
+                    else { wv=pc+ilen; wen=1; next=(a+imm)&~1u; rfi_next=next; } } break; /* JALR */
         case 0x63:{ int32_t imm=(sext((insn>>31)&1,1)<<12)|(((insn>>7)&1)<<11)|(((insn>>25)&0x3f)<<5)|(((insn>>8)&0xf)<<1);
-                    int t=0; switch(f3){case 0:t=a==b;break;case 1:t=a!=b;break;case 4:t=(int32_t)a<(int32_t)b;break;
-                      case 5:t=(int32_t)a>=(int32_t)b;break;case 6:t=a<b;break;case 7:t=a>=b;break;}
-                    if(t) next=pc+imm; } break;                            /* BRANCH */
-        case 0x03:{ int32_t imm=sext(insn>>20,12); uint32_t ad=a+imm; wen=1;
-                    switch(f3){case 0:wv=(int32_t)(int8_t)LD(ad,1);break;case 1:wv=(int32_t)(int16_t)LD(ad,2);break;
-                      case 2:wv=LD(ad,4);break;case 4:wv=LD(ad,1);break;case 5:wv=LD(ad,2);break;} } break; /* LOAD */
-        case 0x23:{ int32_t imm=(sext(insn>>25,7)<<5)|((insn>>7)&0x1f); uint32_t ad=a+imm;
-                    switch(f3){case 0:ST(ad,1,b);break;case 1:ST(ad,2,b);break;case 2:ST(ad,4,b);break;}
-                    if(f3<=2){ mwe=1; mmask=(1u<<(1u<<f3))-1; maddr=ad; mdata=b&(f3==2?0xffffffffu:(1u<<(8u<<f3))-1); } } break; /* STORE */
-        case 0x13:{ int32_t imm=sext(insn>>20,12); wen=1; uint32_t sh=insn>>20&0x1f;
+                    int t=0, ill=0;
+                    switch(f3){case 0:t=a==b;break;case 1:t=a!=b;break;case 4:t=(int32_t)a<(int32_t)b;break;
+                      case 5:t=(int32_t)a>=(int32_t)b;break;case 6:t=a<b;break;case 7:t=a>=b;break;default:ill=1;}
+                    if(ill){ trap=1; trap_cause=2; trap_tval=insn; }
+                    else if(t){ next=pc+imm; rfi_next=next; } } break;      /* BRANCH */
+        case 0x03:{ int32_t imm=sext(insn>>20,12); uint32_t ad=a+imm; int ill=0, mis=0;
+                    switch(f3){case 0:case 4:break;case 1:case 5:mis=(ad&1u)!=0;break;
+                      case 2:mis=(ad&3u)!=0;break;default:ill=1;break;}
+                    if(ill){ trap=1; trap_cause=2; trap_tval=insn; }
+                    else if(mis && full){ trap=1; trap_cause=4; trap_tval=ad; }
+                    else { wen=1;
+                      switch(f3){case 0:wv=(int32_t)(int8_t)LD(ad,1);break;case 1:wv=(int32_t)(int16_t)LD(ad,2);break;
+                        case 2:wv=LD(ad,4);break;case 4:wv=LD(ad,1);break;case 5:wv=LD(ad,2);break;} } } break; /* LOAD */
+        case 0x23:{ int32_t imm=(sext(insn>>25,7)<<5)|((insn>>7)&0x1f); uint32_t ad=a+imm; int ill=0, mis=0;
+                    switch(f3){case 0:break;case 1:mis=(ad&1u)!=0;break;case 2:mis=(ad&3u)!=0;break;default:ill=1;break;}
+                    if(ill){ trap=1; trap_cause=2; trap_tval=insn; }
+                    else if(mis && full){ trap=1; trap_cause=6; trap_tval=ad; }
+                    else { switch(f3){case 0:ST(ad,1,b);break;case 1:ST(ad,2,b);break;case 2:ST(ad,4,b);break;}
+                      mwe=1; mmask=(1u<<(1u<<f3))-1; maddr=ad; mdata=b&(f3==2?0xffffffffu:(1u<<(8u<<f3))-1); } } break; /* STORE */
+        case 0x13:{ int32_t imm=sext(insn>>20,12); uint32_t sh=(insn>>20)&0x1f; int ill=0;
                     switch(f3){case 0:wv=a+imm;break;case 2:wv=((int32_t)a<imm);break;case 3:wv=(a<(uint32_t)imm);break;
                       case 4:wv=a^imm;break;case 6:wv=a|imm;break;case 7:wv=a&imm;break;
-                      case 1:wv=a<<sh;break;case 5:wv=(f7&0x20)?(uint32_t)((int32_t)a>>sh):(a>>sh);break;} } break; /* OP-IMM */
-        case 0x33:{ wen=1;
+                      case 1: if(f7==0) wv=a<<sh; else ill=1; break;
+                      case 5: if(f7==0) wv=a>>sh; else if(f7==0x20) wv=(uint32_t)((int32_t)a>>sh); else ill=1; break; }
+                    if(ill){ trap=1; trap_cause=2; trap_tval=insn; } else wen=1; } break; /* OP-IMM */
+        case 0x33:{ int ill=0;
                     if(f7==1){ /* M-ext */
                       int64_t sa=(int32_t)a,sb=(int32_t)b; uint64_t ua=a,ub=b;
                       switch(f3){
@@ -130,31 +231,92 @@ void rv32_step(rv32_iss_t *s, rv32_retire_t *r){
                         case 5:wv=(b==0)?0xffffffff:(uint32_t)(ua/ub);break;
                         case 6:wv=(b==0)?a:(uint32_t)((int32_t)a==(int32_t)0x80000000&&(int32_t)b==-1?0:sa%sb);break;
                         case 7:wv=(b==0)?a:(uint32_t)(ua%ub);break; }
-                    } else { uint32_t sh=b&0x1f;
-                      switch(f3){case 0:wv=(f7&0x20)?(a-b):(a+b);break;case 1:wv=a<<sh;break;
-                        case 2:wv=((int32_t)a<(int32_t)b);break;case 3:wv=(a<b);break;case 4:wv=a^b;break;
-                        case 5:wv=(f7&0x20)?(uint32_t)((int32_t)a>>sh):(a>>sh);break;case 6:wv=a|b;break;case 7:wv=a&b;break;} }
-                  } break;                                                 /* OP */
-        case 0x0f: break;                                                  /* FENCE / FENCE.I -> nop */
-        case 0x73:{ /* SYSTEM: CSR + ECALL/EBREAK */
-                    if(f3==0){ trap=1; /* ecall/ebreak -> trap; test-end. keep next=pc+4 */ }
-                    else { uint32_t csr=insn>>20; uint32_t old=0;
-                       mask_rdd = rv32_is_timing_csr(csr);   /* rd_wdata non-deterministic */
-                       if(mask_rdd && s->env.timing_csr && s->env.timing_csr(s->env.ctx, csr, order, &old)){
-                           /* value supplied by the caller (e.g. the DUT's, for injection) */
-                       } else if(csr==0xB02||csr==0xC02) old=(uint32_t)order;   /* minstret/instret */
-                       else if(csr==0xB82||csr==0xC82) old=(uint32_t)(order>>32);
-                       else old=0;
-                       uint32_t src=(f3&4)?rs1:a; /* immediate forms use rs1 field as uimm */
-                       /* CSR state is not modeled (fine for co-sim of GPR/PC); the write itself is: */
-                       if((f3&3)==1 || rs1){ cwe=1; ccmd=(f3&3)-1; caddr=csr; cdata=src; }
-                       if(rd){ wv=old; wen=1; }
+                    } else if(f7==0 || f7==0x20){
+                      if(f7==0x20 && !(f3==0 || f3==5)) ill=1;
+                      else { uint32_t sh=b&0x1f;
+                        switch(f3){case 0:wv=(f7&0x20)?(a-b):(a+b);break;case 1:wv=a<<sh;break;
+                          case 2:wv=((int32_t)a<(int32_t)b);break;case 3:wv=(a<b);break;case 4:wv=a^b;break;
+                          case 5:wv=(f7&0x20)?(uint32_t)((int32_t)a>>sh):(a>>sh);break;case 6:wv=a|b;break;case 7:wv=a&b;break;} }
+                    } else ill=1;
+                    if(ill){ trap=1; trap_cause=2; trap_tval=insn; } else wen=1; } break; /* OP */
+        case 0x0f:{ int ill=0;                                            /* FENCE / FENCE.I */
+                    if(f3==0){ if((insn>>28)!=0 || rs1!=0 || rd!=0) ill=1; }
+                    else if(f3==1){ if((insn>>15)!=0 || rd!=0) ill=1; }
+                    else ill=1;
+                    if(ill){ trap=1; trap_cause=2; trap_tval=insn; } } break;
+        case 0x73:{ /* SYSTEM: CSR + ECALL/EBREAK/MRET/WFI */
+                    if(f3==0){
+                        uint32_t f12=insn>>20;
+                        if(rd==0 && rs1==0 && f12==0x000u){ /* ECALL: M-mode cause 11 */
+                            trap=1; if(full){ trap_cause=11; trap_tval=0; }
+                        } else if(rd==0 && rs1==0 && f12==0x001u){ /* EBREAK */
+                            trap=1; if(full){ trap_cause=3; trap_tval=0; }
+                        } else if(rd==0 && rs1==0 && f12==0x302u){ /* MRET */
+                            if(full){ next=s->csr_mepc & ~1u;      /* rfi_next stays seq */
+                                      uint32_t mpie=s->csr_mstatus_mpie&1u;
+                                      s->csr_mstatus_mie=mpie; s->csr_mstatus_mpie=1u; }
+                            else trap=1;                        /* legacy: trap-stop */
+                        } else if(rd==0 && rs1==0 && f12==0x105u){ /* WFI */
+                            if(!full) trap=1;                   /* full: no-op (IRQs idle in tests) */
+                        } else {
+                            trap=1; if(full){ trap_cause=2; trap_tval=insn; }
+                        }
+                    } else if(f3==4){
+                        trap=1; if(full){ trap_cause=2; trap_tval=insn; }
+                    } else {
+                        uint32_t csr=insn>>20;
+                        if(full){
+                            int is_imm=(f3&4)!=0, cmd=f3&3;
+                            int r_req, w_req;
+                            if(cmd==1){ r_req=(rd!=0); w_req=1; }       /* csrrw/i: read only if rd!=0 */
+                            else      { r_req=1; w_req=(rs1!=0); }      /* csrrs/c: write only if rs1/uimm!=0 */
+                            uint32_t old=0, src=is_imm ? (uint32_t)rs1 : a, newv=0;
+                            int ok=1, timing=0;
+                            if(r_req){ if(!csr_read_val(s,csr,&old,&timing)) ok=0; }
+                            if(ok && w_req){
+                                if(cmd==1) newv=src;
+                                else if(cmd==2) newv=old|src;
+                                else newv=old & ~src;
+                                if(!csr_write_val(s,csr,newv)) ok=0;
+                            }
+                            if(!ok){ trap=1; trap_cause=2; trap_tval=insn; }
+                            else {
+                                mask_rdd=timing;
+                                if(rd){ wv=old; wen=1; }
+                                if(w_req){ cwe=1; ccmd=(cmd==1)?0:((cmd==2)?1:2); caddr=csr; cdata=src; }
+                            }
+                        } else {
+                            /* legacy retire-only CSR behavior: no CSR state, no CSR exceptions */
+                            uint32_t old=0;
+                            mask_rdd = rv32_is_timing_csr(csr);
+                            if(mask_rdd && s->env.timing_csr && s->env.timing_csr(s->env.ctx, csr, order, &old)){
+                                /* value supplied by the caller (e.g. the DUT's, for injection) */
+                            } else if(csr==0xB02||csr==0xC02) old=(uint32_t)order;   /* minstret/instret */
+                            else if(csr==0xB82||csr==0xC82) old=(uint32_t)(order>>32);
+                            else old=0;
+                            uint32_t src=(f3&4)?rs1:a; /* immediate forms use rs1 field as uimm */
+                            if((f3&3)==1 || rs1){ cwe=1; ccmd=(f3&3)-1; caddr=csr; cdata=src; }
+                            if(rd){ wv=old; wen=1; }
+                        }
                     } } break;
-        default: trap=1; break;                                           /* illegal */
+        default: trap=1; if(full){ trap_cause=2; trap_tval=insn; } break;  /* illegal */
+        }
+
+        if(full && trap){
+            /* SCR1 exception entry: mepc=pc, mcause, mtval, MPIE<-MIE, MIE<-0, MPP stays M;
+             * synchronous exceptions always jump to mtvec.base (direct/vectored-independent). */
+            s->csr_mepc=pc & ~1u;
+            s->csr_mcause=trap_cause & 0xFu;
+            s->csr_mtval=trap_tval;
+            s->csr_mstatus_mpie=s->csr_mstatus_mie;
+            s->csr_mstatus_mie=0;
+            next=s->csr_mtvec_base; rfi_next=seq;
+            wen=0; wv=0; mwe=0; mmask=0; maddr=0; mdata=0;
+            cwe=0; ccmd=0; caddr=0; cdata=0; mask_rdd=0;
         }
 
         if(rd==0) wen=0;               /* x0 never written */
-    r->order=order; r->pc=pc; r->pc_next=next;
+    r->order=order; r->pc=pc; r->pc_next=rfi_next;
     r->rd_addr = wen?rd:0; r->rd_wdata = wen?wv:0;
     r->trap=(uint32_t)trap; r->insn=insn; r->timing_csr=(uint32_t)mask_rdd;
     r->mem_we=mwe; r->mem_wmask=mmask; r->mem_addr=maddr; r->mem_wdata=mdata;

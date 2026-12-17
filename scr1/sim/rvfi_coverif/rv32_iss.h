@@ -5,6 +5,17 @@
  * non-deterministic CSRs (cycle/time/instret and their m-/h- variants) come from the caller, so
  * the same model serves the stand-alone refmodel tool and OCV reference models.
  *
+ * Legacy mode (default after rv32_reset) is the retire-only model used by existing co-sim
+ * flows: ecall/ebreak/illegal retire with trap=1 and execution stops; misaligned accesses are
+ * performed as unaligned memory operations and CSR reads return 0/counters.
+ *
+ * Full trap mode (rv32_set_full_traps(s, 1)) models the SCR1 M-mode CSR/trap subset needed by
+ * the riscv-tests ISA pretests: mstatus/misa/mie/mtvec/mscratch/mepc/mcause/mtval/mip,
+ * mcounten, M-mode counters; exception entry (illegal=2, ebreak=3, load misalign=4, store
+ * misalign=6, ecall=11), mepc/mcause/mtval/mstatus updates, direct-mode mtvec redirect, mret,
+ * and illegal CSR accesses. Trapping records keep the DUT RVFI convention pc_next=pc+ilen
+ * (sequential), with the following step executing at the trap vector / mepc.
+ *
  * Portable C99, no dependencies.
  */
 #ifndef RV32_ISS_H
@@ -27,6 +38,17 @@ typedef struct {
     uint32_t   pc;
     uint64_t   order;   /* instructions retired so far */
     rv32_env_t env;
+    /* Full CSR/trap state (only used when full_traps != 0; see rv32_set_full_traps). */
+    int        full_traps;
+    uint32_t   csr_mstatus_mie, csr_mstatus_mpie; /* MPP is hardwired to M (0b11) on SCR1 */
+    uint32_t   csr_mtvec_base;   /* bits [31:6], bits [5:0] zero */
+    uint32_t   csr_mtvec_mode;   /* bit 0 (0=direct, 1=vectored) */
+    uint32_t   csr_mie;          /* bits 3, 7, 11 */
+    uint32_t   csr_mscratch;
+    uint32_t   csr_mepc;         /* bits [31:1], bit 0 zero */
+    uint32_t   csr_mcause;       /* bit 31 interrupt, bits [3:0] exception code */
+    uint32_t   csr_mtval;
+    uint32_t   csr_mcounten;     /* bits 0 and 2 */
 } rv32_iss_t;
 
 typedef struct {
@@ -44,6 +66,8 @@ typedef struct {
 } rv32_retire_t;
 
 void rv32_reset(rv32_iss_t *s, const rv32_env_t *env, uint32_t reset_pc);
+/* Enable (1) or disable (0) the SCR1 CSR/trap model. Disabled after rv32_reset. */
+void rv32_set_full_traps(rv32_iss_t *s, int enable);
 void rv32_step(rv32_iss_t *s, rv32_retire_t *r);
 int  rv32_is_timing_csr(uint32_t csr);
 /* 32-bit equivalent of a 16-bit compressed instruction, 0 if illegal/unsupported. */

@@ -44,7 +44,10 @@ OBJCOPY=${RISCV_OBJCOPY:-riscv64-unknown-elf-objcopy}
 IMEM_PATTERN=${IMEM_PATTERN:-FFFFFFFF}
 DMEM_PATTERN=${DMEM_PATTERN:-FFFFFFFF}
 ISS=$BUILD/iss_main
-[ -x "$ISS" ] || "$GCC" -O2 -I"$SCR1/sim/rvfi_coverif" -o "$ISS" "$HERE/iss_main.c" "$SCR1/sim/rvfi_coverif/rv32_iss.c" || exit 2
+if [ ! -x "$ISS" ] || [ "$HERE/iss_main.c" -nt "$ISS" ] || \
+   [ "$SCR1/sim/rvfi_coverif/rv32_iss.c" -nt "$ISS" ] || [ "$SCR1/sim/rvfi_coverif/rv32_iss.h" -nt "$ISS" ]; then
+  "$GCC" -O2 -I"$SCR1/sim/rvfi_coverif" -o "$ISS" "$HERE/iss_main.c" "$SCR1/sim/rvfi_coverif/rv32_iss.c" || exit 2
+fi
 
 work=$BUILD/l2; mkdir -p "$work"
 names=""

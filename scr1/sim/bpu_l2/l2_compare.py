@@ -5,10 +5,13 @@ Rules (plan §3.5, BPU-F-019/024):
   * every field of every retired instruction (pc, pc_next, rd_addr, rd_wdata, trap)
     must match the independent ISS, including the trap flag;
   * a non-trapping program must match exactly and must reach SIM_EXIT;
-  * the reference stops at the first trapping instruction: that record must match the
-    DUT trap record (including trap=1), and the DUT must then take the trap tail through
-    the reset trap vector (0x1C0) to SIM_EXIT without another trap. The handler's own
-    cause/EPC checks are part of the directed trap test / TB PASS.
+  * default (envelope) mode: the reference stops at the first trapping instruction: that
+    record must match the DUT trap record (including trap=1), and the DUT must then take
+    the trap tail through the reset trap vector (0x1C0) to SIM_EXIT without another
+    trap. The handler's own cause/EPC checks are part of the directed trap test / TB PASS.
+  * --full-traps: the ISS continues through trap handlers/MRET, so every record of both
+    streams (including all trap entries and handler instructions) is compared field by
+    field, the lengths must be equal, and both streams must end at SIM_EXIT.
 A length mismatch is an error (no min() prefix comparison).
 """
 import sys
@@ -18,6 +21,7 @@ SIM_STOP    = 0xF8   # self-loop at SIM_STOP: not part of the reference stream
 TRAP_VECTOR = 0x1C0  # SCR1 reset mtvec base (ADDR_TRAP_DEFAULT in the baseline TB)
 
 HEX = False
+FULL_TRAPS = False
 
 def load(path, hex_fields=False):
     """Read RVFI lines. The DUT log prints pc/pc_next/rd_wdata as %08h/hex; the ISS
@@ -39,11 +43,12 @@ def load(path, hex_fields=False):
     return out
 
 def main():
-    global HEX
+    global HEX, FULL_TRAPS
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     HEX = "--hex" in sys.argv[1:]
+    FULL_TRAPS = "--full-traps" in sys.argv[1:]
     if len(args) < 2:
-        print("usage: l2_compare.py [--hex] <dut.log> <ref.log>")
+        print("usage: l2_compare.py [--hex] [--full-traps] <dut.log> <ref.log>")
         sys.exit(2)
     try:
         dut = load(args[0], HEX)
@@ -63,11 +68,37 @@ def main():
 
     trap_idx = next((i for i, r in enumerate(ref) if r[5] == 1), None)
     trap_record_ok = True
-    if trap_idx is not None and trap_idx != len(ref) - 1:
+    if not FULL_TRAPS and trap_idx is not None and trap_idx != len(ref) - 1:
         print(f"L2 FAIL: reference has trap at #{trap_idx}, not as its last record (#{len(ref)-1})")
         errs += 1
 
     fields = (None, "pc", "pc_next", "rd_addr", "rd_wdata", "trap")
+
+    if FULL_TRAPS:
+        # Full stream mode: traps/handlers/MRET are part of both streams; compare every
+        # record, require exact length, and require both streams to finish at SIM_EXIT.
+        if len(dut) != len(ref):
+            print(f"L2 FAIL: stream length mismatch: dut={len(dut)} ref={len(ref)} "
+                  f"(full-trap stream must match exactly)")
+            errs += 1
+        for i in range(min(len(dut), len(ref))):
+            for j, name in enumerate(fields):
+                if name is None:
+                    continue
+                if dut[i][j] != ref[i][j]:
+                    if errs < 10:
+                        print(f"MISMATCH #{i} field {name}: dut={dut[i]} ref={ref[i]}")
+                    errs += 1
+                    break
+        for name, stream in (("dut", dut), ("ref", ref)):
+            if not stream or stream[-1][1] != SIM_EXIT or stream[-1][2] != SIM_STOP:
+                print(f"L2 FAIL: {name} stream does not reach SIM_EXIT "
+                      f"(last={stream[-1] if stream else None})")
+                errs += 1
+        n_traps = sum(1 for r in ref if r[5] == 1)
+        print(f"L2: full-trap compare: {len(ref)} instructions ({len(dut)} dut, {len(ref)} ref "
+              f"after SIM_STOP filter), {n_traps} trap record(s), {errs} mismatches")
+        sys.exit(0 if errs == 0 else 1)
 
     if trap_idx is None:
         if len(dut) != len(ref):

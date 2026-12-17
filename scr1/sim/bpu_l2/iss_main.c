@@ -6,7 +6,11 @@
  *     RVFI <order> <pc> <pc_next> <rd_addr> <rd_wdata> <trap>
  *
  * Usage: iss_main <image.hex> [--reset 0x200] [--max 20000000] [--stop 0xf8]
- * Stops at --stop (default SCR1 SIM_EXIT 0xF8) or at the first trapping instruction.
+ *                 [--dump-mem <file>] [--full-traps]
+ * Stops at --stop (default SCR1 SIM_EXIT 0xF8). By default it also stops at the first
+ * trapping instruction (the legacy BPU L2 envelope mode). With --full-traps the SCR1
+ * CSR/trap model is enabled: trap entry, handlers, mret and all subsequent instructions
+ * are executed and emitted until --stop, so the whole stream can be compared.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -36,20 +40,31 @@ static int tcsr(void *ctx, uint32_t csr, uint64_t order, uint32_t *v) {
     (void)ctx; (void)csr; (void)order; (void)v; return 0;
 }
 
+static void usage(const char *p) {
+    fprintf(stderr, "usage: %s <image.hex> [--reset 0x200] [--max N] [--stop 0xf8] "
+                    "[--dump-mem file] [--full-traps]\n", p);
+}
+
 int main(int argc, char **argv) {
-    if (argc < 2) { fprintf(stderr, "usage: %s <image.hex> [--reset 0x200] [--max N] [--stop 0xf8]\n", argv[0]); return 2; }
-    uint32_t reset = 0x200, stop = 0xf8; long max = 20000000;
+    if (argc < 2) { usage(argv[0]); return 2; }
+    const char *image = NULL;
     const char *dump_mem = NULL;
-    for (int i = 2; i + 1 < argc; i += 2) {
-        if (!strcmp(argv[i], "--reset")) reset = (uint32_t)strtoul(argv[i+1], NULL, 0);
-        else if (!strcmp(argv[i], "--max")) max = strtol(argv[i+1], NULL, 0);
-        else if (!strcmp(argv[i], "--stop")) stop = (uint32_t)strtoul(argv[i+1], NULL, 0);
-        else if (!strcmp(argv[i], "--dump-mem")) dump_mem = argv[i+1];
-        else { fprintf(stderr, "unknown option %s\n", argv[i]); return 2; }
+    uint32_t reset = 0x200, stop = 0xf8;
+    long max = 20000000;
+    int full = 0;
+    for (int i = 1; i < argc; i++) {
+        if (argv[i][0] != '-' && !image) { image = argv[i]; continue; }
+        if (!strcmp(argv[i], "--full-traps")) { full = 1; }
+        else if (!strcmp(argv[i], "--reset") && i + 1 < argc) { reset = (uint32_t)strtoul(argv[++i], NULL, 0); }
+        else if (!strcmp(argv[i], "--max") && i + 1 < argc) { max = strtol(argv[++i], NULL, 0); }
+        else if (!strcmp(argv[i], "--stop") && i + 1 < argc) { stop = (uint32_t)strtoul(argv[++i], NULL, 0); }
+        else if (!strcmp(argv[i], "--dump-mem") && i + 1 < argc) { dump_mem = argv[++i]; }
+        else { fprintf(stderr, "unknown option %s\n", argv[i]); usage(argv[0]); return 2; }
     }
+    if (!image) { usage(argv[0]); return 2; }
     memset(mem, 0, sizeof mem);
-    FILE *f = fopen(argv[1], "r");
-    if (!f) { perror(argv[1]); return 1; }
+    FILE *f = fopen(image, "r");
+    if (!f) { perror(image); return 1; }
     char line[4096]; uint32_t addr = 0;
     while (fgets(line, sizeof line, f)) {
         char *p = line;
@@ -68,14 +83,26 @@ int main(int argc, char **argv) {
     rv32_iss_t s; rv32_retire_t r;
     rv32_env_t env = { ld, st, tcsr, NULL };
     rv32_reset(&s, &env, reset);
+    rv32_set_full_traps(&s, full);
     long n = 0;
+    int stopped_trap = 0;
     while (s.pc != stop && n < max) {
         rv32_step(&s, &r);
         printf("RVFI %llu %u %u %u %u %u\n", (unsigned long long)r.order, r.pc, r.pc_next,
                r.rd_addr, r.rd_wdata, r.trap);
         n++;
-        if (r.trap) { fprintf(stderr, "iss: stop at trap (order %llu pc %u)\n",
-                              (unsigned long long)r.order, r.pc); break; }
+        if (r.trap && !full) {
+            fprintf(stderr, "iss: stop at trap (order %llu pc %u)\n",
+                    (unsigned long long)r.order, r.pc);
+            stopped_trap = 1;
+            break;
+        }
+    }
+    int rc = 0;
+    if (!stopped_trap && s.pc != stop) {
+        fprintf(stderr, "iss: did not reach stop pc 0x%x after %ld steps (pc=0x%x)\n",
+                stop, n, s.pc);
+        rc = 1;
     }
     if (dump_mem) {
         FILE *mf = fopen(dump_mem, "w");
@@ -87,5 +114,5 @@ int main(int argc, char **argv) {
         }
         fclose(mf);
     }
-    return 0;
+    return rc;
 }
