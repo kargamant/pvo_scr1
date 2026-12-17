@@ -9,6 +9,52 @@ module tb_bp_top;
     always #5 clk = ~clk;
 
     bp_if bp (clk);
+    bp_state_if state();
+
+    // Flatten the configured predictor tables for the end-of-test table compare.
+    for (genvar gi = 0; gi < 4096; gi++) begin : g_bht_state
+        if (gi < SCR1_BP_BHT_SIZE) begin : g_on
+            assign state.bht_valid[gi] = i_bht.valid_q[gi];
+            assign state.bht_sat[gi]   = i_bht.sat_q[gi];
+        end else begin : g_off
+            assign state.bht_valid[gi] = 1'b0;
+            assign state.bht_sat[gi]   = 2'b00;
+        end
+    end
+    for (genvar gi = 0; gi < 256; gi++) begin : g_btb_state
+        if (gi < SCR1_BP_BTB_SIZE) begin : g_on
+            assign state.btb_valid[gi]     = i_btb.valid_q[gi];
+            assign state.btb_tag[gi]       = i_btb.tag_q[gi];
+            assign state.btb_target[gi]    = i_btb.target_q[gi];
+            assign state.btb_safe[gi]      = i_btb.safe_q[gi];
+            assign state.btb_is_cond[gi]   = i_btb.is_cond_q[gi];
+            assign state.btb_rvclo[gi]     = i_btb.rvclo_q[gi];
+            assign state.btb_bht_index[gi] = i_btb.bht_index_q[gi];
+        end else begin : g_off
+            assign state.btb_valid[gi] = 1'b0;   assign state.btb_tag[gi] = '0;
+            assign state.btb_target[gi] = '0;    assign state.btb_safe[gi] = 1'b0;
+            assign state.btb_is_cond[gi] = 1'b0; assign state.btb_rvclo[gi] = 1'b0;
+            assign state.btb_bht_index[gi] = '0;
+        end
+    end
+    for (genvar gi = 0; gi < 64; gi++) begin : g_ibtb_state
+        if (gi < SCR1_BP_IBTB_SIZE) begin : g_on
+            assign state.ibtb_valid[gi]  = i_ibtb.valid_q[gi];
+            assign state.ibtb_tag[gi]    = i_ibtb.tag_q[gi];
+            assign state.ibtb_target[gi] = i_ibtb.target_q[gi];
+        end else begin : g_off
+            assign state.ibtb_valid[gi] = 1'b0; assign state.ibtb_tag[gi] = '0;
+            assign state.ibtb_target[gi] = '0;
+        end
+    end
+    for (genvar gi = 0; gi < 8; gi++) begin : g_ras_state
+        if (gi < SCR1_RAS_DEPTH) begin : g_on
+            assign state.ras_valid[gi] = i_ras.stack_q[gi].valid;
+            assign state.ras_ra[gi]    = i_ras.stack_q[gi].ra;
+        end else begin : g_off
+            assign state.ras_valid[gi] = 1'b0; assign state.ras_ra[gi] = '0;
+        end
+    end
     logic [SCR1_BP_BHT_IDX_W-1:0] btb_bht_index_w;
     assign bp.btb_bht_index = {{(32-SCR1_BP_BHT_IDX_W){1'b0}}, btb_bht_index_w};
 
@@ -101,6 +147,7 @@ module tb_bp_top;
         cfg.ras_depth = SCR1_RAS_DEPTH;
         uvm_config_db #(bp_cfg)::set(null, "*", "bp_cfg", cfg);
         uvm_config_db #(virtual bp_if)::set(null, "*", "bp_vif", bp);
+        uvm_config_db #(virtual bp_state_if)::set(null, "*", "bp_state_vif", state);
         run_test();
     end
 endmodule

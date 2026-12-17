@@ -20,7 +20,7 @@ build() {
         "$SCR1/src/core/pipeline/scr1_pipe_ibtb.sv" \
         "$SCR1/src/core/pipeline/scr1_pipe_ras.sv" \
         "$SCR1/src/core/pipeline/scr1_pipe_bpred.sv" \
-        "$HERE/bp_if.sv" "$HERE/bp_ref_pkg.sv" "$HERE/bp_pkg.sv" "$HERE/tb_bp_top.sv" \
+        "$HERE/bp_if.sv" "$HERE/bp_state_if.sv" "$HERE/bp_ref_pkg.sv" "$HERE/bp_pkg.sv" "$HERE/tb_bp_top.sv" \
         > xvlog.log 2>&1 || { echo "xvlog failed"; tail -20 xvlog.log; exit 1; }
     xelab -L uvm tb_bp_top -s tb --relax > xelab.log 2>&1 \
         || { echo "xelab failed"; tail -25 xelab.log; exit 1; }

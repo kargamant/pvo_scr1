@@ -144,11 +144,14 @@ package bp_pkg;
         `uvm_component_utils(bp_scoreboard)
         bp_ref_model m;
         bp_cfg       cfg;
+        virtual bp_state_if st_vif;
         int unsigned n_checks, n_err;
 
         function new(string name, uvm_component parent); super.new(name, parent); endfunction
         function void build_phase(uvm_phase phase);
             if (!uvm_config_db #(bp_cfg)::get(this, "", "bp_cfg", cfg)) cfg = new();
+            if (!uvm_config_db #(virtual bp_state_if)::get(this, "", "bp_state_vif", st_vif))
+                `uvm_fatal("BP/SB", "no bp_state_vif in config_db")
             m = new();
             m.configure(cfg);
             `uvm_info("BP/SB", $sformatf("reference model: %s", cfg.sprint()), UVM_LOW)
@@ -221,8 +224,38 @@ package bp_pkg;
             chk(t.btf_is_branch_o === er.is_branch, $sformatf("BTFN is_branch: dut=%b exp=%b", t.btf_is_branch_o, er.is_branch));
         endfunction
 
+        // End-of-test full table compare (grey-box, all configured entries).
+        function void check_phase(uvm_phase phase);
+            for (int i = 0; i < cfg.bht_size; i++) begin
+                chk(st_vif.bht_valid[i] === m.bht_valid[i], $sformatf("BHT state valid[%0d]: dut=%b exp=%b", i, st_vif.bht_valid[i], m.bht_valid[i]));
+                chk(st_vif.bht_sat[i] === m.bht_sat[i], $sformatf("BHT state sat[%0d]: dut=%b exp=%b", i, st_vif.bht_sat[i], m.bht_sat[i]));
+            end
+            for (int i = 0; i < cfg.btb_size; i++) begin
+                chk(st_vif.btb_valid[i] === m.btb_valid[i], $sformatf("BTB state valid[%0d]: dut=%b exp=%b", i, st_vif.btb_valid[i], m.btb_valid[i]));
+                if (m.btb_valid[i]) begin
+                    chk(st_vif.btb_tag[i] === m.btb_tag[i], $sformatf("BTB state tag[%0d]: dut=%08h exp=%08h", i, st_vif.btb_tag[i], m.btb_tag[i]));
+                    chk(st_vif.btb_target[i] === m.btb_target[i], $sformatf("BTB state target[%0d]: dut=%08h exp=%08h", i, st_vif.btb_target[i], m.btb_target[i]));
+                    chk(st_vif.btb_safe[i] === m.btb_safe[i], $sformatf("BTB state safe[%0d]: dut=%b exp=%b", i, st_vif.btb_safe[i], m.btb_safe[i]));
+                    chk(st_vif.btb_is_cond[i] === m.btb_is_cond[i], $sformatf("BTB state is_cond[%0d]: dut=%b exp=%b", i, st_vif.btb_is_cond[i], m.btb_is_cond[i]));
+                    chk(st_vif.btb_rvclo[i] === m.btb_rvclo[i], $sformatf("BTB state rvclo[%0d]: dut=%b exp=%b", i, st_vif.btb_rvclo[i], m.btb_rvclo[i]));
+                    chk(st_vif.btb_bht_index[i] === m.btb_bht_index[i], $sformatf("BTB state bht_index[%0d]: dut=%0d exp=%0d", i, st_vif.btb_bht_index[i], m.btb_bht_index[i]));
+                end
+            end
+            for (int i = 0; i < cfg.ibtb_size; i++) begin
+                chk(st_vif.ibtb_valid[i] === m.ibtb_valid[i], $sformatf("IBTB state valid[%0d]: dut=%b exp=%b", i, st_vif.ibtb_valid[i], m.ibtb_valid[i]));
+                if (m.ibtb_valid[i]) begin
+                    chk(st_vif.ibtb_tag[i] === m.ibtb_tag[i], $sformatf("IBTB state tag[%0d]: dut=%08h exp=%08h", i, st_vif.ibtb_tag[i], m.ibtb_tag[i]));
+                    chk(st_vif.ibtb_target[i] === m.ibtb_target[i], $sformatf("IBTB state target[%0d]: dut=%08h exp=%08h", i, st_vif.ibtb_target[i], m.ibtb_target[i]));
+                end
+            end
+            for (int i = 0; i < cfg.ras_depth; i++) begin
+                chk(st_vif.ras_valid[i] === m.ras_valid[i], $sformatf("RAS state valid[%0d]: dut=%b exp=%b", i, st_vif.ras_valid[i], m.ras_valid[i]));
+                if (m.ras_valid[i]) chk(st_vif.ras_ra[i] === m.ras_ra[i], $sformatf("RAS state ra[%0d]: dut=%08h exp=%08h", i, st_vif.ras_ra[i], m.ras_ra[i]));
+            end
+        endfunction
+
         function void report_phase(uvm_phase phase);
-            `uvm_info("BP/SB", $sformatf("%0d checks, %0d mismatches", n_checks, n_err), UVM_LOW)
+            `uvm_info("BP/SB", $sformatf("%0d checks, %0d mismatches (incl. end-of-test table compare)", n_checks, n_err), UVM_LOW)
         endfunction
     endclass
 
@@ -430,11 +463,14 @@ package bp_pkg;
             seq = bp_smoke_seq::type_id::create("seq");
             seq.start(e.agt.sqr);
             #100ns;
+            phase.drop_objection(this);
+        endtask
+
+        function void report_phase(uvm_phase phase);
             if (e.sb.n_err == 0 && e.sb.n_checks > 0)
                 `uvm_info("BP_SMOKE", $sformatf("PASS: %0d checks, 0 mismatches", e.sb.n_checks), UVM_NONE)
             else
                 `uvm_error("BP_SMOKE", $sformatf("FAIL: %0d checks, %0d mismatches", e.sb.n_checks, e.sb.n_err))
-            phase.drop_objection(this);
-        endtask
+        endfunction
     endclass
 endpackage
