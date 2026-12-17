@@ -58,6 +58,7 @@ def main():
         sys.exit(1)
 
     trap_idx = next((i for i, r in enumerate(ref) if r[5] == 1), None)
+    trap_record_ok = True
     if trap_idx is not None and trap_idx != len(ref) - 1:
         print(f"L2 FAIL: reference has trap at #{trap_idx}, not as its last record (#{len(ref)-1})")
         errs += 1
@@ -85,9 +86,13 @@ def main():
                 if errs < 10:
                     print(f"MISMATCH #{i} field {name}: dut={dut[i]} ref={ref[i]}")
                 errs += 1
+                if i == trap_idx:
+                    trap_record_ok = False
                 break
 
-    if trap_idx is not None and len(dut) >= len(ref):
+    if trap_idx is not None and not trap_record_ok:
+        notes.append(f"trap record at #{trap_idx} did NOT match; trap tail not evaluated")
+    elif trap_idx is not None and len(dut) >= len(ref):
         tail = dut[len(ref):]
         if not tail:
             print("L2 FAIL: trapping record matched but DUT trap tail is empty "
