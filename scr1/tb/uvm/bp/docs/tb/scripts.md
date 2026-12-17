@@ -82,8 +82,24 @@ scr1/sim/bpu_l2/run_l2.sh -t <tests_dir> -n <name>
   baseline/commit; при расхождении `verification_commit.txt` с HEAD — код 2 (обойти:
   `ALLOW_COMMIT_MISMATCH=1`).
 - Переменные: `VERILATOR`, `RISCV_OBJCOPY` (для `.elf`), `HOST_CC` (для `iss_main`),
-  `ALLOW_COMMIT_MISMATCH`.
+  `ALLOW_COMMIT_MISMATCH`, `IMEM_PATTERN`/`DMEM_PATTERN` (32-битные AHB wait-state маски,
+  по умолчанию `FFFFFFFF` = без задержек).
 - По умолчанию `BUILD=scr1/build/l2`, `TESTS=scr1/build/bpu_tests` (27 тестов).
+
+### Wait-state sweep (T-C27 / TP-072)
+
+```bash
+bash scr1/sim/bpu_l2/run_l2_sweep.sh                      # 6 dmem-паттернов × 27 тестов
+bash scr1/sim/bpu_l2/run_l2_sweep.sh -n bpu_safe          # быстрый прогон одного теста
+SWEEP_IMEM=1 bash scr1/sim/bpu_l2/run_l2_sweep.sh         # дополнительно imem-паттерны
+```
+
+`run_l2_sweep.sh` прогоняет 6 dmem-паттернов (`FFFFFFFF`, `55555555`, `AAAAAAAA`,
+`7FFFFFFF`, `FFFFFEFE`, `00000000` — immediate-ack, чередования, burst+stall, stall+burst,
+random-ack) через тот же строгий lock-step-гейт; архитектурный retire-поток должен быть
+идентичен при любых wait states. `IMEM_PATTERN` по умолчанию `FFFFFFFF` (I-side sweep
+включается `SWEEP_IMEM=1`, см. план §4.1/T-C27). Полный 6×27 sweep — регрессионный
+прогон (несколько минут).
 
 ## Тесты
 

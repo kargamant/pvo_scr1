@@ -14,6 +14,7 @@
 #   -n  run a single test name
 #   -k  accepted for compatibility (failures never abort the loop)
 # Env: ALLOW_COMMIT_MISMATCH=1 (or L2_ALLOW_COMMIT_MISMATCH=1) bypasses the build-vs-HEAD check.
+#      IMEM_PATTERN / DMEM_PATTERN = 32-bit AHB wait-state patterns (default FFFFFFFF).
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 SCR1=$(cd "$HERE/../.." && pwd)
@@ -39,6 +40,8 @@ if [ "$build_commit" != "$head_commit" ] && [ "${ALLOW_COMMIT_MISMATCH:-${L2_ALL
 fi
 
 OBJCOPY=${RISCV_OBJCOPY:-riscv64-unknown-elf-objcopy}
+IMEM_PATTERN=${IMEM_PATTERN:-FFFFFFFF}
+DMEM_PATTERN=${DMEM_PATTERN:-FFFFFFFF}
 ISS=$BUILD/iss_main
 [ -x "$ISS" ] || "$GCC" -O2 -I"$SCR1/sim/rvfi_coverif" -o "$ISS" "$HERE/iss_main.c" "$SCR1/sim/rvfi_coverif/rv32_iss.c" || exit 2
 
@@ -59,7 +62,7 @@ for n in $names; do
   rm -f "$work/res.txt" "$work/$n.dut.log" "$work/$n.ref.log" "$work/$n.ref.err"
   ( cd "$BUILD" && timeout 900 ./verilator/Vscr1_top_tb_ahb \
         +test_info="$work/ti.txt" +test_results="$work/res.txt" \
-        +imem_pattern=FFFFFFFF +dmem_pattern=FFFFFFFF \
+        +imem_pattern=$IMEM_PATTERN +dmem_pattern=$DMEM_PATTERN \
         +rvfi_log="$work/$n.dut.log" >/dev/null 2>&1 )
   simrc=$?
   "$ISS" "$hex" --reset 0x200 --stop 0xf8 > "$work/$n.ref.log" 2> "$work/$n.ref.err"
@@ -69,10 +72,10 @@ for n in $names; do
   tb_ok=0
   if [ -f "$work/res.txt" ] && grep -q "$n\.hex[[:space:]]\+OK[[:space:]]\+PASS" "$work/res.txt"; then tb_ok=1; fi
   if [ "$simrc" = 0 ] && [ "$issrc" = 0 ] && [ "$cmp_rc" = 0 ] && [ "$tb_ok" = 1 ]; then
-    pass=$((pass+1)); echo "L2 PASS $n: $(echo "$cmp_out" | head -2)"
+    pass=$((pass+1)); echo "L2 PASS $n [imem=$IMEM_PATTERN dmem=$DMEM_PATTERN]: $(echo "$cmp_out" | head -2)"
   else
     fail=$((fail+1)); failed="$failed $n"
-    echo "L2 FAIL $n: simrc=$simrc issrc=$issrc cmp_rc=$cmp_rc tb_pass=$tb_ok"
+    echo "L2 FAIL $n [imem=$IMEM_PATTERN dmem=$DMEM_PATTERN]: simrc=$simrc issrc=$issrc cmp_rc=$cmp_rc tb_pass=$tb_ok"
     echo "$cmp_out" | sed 's/^/    /'
     [ -s "$work/$n.ref.err" ] && sed 's/^/    iss: /' "$work/$n.ref.err" | tail -3
     [ -f "$work/res.txt" ] && sed 's/^/    res: /' "$work/res.txt" | tail -2
