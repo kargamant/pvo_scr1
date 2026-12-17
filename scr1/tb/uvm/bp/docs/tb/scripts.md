@@ -77,10 +77,13 @@ scr1/sim/bpu_l2/run_l2.sh -t <tests_dir> -n <name>
   все поля каждой записи включая `trap`, **точное равенство длин** (никакого `min`), для
   trap-теста — совпадение trap-записи и явная проверка trap tail (`pc=0x1C0` → `SIM_EXIT`, без
   повторного trap).
-- Гейт проходит только при `simrc==0` (timeout — ошибка), `issrc==0`, `cmp_rc==0` и
-  `res.txt` с `OK PASS` (TB `a0==0`); `res.txt` очищается перед каждым тестом. Печатает
-  baseline/commit; при расхождении `verification_commit.txt` с HEAD — код 2 (обойти:
-  `ALLOW_COMMIT_MISMATCH=1`).
+- Гейт проходит только при `simrc==0` (timeout — ошибка), `issrc==0`, `cmp_rc==0`,
+  `mem_rc==0` и `res.txt` с `OK PASS` (TB `a0==0`); `res.txt` очищается перед каждым тестом.
+  После сравнения потоков сравнивается **финальный образ памяти 1 MiB** (`mem_compare.py`,
+  `+mem_dump` из TB и `--dump-mem` из ISS; MMIO печати/таймера не зеркалируется в RAM);
+  для trap-теста memory compare пропускается (trap tail не моделируется ISS) и это явно
+  печатается. Печатает baseline/commit; при расхождении `verification_commit.txt` с HEAD —
+  код 2 (обойти: `ALLOW_COMMIT_MISMATCH=1`).
 - Переменные: `VERILATOR`, `RISCV_OBJCOPY` (для `.elf`), `HOST_CC` (для `iss_main`),
   `ALLOW_COMMIT_MISMATCH`, `IMEM_PATTERN`/`DMEM_PATTERN` (32-битные AHB wait-state маски,
   по умолчанию `FFFFFFFF` = без задержек).

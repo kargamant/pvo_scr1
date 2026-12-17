@@ -6,7 +6,8 @@
 #   2) runs the ISS on the same image,
 #   3) strictly compares the two streams (all fields incl. trap, exact length, trap tail),
 #   4) requires the TB result file to report PASS (a0 == 0) and the simulator to exit 0
-#      (timeout is a failure).
+#      (timeout is a failure);
+#   5) compares the final 1 MiB memory image with the ISS image (non-trap programs).
 #
 # Usage: run_l2.sh [-b <build_dir>] [-t <test_dir>] [-n <name>] [-k]
 #   -b  Verilator build dir (must be built with -DSCR1_RVFI_TAP)
@@ -59,24 +60,34 @@ for n in $names; do
   elif [ -f "$TESTS/$n.elf" ]; then hex=$work/$n.hex; "$OBJCOPY" -O verilog "$TESTS/$n.elf" "$hex" || { failed="$failed $n"; fail=$((fail+1)); continue; }; fi
   [ -n "$hex" ] || { failed="$failed $n"; fail=$((fail+1)); continue; }
   echo "$n.hex" > "$work/ti.txt"; cp "$hex" "$BUILD/$n.hex"
-  rm -f "$work/res.txt" "$work/$n.dut.log" "$work/$n.ref.log" "$work/$n.ref.err"
+  rm -f "$work/res.txt" "$work/$n.dut.log" "$work/$n.ref.log" "$work/$n.ref.err" \
+        "$work/$n.dut.mem" "$work/$n.ref.mem"
   ( cd "$BUILD" && timeout 900 ./verilator/Vscr1_top_tb_ahb \
         +test_info="$work/ti.txt" +test_results="$work/res.txt" \
         +imem_pattern=$IMEM_PATTERN +dmem_pattern=$DMEM_PATTERN \
-        +rvfi_log="$work/$n.dut.log" >/dev/null 2>&1 )
+        +rvfi_log="$work/$n.dut.log" +mem_dump="$work/$n.dut.mem" >/dev/null 2>&1 )
   simrc=$?
-  "$ISS" "$hex" --reset 0x200 --stop 0xf8 > "$work/$n.ref.log" 2> "$work/$n.ref.err"
+  "$ISS" "$hex" --reset 0x200 --stop 0xf8 --dump-mem "$work/$n.ref.mem" \
+        > "$work/$n.ref.log" 2> "$work/$n.ref.err"
   issrc=$?
   cmp_out=$(python3 "$HERE/l2_compare.py" "$work/$n.dut.log" "$work/$n.ref.log" 2>&1)
   cmp_rc=$?
+  mem_out=""; mem_rc=0
+  if grep -q "iss: stop at trap" "$work/$n.ref.err" 2>/dev/null; then
+    mem_out="MEM: skipped (trap tail is not modelled by the ISS)"
+  else
+    mem_out=$(python3 "$HERE/mem_compare.py" "$work/$n.dut.mem" "$work/$n.ref.mem" 2>&1)
+    mem_rc=$?
+  fi
   tb_ok=0
   if [ -f "$work/res.txt" ] && grep -q "$n\.hex[[:space:]]\+OK[[:space:]]\+PASS" "$work/res.txt"; then tb_ok=1; fi
-  if [ "$simrc" = 0 ] && [ "$issrc" = 0 ] && [ "$cmp_rc" = 0 ] && [ "$tb_ok" = 1 ]; then
-    pass=$((pass+1)); echo "L2 PASS $n [imem=$IMEM_PATTERN dmem=$DMEM_PATTERN]: $(echo "$cmp_out" | head -2)"
+  if [ "$simrc" = 0 ] && [ "$issrc" = 0 ] && [ "$cmp_rc" = 0 ] && [ "$tb_ok" = 1 ] && [ "$mem_rc" = 0 ]; then
+    pass=$((pass+1)); echo "L2 PASS $n [imem=$IMEM_PATTERN dmem=$DMEM_PATTERN]: $(echo "$cmp_out" | head -2); $mem_out"
   else
     fail=$((fail+1)); failed="$failed $n"
-    echo "L2 FAIL $n [imem=$IMEM_PATTERN dmem=$DMEM_PATTERN]: simrc=$simrc issrc=$issrc cmp_rc=$cmp_rc tb_pass=$tb_ok"
+    echo "L2 FAIL $n [imem=$IMEM_PATTERN dmem=$DMEM_PATTERN]: simrc=$simrc issrc=$issrc cmp_rc=$cmp_rc mem_rc=$mem_rc tb_pass=$tb_ok"
     echo "$cmp_out" | sed 's/^/    /'
+    [ -n "$mem_out" ] && echo "$mem_out" | sed 's/^/    /'
     [ -s "$work/$n.ref.err" ] && sed 's/^/    iss: /' "$work/$n.ref.err" | tail -3
     [ -f "$work/res.txt" ] && sed 's/^/    res: /' "$work/res.txt" | tail -2
   fi

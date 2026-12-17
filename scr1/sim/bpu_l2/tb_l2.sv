@@ -628,6 +628,31 @@ end
 
 
 //-------------------------------------------------------------------------------
+// L2 final memory image dump (TB-side, no RTL change): +mem_dump=<file>.
+// One 32-bit little-endian word per line (hex), full SCR1_MEM_SIZE (1 MiB).
+//-------------------------------------------------------------------------------
+`ifdef SCR1_RVFI_TAP
+string mem_dump_file;
+initial begin
+    if ($value$plusargs("mem_dump=%s", mem_dump_file))
+        $display("MEM_DUMP: %s", mem_dump_file);
+end
+final begin
+    integer mfd;
+    if (mem_dump_file != "") begin
+        mfd = $fopen(mem_dump_file, "w");
+        if (mfd != 0) begin
+            for (int mi = 0; mi < SCR1_MEM_SIZE; mi += 4)
+                $fwrite(mfd, "%08x\n",
+                        {i_memory_tb.memory[mi+3], i_memory_tb.memory[mi+2],
+                         i_memory_tb.memory[mi+1], i_memory_tb.memory[mi]});
+            $fclose(mfd);
+        end
+    end
+end
+`endif // SCR1_RVFI_TAP
+
+//-------------------------------------------------------------------------------
 // L2 retire tap (TB-side, no RTL change): optional RVFI-lite retire stream log.
 //-------------------------------------------------------------------------------
 `ifdef SCR1_RVFI_TAP

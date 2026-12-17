@@ -25,6 +25,11 @@ static uint32_t ld(void *ctx, uint32_t a, int n) {
 }
 static void st(void *ctx, uint32_t a, int n, uint32_t v) {
     (void)ctx;
+    /* Simulation MMIO (SIM_PRINT/SOFT_IRQ/EXT_IRQ at 0xF000_0000..0xF000_02FF) and the
+     * SCR1 timer registers (0x0049_0000..0x0049_0017) are handled by the TB/router, not
+     * by RAM; do not mirror them into the memory image. */
+    if ((a & 0xFFFFF000u) == 0xF0000000u) return;
+    if (a >= 0x00490000u && a < 0x00490020u) return;
     for (int i = 0; i < n; i++) { mem[(a + i) & (MEM_BYTES - 1)] = v & 0xff; v >>= 8; }
 }
 static int tcsr(void *ctx, uint32_t csr, uint64_t order, uint32_t *v) {
@@ -34,10 +39,12 @@ static int tcsr(void *ctx, uint32_t csr, uint64_t order, uint32_t *v) {
 int main(int argc, char **argv) {
     if (argc < 2) { fprintf(stderr, "usage: %s <image.hex> [--reset 0x200] [--max N] [--stop 0xf8]\n", argv[0]); return 2; }
     uint32_t reset = 0x200, stop = 0xf8; long max = 20000000;
+    const char *dump_mem = NULL;
     for (int i = 2; i + 1 < argc; i += 2) {
         if (!strcmp(argv[i], "--reset")) reset = (uint32_t)strtoul(argv[i+1], NULL, 0);
         else if (!strcmp(argv[i], "--max")) max = strtol(argv[i+1], NULL, 0);
         else if (!strcmp(argv[i], "--stop")) stop = (uint32_t)strtoul(argv[i+1], NULL, 0);
+        else if (!strcmp(argv[i], "--dump-mem")) dump_mem = argv[i+1];
         else { fprintf(stderr, "unknown option %s\n", argv[i]); return 2; }
     }
     memset(mem, 0, sizeof mem);
@@ -69,6 +76,16 @@ int main(int argc, char **argv) {
         n++;
         if (r.trap) { fprintf(stderr, "iss: stop at trap (order %llu pc %u)\n",
                               (unsigned long long)r.order, r.pc); break; }
+    }
+    if (dump_mem) {
+        FILE *mf = fopen(dump_mem, "w");
+        if (!mf) { perror(dump_mem); return 1; }
+        for (uint32_t a = 0; a < MEM_BYTES; a += 4) {
+            uint32_t w = (uint32_t)mem[a] | ((uint32_t)mem[a+1] << 8)
+                       | ((uint32_t)mem[a+2] << 16) | ((uint32_t)mem[a+3] << 24);
+            fprintf(mf, "%08x\n", w);
+        }
+        fclose(mf);
     }
     return 0;
 }
