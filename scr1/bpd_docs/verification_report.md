@@ -669,7 +669,7 @@ OI-09 future; exit criteria §7.2 не выполнены; **sign-off не ре�
 | F-016/017/018 EXU resolve/mispredict/priority/recovery | B08/B11/B13; C07/C11/C12/C14–25; harness | 03/06/13 | A-017/018/025/027/032; FV-008/010/016 | V* (FV-016 bounded coherent + limitation/owner decision; CG-06 rem) |
 | F-019 traps/exceptions | C26 56/56; C30; `bpu_trap*`, `bpu_fencei` | 12 | A-026 | V* (CG-12 rem; C31 IRQ open P2) |
 | F-020/028/029 RVC/alignment; RVIUN; RVCLO | B06/B14/B15; C02–C05/C10; `bpu_straddle`/`rvclo`/`entered_high`/`rvclo_odd`; C02–C05/C10 | 01/02/04/08 | A-034/035/036; FV-003/014 | V* (A-035 закрыт; CG-04/08 rem; FV bounded) |
-| F-021 IFU integration | B06/B08; C05; C27 dmem 318/318 + imem 315/318 (`bpu_overlap_rvi` 3/6); `run_x4.sh` | 08 | A-013/014/021/022; FV-011 | V* (CG-08 rem 1; FV bounded; imem-аномалия `bpu_overlap_rvi` OPEN) |
+| F-021 IFU integration | B06/B08; C05; C27 dmem 318/318 + imem 315/318 (`bpu_overlap_rvi` 3/6); `run_x4.sh` | 08 | A-013/014/021/022; FV-011 | V* (CG-08 rem 1; FV bounded; **D-01/OI-11** baseline RTL OPEN — imem 315/318; §5.1) |
 | F-022 reset/init | B01/B09; C32; `bpu_reset_*`; `+LATE_RESET_AT_END`; `run_x4.sh`; CG-11 | 11 | A-001..004; FV-012 | V (C29/CFG-14 sim closed; CG-11 0 rem при 5 waivers; FV 4-state partial) |
 | F-023 config/params | 52/52 configs (53-test set); 37 combos; CFG-13 25/25; RAS8; CG-09 13 configs; CFG-14 4-state 59/59 | 09 | — (matrix) | P (CG-09 31/34 matrix, 3 structural proposed; CFG-14 sim executed; F18 excl.) |
 | F-024/026 non-interference / observability | L2 53/53 + 56/56 + memory; M5 on/off identical; B10 not implemented; A-030 TB counters | — / 10 | A-026/030 | V / P (B10 P2) |
@@ -694,7 +694,7 @@ OI-09 future; exit criteria §7.2 не выполнены; **sign-off не ре�
 | C14–C25 `bpu_rand1..12` | Verified | 12/12 в 53/53 L2 + core UVM; ISS lock-step |
 | extra `bpu_alias_loop`, `bpu_misfetch`, `bpu_trap` + 13 coverage-directed | Verified | 16/16 L2 full-trap + core UVM; A-016 hits=1; [`test_conditions.md`](../tb/uvm/bp/docs/test_conditions.md) |
 | C26 ISA (56) | **PASS** | 56/56; 14 592 инструкции; 68 trap; 56/56 memory; [`isa_tests.md`](isa_tests.md) |
-| C27 wait-state sweep | **PASS (dmem) / OPEN (imem anomaly)** | dmem **318/318** (6×53) + **imem 315/318** full 6×53 (52/53 тестов × 6 = 312/312; `bpu_overlap_rvi` 3/6 FAIL: `55555555`, `AAAAAAAA`, `00000000`); ранее 288/288 (6×48) + 24/24 (6×4); I-side TB fix; A-028 exercised; `bpu_overlap_rvi` mismatch — §4.6.4 |
+| C27 wait-state sweep | **PASS (dmem) / OPEN (D-01/OI-11)** | dmem **318/318** (6×53) + **imem 315/318** full 6×53 (52/53 тестов × 6 = 312/312; `bpu_overlap_rvi` 3/6 FAIL: `55555555`, `AAAAAAAA`, `00000000` — **D-01/OI-11**, baseline RTL, §5.1); ранее 288/288 (6×48) + 24/24 (6×4); I-side TB fix; A-028 exercised |
 | C28 core UVM | PASS | 67/67 coverage-прогон (58 уникальных hex), 0 mismatches; [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md) |
 | C29 4-state X run | **PASS (sim)** | `run_x4.sh` (`20dada3`/`0d7c20a`): L1 X-bench 130/0; core all-on **59/59** (52/53 теста), **1 409 229 X-check**, xfail=0; формальный 4-state — OPEN |
 | C30 trap/exception directed | PASS | `bpu_trap`, `bpu_trap_*`, `bpu_fencei`, 56 ISA; 0 mismatches |

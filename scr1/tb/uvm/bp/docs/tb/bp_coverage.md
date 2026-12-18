@@ -128,7 +128,7 @@ Cross-имена в Appendix B не заданы, в коде использов
     `+IMEM_STALL=<hex>` (`bpu_ras_dmemwait`, `bpu_ras_imemwait`, `bpu_ras_imem_dmemwait`;
     I-side работает после TB `imem_hready` fix в `tb/uvm/core/scr1_memory_tb_ahb.sv` — раньше
     `imem_hready` оставался 1 в DATA при `ack=0`, мастер читал X/битую выборку, отсюда дедлок
-    xsim и порча fetch в Verilator; L2 imem sweep 6×48 = 288/288 PASS). Закрыты:
+    xsim и порча fetch в Verilator; исторически L2 imem sweep 6×48 = 288/288 PASS; текущий 6×53 = **315/318** (52/53 тестов × 6 = 312/312; `bpu_overlap_rvi` 3/6 — D-01/OI-11, см. §сводка и report §5.1)). Закрыты:
     `cp_stall.imem_wait`, `imem_wait×no`, `cp_stall.imem`, `imem×no`, `imem_stall`, `both`
     (CG-12 13/13); CG-04 score 93.01. Остаются remaining: `imem_wait×yes` (модель форсит
     `f4_issued=0` при stall-сэмпле) и `imem×yes` в `x_stall_flush`; `dmem×yes` — proposed
@@ -489,9 +489,11 @@ merged считается только по xcrg).
   и три `bpu_trap_misalign*` (по 1 trap-record, handler-поток сравнивается полностью,
   `a0==0`). `+SB_ALLOW_DUT_TRAP` нужен только core UVM legacy-ISS; L2 его не требует.
 - Wait-state sweep (`run_l2_sweep.sh`): **dmem 6×53 = 318/318 PASS** (full-trap + memory,
-  6 паттернов; новые `bpu_misfetch_occ`/`bpu_overlap_rvi` — 52-й/53-й тесты). Imem: полный 6×48 = 288/288 на
-  48-тестовом наборе (после TB `imem_hready` fix, A-028 hold-ветка exercised) +
-  подмножество цикла 4 **6×4 = 24/24 PASS** (`bpu_redirect_occ`, `bpu_trap_q0`,
+  6 паттернов; новые `bpu_misfetch_occ`/`bpu_overlap_rvi` — 52-й/53-й тесты). Imem: текущий
+  полный 6×53 = **315/318** (52/53 тестов × 6 = 312/312; `bpu_overlap_rvi` 3/6 FAIL —
+  **D-01/OI-11**, baseline RTL, report §5.1; `imem 318/318` не заявляется). Исторически:
+  полный 6×48 = 288/288 на 48-тестовом наборе (после TB `imem_hready` fix, A-028 hold-ветка
+  exercised) + подмножество цикла 4 **6×4 = 24/24 PASS** (`bpu_redirect_occ`, `bpu_trap_q0`,
   `bpu_trap_q4`, `bpu_misfetch_occ`).
 - L1: `bp_smoke` перезапущен — PASS (2568 checks, 0 mismatches, `BPU_SVA_SUMMARY L1
   failures=0`); RTL baseline не тронут (`bpd@8b25359`, RTL идентичен `a5a8128`/`e733db5`).

@@ -218,8 +218,8 @@ RTL в `<repo-root>/pvo_verif_bpd` не менялся; мутации внос�
    по умолчанию, 1 в IDLE и в DATA при ack=1), используется core/L2/cfg/perf/codecov;
    `scr1/src/**` не изменён. Свойство `p_req_held` было over-constrained: при stall в такте T
    redirect/stop в T+1 легально заменяет непринятый адрес; consequent теперь допускает
-   `pc_new_req_i2 || stop_fetch`, иначе требует `req && addr stable`. Результаты: L2 imem
-   sweep 6×48 = **288/288 PASS** (и dmem 288/288); core xsim `bpu_safe/ras/misfetch/trap` с
+   `pc_new_req_i2 || stop_fetch`, иначе требует `req && addr stable`. Результаты: исторически L2
+   imem sweep 6×48 = **288/288 PASS** (и dmem 288/288); текущий 6×53 = **315/318** (52/53 тестов × 6 = 312/312; `bpu_overlap_rvi` 3/6 — D-01/OI-11, см. п.10); core xsim `bpu_safe/ras/misfetch/trap` с
    `IMEM_STALL=55555555/AAAAAAAA/7FFFFFFF/00000000/1/3` PASS, `req_no_ack>0` (473/473/2/471/14604/7082;
    `bpu_ras` 136, with DMEM=1 124), `A-028 fails=0`; default `FFFFFFFF` бит-в-бит эквивалентен. Ветка **exercised, не вакуумна**.
 4. **BPU-A-026**: проверяется отсутствие архитектурных записей при predictor-only

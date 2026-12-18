@@ -125,7 +125,9 @@ M6/C29 re-run (`20dada3`/`0d7c20a`, build `2e8b8ff` RTL identical, `ALLOW_COMMIT
 3m05s): **315/318 PASS** — 52/53 тестов проходят все 6 паттернов (312/312); `bpu_overlap_rvi`
 PASS 3/6 (`FFFFFFFF`, `7FFFFFFF`, `FFFFFEFE`) и **FAIL 3/6** (`55555555`, `AAAAAAAA`,
 `00000000`): архитектурный mismatch DUT/ISS (high-half RVI на halfword-aligned PC при
-I-side stall; §4.6.4 `verification_report.md`). Это открытая аномалия, **не waiver**;
+I-side stall; D-01/OI-11 — **подтверждённый дефект baseline RTL**, safe-class BTB steer при
+`entered_high=1`; §5.1 `verification_report.md`). Это **не waiver**; RTL не исправлялся —
+design-owner fix/decision;
 `imem 318/318` не заявляется. Исторические 288/288 (6×48) + 24/24 (6×4) — подмножество
 (в него не входил `bpu_overlap_rvi`).
 
@@ -211,8 +213,9 @@ bash scr1/sim/run_codecov.sh --with-isa       # 53 BPU + 56 ISA = 109, 3m35s
   новые строки: `bpu_redirect_occ` 103/138/1 196, `bpu_trap_q0` 56/238/1 995,
   `bpu_trap_q4` 71/254/2 151, `bpu_misfetch_occ` 257/316/2 803, `bpu_overlap_rvi`
   92/141/1 179 (instr/cycles/xchecks, все PASS, xfail=0). Артефакты — `/tmp/x4_m6c/`.
-- **imem sweep / ISA:** полный imem 6×53 = **315/318** (`bpu_overlap_rvi` 3/6 FAIL — открытая
-  аномалия); ISA **56/56** (31 с). dmem 318/318. Логи — `/tmp/m6c/run_imem_sweep.log`,
+- **imem sweep / ISA:** полный imem 6×53 = **315/318** (`bpu_overlap_rvi` 3/6 FAIL — **D-01/OI-11**,
+  подтверждённый дефект baseline RTL; RTL не исправлялся — design-owner fix/decision);
+  ISA **56/56** (31 с). dmem 318/318. Логи — `/tmp/m6c/run_imem_sweep.log`,
   `/tmp/m6c/run_isa.log`.
 - **Не изменилось:** default coverage **704/962 = 73.18%**, score **85.7986**, 138 proposed
   waivers, 120 remaining, adjusted **704/824 = 85.4%**; 53 теста / 67 прогонов. M6 остаётся
