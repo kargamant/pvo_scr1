@@ -285,4 +285,4 @@ RTL в `<repo-root>/pvo_verif_bpd` не менялся; мутации внос�
     exu_queue.fencei_req`); SMC diagnostics `bpu_smc_btb*` 3/3 PASS на CFG-01/02/06/15-03/
     15-21/15-22; L2 55/55, core 69/69, coverage 707/962, X 61/61; formal covers 17/17, mut 2/2/7/7;
     UVM-модель `btb_flush` обязательна с SMC-тестами; FV-016 limitation corrupt/non-SMC остаётся
-    (вариант B не реализован).
+    (вариант B не реализован). **Combined D-01+D-02 fix A** (`/tmp/combined_report.md`, не применён): A-037 1453 suppressed/0 fails, formal covers 17/17, mut 2/2/7/7; SMC regressions PASS; 55-set 704/962 (138/120), imem 330/330; 58-set L2 58/58, core 72/72, X 64/64; `q0|h1` special `bpu_overlap_rvi IMEM_STALL=00000000` →705; 2 contract-бина — directed/waivers 140/118; M5 re-run.

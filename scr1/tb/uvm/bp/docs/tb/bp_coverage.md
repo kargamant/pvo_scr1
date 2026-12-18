@@ -296,6 +296,7 @@ hook — `0e6c52c`; I-side wait TB fix и 2 спецпрогона — `1d5d84d`
     не меняются** (при EXU target compare stale-fetch путь остаётся). `steer_misfetch×halfword`
     SMC не закрывает (`bpu_smc_misfetch_half` PASS, но `bp_steer_hit=0`; stored/head BHT index
     совпадают); `imem×yes` — timing invariant (не SMC);
+  * **Combined D-01+D-02 fix A (пакет для owner, не применён):** 704/962, score 85.7401, 138 waivers, **120 remaining**, adjusted 85.44%; потеряно 3 бина (CG-02 `cond_rvc|steer_misfetch`, CG-06 `steer_misfetch×p2`, CG-08 `q0|h1`); `q0|h1` восстанавливается special-прогоном `bpu_overlap_rvi IMEM_STALL=00000000` (+1 → 705/962); 2 contract-бина — directed/waivers (140/118, adjusted 85.64%); 58-набор (+3 SMC) coverage 704/962 (+0 бинов); M5 циклы RVC-heavy workload меняются (`wl_lfsr` 51599, `wl_mix` 26050) → перемерить M5; см. report §5.1;
   * remaining **120→117** (CG-04 1, CG-06 1, CG-08 1, CG-09 19, CG-10 95); adjusted
     **707/824 = 85.80%**; CG-04 adjusted **66/67 = 98.5%**, CG-06 **96/97 = 99.0%**;
   * score **85.799→85.8847**; `tests.list` = 69 записей (51 обычный + 18 специальных),
