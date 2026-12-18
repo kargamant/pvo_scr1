@@ -126,8 +126,11 @@ cd scr1
 OUT=$PWD/build/perf/uvm_core bash tb/uvm/core/run.sh build
 OUT=$PWD/build/perf/uvm_core bash tb/uvm/core/run.sh run \
     $PWD/build/perf/tests/p01_loops.hex PRELOAD \
-    TEST_TIMEOUT_NS=600000 BPU_WORKLOAD=loops BPU_BASE_CYCLES=44250 BPU_COV_VERBOSE
-# аналогично для pattern/callret/sort/lfsr/mix/stress (см. таблицу ниже)
+    TEST_TIMEOUT_NS=900000 BPU_WORKLOAD=loops BPU_BASE_CYCLES=44250 BPU_COV_VERBOSE
+# аналогично для pattern/callret/mix; sort/lfsr — TEST_TIMEOUT_NS=1200000; stress — 4000000
+# (watchdog по умолчанию 500 us = 50000 тактов < sort 59509 / lfsr 52092 / stress 356362)
+# BPU-off baseline: те же образы на off-сборке с base=self; off sort/lfsr >=1200000, off stress >=5000000.
+# Off core-UVM cycles = Verilator BPU-off base + 1 такт; off mispred — static-NT прокси (не 0).
 ```
 
 Все 7 прогонов: `UVM_ERROR : 0`, `UVM_FATAL : 0`, `PASS: <instret> instructions`,
@@ -154,10 +157,23 @@ avg_cg_cov=<X>% cycles=<...> instret=<...> mispred=<...>`; `BPU_COV_CG id=CG-10`
 `cp_ipc 20%` (1/5), `x_workload_delta 2%` (1/50), `x_workload_mpki 1.67%` (1/60).
 По 7 прогонам задействованы: workload-бины `loops..stress` (7/10), mpki-бины 3/4/5
 (25≤MPKI<50, 50≤MPKI<100, ≥100), delta-бин 0 (все Δ < −10%), ipc-бины 1/2/3
-(0.7–0.9, 0.9–1.0, 0.5–0.7). Полное покрытие 136 бинов CG-10 не достигается одной этой
-серией (нужны `coremark`/`embench`/`isa` и комбинации workload×mpki/ipc/delta, плюс
-xcrg-merge); это задача coverage closure (M6), а не M5. Сырые covdb не сохранялись
-(перезаписываются между прогонами), поэтому merged-% не приводится.
+(0.7–0.9, 0.9–1.0, 0.5–0.7).
+
+**Merged CG-10 (coverage closure, цикл 5; `run_cov.sh`):** 6 on-бенчмарков (`wl_loops`,
+`wl_pattern`, `wl_callret`, `wl_sort`, `wl_lfsr`, `wl_mix`) с реальными `BPU_BASE_CYCLES` из §4
++ `ISA_BENCH_BASE` для 3 plain-прогонов (`bpu_rvc_loop` 48107, `bpu_alias_loop` 354,
+`bpu_misfetch` 121 — plain-прогон заменяется тем же с base, без роста числа записей) дают в
+default 67-прогоне **CG-10 41/136** (`cp_workload` 8/10, `cp_mpki` 6/6, `cp_delta_cycles` 3/5,
+`cp_ipc` 4/5, `x_workload_delta` 10/50, `x_workload_mpki` 13/60); `-a` добавляет `wl_stress`
+(`TEST_TIMEOUT_NS=4000000`, 68 прогонов/59 hex) → **44/136**. Отдельный **BPU-off baseline
+merge** (7 off-бенчмарков + 1 off-default, не смешивается с all-on default) → **59/136**.
+Остаток CG-10: 24 out-of-scope (`coremark`/`embench`, P06/P07), 2 structural (`cp_ipc.gt_1p0`
+— single-issue IPC≤1; `cp_delta.gt_p5` — регрессия, запрещена §8.5), 51 per-workload
+delta/mpki cross (честно только другим CFG/P09-sweep), 15 off-baseline и 3 stress-бина.
+Run-integration: `PERF_TESTS_DIR` (default `scr1/build/perf/tests`, образы строит `run_perf.sh`),
+`BENCH_RUNS`, `BENCH_STRESS`, `ISA_BENCH_BASE` в `scr1/tb/uvm/core/run_cov.sh`. Логи/ковдбы:
+`/tmp/cg10_patch_work` (63-прогон с `-a`), `/tmp/cg10_on2`, `/tmp/cg10_off_uvm`; в отчёте цикла 5
+— `/tmp/cov_final2_work` (67 прогонов).
 
 Замечание: `BPU_COV_SUMMARY`/CG-10 монитор считают `cycles`/`instret` на 1 больше, чем
 `BP_PROFILE`/`BPU_SVA_PERF` (например, loops: 30375/28228 против 30374/28227);
@@ -225,8 +241,10 @@ bash sim/bpu_l2/run_isa.sh -b build/perf/l2_on -t build/isa_tests
 - Workload'ы небольшие (18.9k–42.9k инструкций; `bpu_stress` 302.6k), synthetic/micro;
   Δcycles не является репрезентативной оценкой для произвольного ПО. `mix` намеренно
   содержит полиморфный jump table (1025 indirect mispredicts) как стресс I-BTB.
-- CG-10: зафиксирован один sample на прогон (`7/136` бинов, `cov=11.72%`); merged
-  покрытие и полная закрытость CG-10 (включая coremark/embench/isa) не достигались.
+- CG-10: один sample на прогон (`7/136` бинов, `cov=11.72%`); merged **41/136** в default
+  67-прогоне (`-a` 44/136; отдельный BPU-off merge 59/136); 24 бина CoreMark/Embench
+  out-of-scope, 2 structural, 51 per-workload cross — другой CFG/P09; 15 off-baseline и 3
+  stress-бина. Полная закрытость CG-10 не достигалась и в M2 не требуется.
 - M5-артефакты закоммичены в `17910f6`; L2-числа не зависят от `tb/uvm/**`. UVM-билд для
   CG-10 использовал состояние `tb_top.sv`/`bp_cov_pkg.sv`, которое теперь закоммичено в
   `484eee4`; `MID_RESET_AT_CYCLE` не включался. Чистый повтор `run_perf.sh -n loops` на
@@ -241,8 +259,9 @@ bash sim/bpu_l2/run_isa.sh -b build/perf/l2_on -t build/isa_tests
 предсказатель снижает циклы на всех 7 workload'ах (Δ −13.88% … −31.36%, агрегат −20.32%
 по P01–P05 и −23.98% с `bpu_stress`), регрессий > +0.5% нет, результаты детерминированы,
 BPU-on/off архитектурно идентичны (ISS + память), self-check'и PASS, существующие
-41 BPU L2 и 56 ISA тестов PASS. CG-10 подключается штатными плюсаргами и сэмплирует
-`cg_perf` на каждом workload (7/136 бинов на прогон; полное закрытие — M6). Claims из
+41 BPU L2 и 56 ISA тестов PASS на момент M5 (текущий BPU-набор — 53 теста; 53/53 L2 PASS).
+CG-10 подключается штатными плюсаргами и сэмплирует `cg_perf` на каждом workload
+(7/136 бинов на прогон; merged 41/136 в default 67-прогоне, `-a` 44/136, off 59/136). Claims из
 `bpd_docs/` по Embench/CoreMark/точности offline-модели/рекомендованным размерам в этом
 релизе не перепроверялись и остаются reference targets; числа M5 получены только из
 реальных прогонов, зафиксированных в `scr1/build/perf/perf_runs.csv`.

@@ -143,21 +143,39 @@ A-016 покрыт `bpu_misfetch`, **A-035 directed gap закрыт `bpu_rvclo_
 I-side wait-state и A-028 закрыты TB `imem_hready` fix), L1 leaf-тесты B02–B04/B07/B09/B11/B12
 добавлены (B12 default 1M: PASS 12 355 091 проверка; `bp_smoke` перезапущен — PASS 2568
 проверок, L1 SVA 0), L2-компаратор строгий (trap/tail envelope для BPU, full-trap для ISA),
-memory-image compare, **48/48 BPU** (full-trap), 56/56 ISA (full-trap, 0 mismatches),
-**sweep dmem 288/288 + imem 288/288**, A-016/A-035/A-028 directed.
-Модель покрытия 13 CG реализована (`bp_cov_pkg.sv`); merged xcrg на **56 прогонах** (44 обычных +
-12 специальных, 47 уникальных hex, stress исключён) даёт **666/962 = 69.23% бинов** (score 83.556;
-adjusted 666/825 = **80.7%**), **137 proposed waivers** (134 цикла 1 + 3 цикла 2: CG-05
-`cp_wrong_path_update.yes`, CG-08 `x_stall_flush dmem×yes`, CG-11 `late×clean`) + **159 remaining**;
-M2-цель ≥95% не достигнута — открыты directed/waiver по CG-02/03/04/06/08/10/12, CG-10 (17/136),
-B10 trace replay; CG-09 config-matrix merged (13 сборок) = 31/34 (3 structural — proposed waivers).
+memory-image compare, **53/53 BPU** (full-trap), 56/56 ISA (full-trap, 0 mismatches),
+**sweep dmem 318/318 (6×53) + imem 288/288 (6×48) + imem 24/24 (6×4 новых)**, A-016/A-035/A-028 directed.
+Модель покрытия 13 CG реализована (`bp_cov_pkg.sv`); merged xcrg на **67 прогонах** (49 обычных +
+18 специальных: 12 прежних + 6 on-бенчмарков; 58 уникальных hex, stress исключён) даёт **704/962 = 73.18% бинов** (score 85.799;
+adjusted 704/824 = **85.4%**), **138 proposed waivers** (130 цикла 1 — вкл. 1 валидный `x_rvc_pc1_class` после отзыва 5-бин обоснования; 3 цикла 2: CG-05
+`cp_wrong_path_update.yes`, CG-08 `x_stall_flush dmem×yes`, CG-11 `late×clean`; + 2 цикла 4:
+CG-06 `x_reason_occ (pred_head_taken, steer_misfetch)×q0` — head-redirect требует
+`bp_instr_consumed ⇒ q_ocpd_h≥1`) + **120 remaining**;
+M2-цель ≥95% по CG-01..07/09/11..13 достигнута при принятии waivers для CG-01..07/11..13
+(CG-02/03 100%, CG-04 95.5%, CG-06 97.9%), кроме CG-09 default-run (38.7%; config-matrix
+31/34 = 100% при 3 waivers); CG-10 41/136 (`-a` 44/136; off 59/136) — M5; B10 trace replay; CG-09 config-matrix merged
+(13 сборок) = 31/34 (3 structural — proposed waivers).
 Закрыто в цикле 2: CG-07 все 5 remaining (`bpu_alias_mix`), CG-03 `jalr×none`
 (`bpu_jalr_static`), CG-02 `cond_rvi×steer_misfetch` + CG-06 `steer_misfetch×p0`
 (`bpu_misfetch_rvi`), CG-06 `exu_ret/trap/flush × exu_and_bpu` (`bpu_redirect_prio`),
 `trap×p2` (`bpu_trap_p2`), CG-11 `late` 4/5 (`+LATE_RESET_AT_END` прогоны).
 Цикл 3 (I-side wait TB fix + `bpu_ras_imemwait`/`bpu_ras_imem_dmemwait`): закрыто
-6 бинов (CG-04 +2, CG-08 +2, CG-12 +2; CG-12 13/13); remaining 165→159; 56 прогонов. M5 in-scope: P01–P05/P08, cycles −20.32% vs BPU-off, CG-10 17/136; M6:
-config matrix 52/52 PASS (48-test re-run), code coverage 104/104, BPU line 95.35/branch 95.12/expr 92.45/toggle 49.10,
+6 бинов (CG-04 +2, CG-08 +2, CG-12 +2; CG-12 13/13); remaining 165→159; 56 прогонов.
+Цикл 4 (4 directed-теста: `bpu_redirect_occ`, `bpu_trap_q0`, `bpu_trap_q4`, `bpu_misfetch_occ`):
+закрыто 7 бинов CG-06 (`exu_indirect×q4`, `trap×q0`, `trap×q4`, `flush×q1`, `flush×q3`,
+`steer_misfetch×{q2,q3}`), 2 бина перенесены в proposed waivers (137→139, исторически), remaining 159→150;
+CG-06 95/122, score 89.09, **95/97 = 97.9%**; CG-08 36/39, 36/37 = 97.3% (remaining `imem×yes`).
+Цикл 5: model fix `f2_high = head_pc[1]` закрыл CG-02 `x_high_class` (74→77/92, remaining 0,
+16/16); `bpu_overlap_rvi` закрыл CG-03 `x_btb_action_class update×{cond_rvi,jal,call}`
+(119→122/181, remaining 0) и CG-04 `rvi×p1×btb_safe` (63→64/74); 6 on-бенчмарков
+(`wl_loops..wl_mix`) + реальные base для 3 plain-прогонов закрыли CG-10 17→41/136
+(`-a` stress → 44/136; отдельный off-merge → 59/136). Итог: **704/962 = 73.18%**, score
+**85.799**, 138 proposed waivers, 120 remaining (CG-02 0, 03 0, 04 3, 06 2, 08 1, 09 19, 10 95),
+adjusted 704/824 = 85.4%; 67 прогонов, 53 теста, 58 уникальных hex. Прежнее 5-бин
+обоснование `x_rvc_pc1_class` отозвано (per-word BTB counterexample), валидный waiver —
+`rvi×p0×rvclo_low`; W1/W2 — proposed waivers (см. `bp_coverage.md`).
+M5 in-scope: P01–P05/P08, cycles −20.32% vs BPU-off, **CG-10 41/136** (`-a` 44/136; off 59/136); M6:
+config matrix 52/52 PASS (48-test re-run; сейчас 53 теста), code coverage 104/104 (48 BPU-срез, не перезапускался), BPU line 95.35/branch 95.12/expr 92.45/toggle 49.10,
 FSM не измерен; targets §5.3 не полностью достигнуты. Formal M4: листовые
 FV-001..006/013 доказаны unbounded на малых конфигурациях (RAS 2/4/8; `P_DEPTH=2` — артефакт
 Yosys, не RTL), FV-012 partial; в целевом `CFG_RV32IMC_MAX` IFU-интеграция FV-007/008/009(IFU)/

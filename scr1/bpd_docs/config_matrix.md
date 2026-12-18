@@ -34,6 +34,12 @@ BPU default). The 48 hex images under `scr1/build/bpu_tests` reproduce
 byte-for-byte from HEAD with `sim/build_bpu_tests.sh` (system
 `riscv64-unknown-elf-gcc` 13.2.0).
 
+**Current-set note:** the 48-test BPU set used by the M6 matrix/codecov re-run (`9232b25`)
+was later extended to **53 tests** (cycles 4–5: `bpu_redirect_occ`, `bpu_trap_q0`, `bpu_trap_q4`,
+`bpu_misfetch_occ`, `bpu_overlap_rvi`; 67-run default coverage closes CG-06/CG-02/CG-03/CG-04/CG-10
+bins — see `bp_coverage.md`). The 52-config matrix and codecov were not re-run after cycles 4–5;
+full release re-run remains condition (f).
+
 **TB memory-model note:** after the M6 re-run, `1d5d84d` added the TB copy
 `tb/uvm/core/scr1_memory_tb_ahb.sv` (I-side `imem_hready` fix; default `FFFFFFFF` is
 bit-identical because ack is always 1) and switched the build scripts to it. The 48-test

@@ -29,6 +29,12 @@ internal X benign). RTL `scr1/src/**`, общие доки, `tb_top.sv`, `run_co
 X-монитора с машинным гейтом по всему набору и отчёта; `CFG-14` числился «Not run»
 в [`config_matrix.md`](config_matrix.md), а T-C29 — «Open».
 
+**Current-set note:** the X-sweep was performed on the **48-test BPU set** (47/48 hex,
+`bpu_stress` excluded); cycles 4–5 later extended the set to **53 tests** and the X-sweep was
+not re-run. `bpu_stress` now passes core UVM with `TEST_TIMEOUT_NS=4000000` (`run_cov.sh -a`),
+but remains outside the 54-run X-sweep. The 2 I-side wait specials are in the 67-run coverage
+default, not in the 54-run X-sweep.
+
 **Что означает CFG-14.** По плану (`BPU-CFG-14`): all-on конфигурация
 (1/1/1/1/1/1/1: BTFN+BHT+BTB+RAS+IBTB+RVIUN+RVCLO, размеры 1024/256/64/4, очередь 4) в
 4-state xsim, «directed set in 4-state mode» + X monitor. Отдельной сборки CFG-14 не

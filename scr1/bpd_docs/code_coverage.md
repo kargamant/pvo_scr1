@@ -24,7 +24,10 @@ extra tests/TB hooks and/or waivers (§6).
 | `scr1/bpd_docs/code_coverage.md` | this report |
 
 No RTL (`scr1/src/**`), no tests and no code-coverage scripts were modified by this
-re-run (the only edit to `run_codecov.sh` is a comment: 48 BPU default). **Scope note:**
+re-run (the only edit to `run_codecov.sh` is a comment: 48 BPU default). **Current-set note:**
+cycles 4–5 later extended the BPU set to **53 tests** (`bpu_redirect_occ`, `bpu_trap_q0`,
+`bpu_trap_q4`, `bpu_misfetch_occ`, `bpu_overlap_rvi`); codecov was not re-run on that set
+(104/104 = 48 BPU + 56 ISA) — a full codecov re-run remains open (M6). **Scope note:**
 all numbers below are from the real run on the committed tree at HEAD `2af5a7b`
 (2026-12-18): **104 tests = 48 BPU tests (36 directed + 12 random, including all 7
 round-2 tests) + 56 ISA tests**, **104/104 L2 PASS** (logs in

@@ -690,13 +690,13 @@ and at least one hit coverage bin. Method follows from the listed test and §4.3
 | BPU-TP-043 | P1 | F-016/F-018 | Redirect target: taken -> actual target; not-taken -> sequential; RVC +2/+4 | T-B11, T-C02..C05 | CG-06 |
 | BPU-TP-044 | P1 | F-017 | EXU redirect priority over predictor redirect/steer in same cycle | T-B08, T-B11, T-C14..25 | CG-06 |
 | BPU-TP-045 | P1 | F-018 | No duplicate/missing instruction after redirect; shadow PC remains consistent | T-B08, T-C11, T-C14..25 | CG-06 |
-| BPU-TP-046 | P1 | F-018/F-021 | Redirect during stall/queue-full; fetch backpressure handled | T-B08, T-C27 | CG-06/08 |
+| BPU-TP-046 | P1 | F-018/F-021 | Redirect during stall/queue-full; fetch backpressure handled | T-B08, T-C27, T-C28 | CG-06/08 |
 | BPU-TP-047 | P1 | F-020 | RVC branch at low (pc[1]=0) and high (pc[1]=1) halfword | T-B06, T-C02, T-C04, T-C05 | CG-01/08 |
 | BPU-TP-048 | P1 | F-020 | 32-bit transfer straddling fetch-word boundary (pc[1]=1) | T-B06, T-C03 | CG-01/08 |
 | BPU-TP-049 | P1 | F-020/F-021 | Entered-high: fetch word entered at upper halfword after redirect | T-B06, T-C05 | CG-08 |
 | BPU-TP-050 | P1 | F-020 | Target alignment 2 vs 4 bytes accepted for control transfers | T-B06, T-C04, T-C05 | CG-01/02 |
-| BPU-TP-051 | P1 | F-021 | IFU queue depth 2 and 4: occupancy, full, flush | T-B06, T-B08, T-C27 | CG-08 |
-| BPU-TP-052 | P1 | F-021 | Fetch stall (memory wait) during prediction/steer/redirect | T-C27, T-B12 | CG-08 |
+| BPU-TP-051 | P1 | F-021 | IFU queue depth 2 and 4: occupancy, full, flush | T-B06, T-B08, T-C27, T-C28 | CG-08 |
+| BPU-TP-052 | P1 | F-021 | Fetch stall (memory wait) during prediction/steer/redirect | T-C27, T-B12, T-C28 | CG-08 |
 | BPU-TP-053 | P1 | F-022 | Reset: POR and mid-operation; clean state; X-free; no stale state | T-B01, T-B09, T-C29 | CG-11 |
 | BPU-TP-054 | P1 | F-019 | Traps/exceptions: ecall/ebreak/illegal/misaligned/fence; epc/cause; no training | T-C26, T-C30 | CG-12 |
 | BPU-TP-055 | P1 | F-023 | Config: BPU off == baseline; BTFN-only; BHT-only; BTB-only; RAS-only; full | T-B11, T-P09, matrix runs | CG-09 |
@@ -787,9 +787,9 @@ report, not in this baseline.
 | BPU-T-C14..C25 | `bpu_rand1..12.S` | 12 random self-terminating control-flow programs | all | ISS lock-step | P1 | Implemented (verified) |
 | (extra) | `bpu_alias_loop.S`, `bpu_misfetch.S`, `bpu_trap.S`; 13 coverage-directed (`bpu_callret_kinds`, `bpu_alias_deep`, `bpu_trap_ebreak/illegal_*`, `bpu_trap_misalign_*`, `bpu_fencei`, `bpu_reset_trained/steered`) | runtime alias loop; A-016 steer-misfetch; trap/illegal/misaligned; RAS kinds/deep alias; mid-run reset | F-012/019/020/022 | ISS full-trap + SVA | P1 | Implemented (verified) |
 | BPU-T-C26 | ISA pre-tests (56) | standard RISC-V ISA incl. traps/illegal/misaligned | F-019/024 | ISS lock-step | P1 | Implemented (56/56 verified) |
-| BPU-T-C27 | wait-state sweep | 48 programs × 6 dmem patterns + 48 × 6 imem patterns | F-021/024 | ISS lock-step | P1 | Implemented: **dmem 288/288 + imem 288/288** full-trap + memory; I-side TB `imem_hready` fix (`1d5d84d`); core `+IMEM_STALL` PASS, A-028 hold exercised |
-| BPU-T-C28 | UVM core env | directed/random programs through UVM env | all | ISS scoreboard | P1 | Implemented: **48 programs (36 directed + 12 random)** verified in core UVM/coverage (56 прогонов: 44 обычных + 12 специальных) + L2 full-trap (48/48); cycle 2 added `bpu_alias_mix`, `bpu_jalr_static`, `bpu_wrong_path_ras`, `bpu_rvclo_odd`, `bpu_misfetch_rvi`, `bpu_redirect_prio`, `bpu_trap_p2`; cycle 3 I-side wait specials; C29 sim closed; C31 open |
-| BPU-T-C29 | 4-state X run | programs in xsim (4-state), X monitor | F-022 | X monitor | P1 | Implemented: `run_x4.sh`/`bp_x_leaf_tb.sv`/`x4_core_hook.svh`; L1 X-bench 130/0; core all-on 54/54 (47/48 tests, `bpu_stress` excluded), 1 399 905 X-check, xfail=0; CFG-14 executed; formal 4-state (FV-012) open — [`x4_xcheck.md`](x4_xcheck.md) |
+| BPU-T-C27 | wait-state sweep | 53 programs × 6 dmem patterns + 48 × 6 imem patterns + 4×6 imem subset (cycle 4) | F-021/024 | ISS lock-step | P1 | Implemented: **dmem 318/318** (6×53) + **imem 288/288** (6×48) + **imem 24/24** (6×4 new tests) full-trap + memory; I-side TB `imem_hready` fix (`1d5d84d`); core `+IMEM_STALL` PASS, A-028 hold exercised; `x_stall_flush imem×yes` остаётся remaining |
+| BPU-T-C28 | UVM core env | directed/random programs through UVM env | all | ISS scoreboard | P1 | Implemented: **53 programs (41 directed + 12 random)** verified in core UVM/coverage (**67 прогонов**: 49 обычных + 18 специальных, 58 уникальных hex) + L2 full-trap (**53/53**); cycles 2/4/5 added `bpu_alias_mix`, `bpu_jalr_static`, `bpu_wrong_path_ras`, `bpu_rvclo_odd`, `bpu_misfetch_rvi`, `bpu_redirect_prio`, `bpu_trap_p2`; cycle 3 I-side wait specials; cycle 4 added `bpu_redirect_occ` (exu_indirect×q4, flush×q1/q3), `bpu_trap_q0` (trap×q0), `bpu_trap_q4` (trap×q4), `bpu_misfetch_occ` (steer_misfetch×q2/q3); cycle 5: `bpu_overlap_rvi` (CG-03 update×{cond_rvi,jal,call}; CG-04 rvi×p1×btb_safe), model fix `f2_high` (CG-02 77/77), 6 on-бенчмарков (CG-10 41/136; `-a` 44/136; off 59/136); CG-06 95/122 = 97.9% при 25 waivers; CG-02/03 100%, CG-04 95.5%, CG-10 30.1%; C29 sim closed; C31 open |
+| BPU-T-C29 | 4-state X run | programs in xsim (4-state), X monitor | F-022 | X monitor | P1 | Implemented: `run_x4.sh`/`bp_x_leaf_tb.sv`/`x4_core_hook.svh`; L1 X-bench 130/0; core all-on 54/54 (47/48 tests на 48-наборе, `bpu_stress` excluded; циклы 4–5 не перезапускали X-sweep; сейчас 53 теста), 1 399 905 X-check, xfail=0; CFG-14 executed; formal 4-state (FV-012) open — [`x4_xcheck.md`](x4_xcheck.md) |
 | BPU-T-C30 | trap/exception directed | branch+trap/ecall sequences, epc/cause, no training | F-019 | ISS lock-step | P1 | Implemented (bpu_trap + 56 ISA traps + ebreak/illegal/misaligned directed) |
 | BPU-T-C31 | interrupt tests | timer/external interrupt during prediction | F-019 | ISS lock-step | P2 | Open issue OI-03 (P2) |
 | BPU-T-C32 | mid-run / late reset test | reset injected during active loop or after program completion | F-022 | ISS/PASS | P2 | Implemented hooks `+MID_RESET_AT_CYCLE/LEN` (`bpu_reset_early/trained/steered/midclean`) и **`+LATE_RESET_AT_END`** (`bpu_late_trained=bpu_fencei`, `bpu_late_steered=bpu_safe`); CG-11: `late`, `warm×late`, `late×trained`, `late×steered` закрыты; `late×clean` — proposed waiver (20/25 covered, 0 remaining) |
@@ -1265,8 +1265,8 @@ must not be used to bypass an S1/S2 defect.
 | `OI-04` | Block-level UVM environment (`tb/uvm/bp`), RM-01 and tests B01–B16 to be implemented | Verification | Implemented (M1/M2) |
 | `OI-05` | Formal properties/miters (BHT, BTB, IBTB, RAS, steer classes, arbiter, IFU/EXU) to be implemented | Verification | Partial (M4): leaf FV-001..006/013 proven (RAS 2/4/8); target IFU FV-007/008/009(IFU)/011/014 bounded PASS depth 6..10 (covers 13/13 depth 10); FV-010 + EXU-side FV-009/F-018/F-019 bounded PASS depth 4/5 (covers 29/29, 5/5 mutations; not unbounded); default sizes/4-state/FV-016/F-014 safe-class/A-env-1..7/A-exu-1..5 open |
 | `OI-06` | SVA suite (BPU-A-001..036) to be implemented | Verification | Implemented (36 IDs, 0 failures) |
-| `OI-07` | Final memory image compare and end-of-test memory compare to be implemented | Verification | Implemented (full-trap L2: 48/48 + 56/56 memory images identical) |
-| `OI-10` | M2 exit metric ambiguity: plan §12.1 says ≥95% for CG-01..07/09/11..13 without specifying xcrg `Coverage Score` (CP/cross average) vs explicit bin coverage; under approved waivers. Needs lead/owner decision and plan clarification (change order if needed) | Verification lead / owner | Open (decision); current evidence reports both metrics (**666/962 bins = 69.23%**; adjusted **666/825 = 80.7%** with **137 proposed waivers / 159 remaining**; xcrg Score **83.556**; CG-09 config-matrix merged 31/34 with 3 structural proposed waivers; A-035/A-028 закрыты, I-side wait TB fix) |
+| `OI-07` | Final memory image compare and end-of-test memory compare to be implemented | Verification | Implemented (full-trap L2: 53/53 + 56/56 memory images identical) |
+| `OI-10` | M2 exit metric ambiguity: plan §12.1 says ≥95% for CG-01..07/09/11..13 without specifying xcrg `Coverage Score` (CP/cross average) vs explicit bin coverage; under approved waivers. Needs lead/owner decision and plan clarification (change order if needed) | Verification lead / owner | Open (decision); current evidence reports both metrics (**704/962 bins = 73.18%**; adjusted **704/824 = 85.4%** with **138 proposed waivers / 120 remaining**; xcrg Score **85.799**; CG-06 95/97 = 97.9% при 25 waivers; CG-02/03 100%, CG-04 95.5%; CG-09 config-matrix merged 31/34 with 3 structural proposed waivers; CG-10 41/136 (`-a` 44/136; off 59/136); A-035/A-028 закрыты, I-side wait TB fix; циклы 4–5 — 5 directed-тестов, 67-прогон) |
 | `OI-08` | Coverage implementation tooling: native SFC where available; procedural bin counters otherwise | Verification | Open |
 | `OI-09` | RAS flush/restore improvement candidate for a future release (flush or snapshot/restore on EXU redirect) | Design owner | Candidate (future release) |
 
@@ -1458,6 +1458,10 @@ stated; transitions are unordered unless noted; illegal bins are explicitly `ign
 - `cp_in_trap` : {no, yes} (2)
 - crosses: `cp_reason × cp_priority` (24), `cp_reason × cp_target_align` (16),
   `cp_reason × cp_pc_offset` (16), `cp_reason × cp_queue_occ` (40)
+- цикл 4: закрыты `exu_indirect×q4`, `trap×q0`, `trap×q4`, `flush×q1`, `flush×q3`,
+  `steer_misfetch×{q2,q3}`; `(pred_head_taken,steer_misfetch)×q0` — proposed waiver
+  (head-redirect требует `bp_instr_consumed ⇒ q_ocpd_h≥1` в целевом `CFG_RV32IMC_MAX`);
+  remaining 2: `steer_misfetch×q4`, `steer_misfetch×halfword` (см. `bp_coverage.md`)
 
 **BPU-CG-07 `cg_alias`** (sampled per branch site with concurrent aliasing)
 - `cp_btb_same_idx_branches` : {1, 2, 3, >=4} (4)
@@ -1476,6 +1480,9 @@ stated; transitions are unordered unless noted; illegal bins are explicitly `ign
 - `cp_pc_offset` : {0, 2} (2) ; `cp_flush_while_full` : {no, yes} (2)
 - crosses: `cp_queue_occ × cp_entered_high` (10), `cp_stall × cp_flush_while_full` (6),
   `cp_pc_offset × cp_cross_word` (4)
+- `x_stall_flush`: `imem×no`/`none×*` закрыты; `dmem×yes` — proposed waiver;
+  `imem×yes` — remaining (не доказан структурно; max `q_ocpd_h=7` на redirect в
+  `bpu_imemflush` под `+IMEM_STALL`)
 
 **BPU-CG-09 `cg_config`** (sampled at test/config start and on config change)
 - `cp_bpred` {off,on}; `cp_dynamic` {off,on}; `cp_ras` {off,on}; `cp_btb` {off,on}
