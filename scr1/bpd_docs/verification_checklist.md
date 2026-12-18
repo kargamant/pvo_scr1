@@ -4,7 +4,7 @@
 |---|---|
 | **Plan** | [`verification_plan.md`](verification_plan.md) Rev. 1.1 (CO-01), §12.1–12.3 |
 | **Report** | [`verification_report.md`](verification_report.md) |
-| **Baseline / commit** | `bpd@8b25359` / data/verification commit `0e6c52c` (formal EXU `e733db5`; RTL `scr1/src/**` не изменён); отчёт/checklist обновлены следующим коммитом |
+| **Baseline / commit** | `bpd@8b25359` / data/verification commit `914889b` (M6 re-run `9232b25`; I-side `1d5d84d`; X-sweep fix `5312897`; formal EXU `e733db5`; RTL `scr1/src/**` не изменён); отчёт/checklist обновлены следующим коммитом |
 | **Дата** | 2026-12-18 |
 | **Статус** | **NOT SIGNED OFF — DO NOT SIGN OFF** |
 
@@ -20,8 +20,8 @@
 - [x] Core predictor harness: 0 mismatches на обязательных программах; RM-01 сверяет BHT/BTB/IBTB/RAS, head, steer, redirect — §4.1; [`bp_pred_harness.md`](../tb/uvm/bp/docs/tb/bp_pred_harness.md)
 - [x] SVA 36/36 ID реализованы, 0 failures в обязательных прогонах; A-016 `bpu_misfetch` hits=1 — §4.2.2; [`assertions.md`](../tb/uvm/bp/docs/assertions.md)
 - [ ] **Functional coverage 100% бинов или одобренные waivers**: 666/962 = 69.23% (adjusted 666/825 = 80.7%); 137 proposed waivers **не одобрены** (134 + 3 structural CG-09 cross); 159 remaining (default 56-прогон) — §4.2.1; [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md)
-- [ ] **M2-цель ≥95% (CG-01..07, 09, 11..13)**: CG-01/CG-13 = 100% при принятии 5+3 waivers; CG-05 100% (8 waivers), CG-07 100% (6 waivers), CG-11 100% (5 waivers, 20/25); CG-02 96.1% (15 waivers), CG-03 97.5% (59 waivers); CG-04 92.4%, CG-06 88.9%, CG-09 38.7% default-run / **31/34 = 91.2% config-matrix merged** (31/31 = 100% при 3 structural waivers), CG-12 84.6% — ниже 95% — §4.2.1, §4.6.2
-- [ ] **Определить метрику M2** (Score vs бины): по xcrg Score ≥95% только CG-13 (95.62; CG-07 94.64); по бинам adjusted ≥95% при принятии waivers — CG-01/02/03/05/07/11/13; нужно решение lead/owner — §4.2.1, §5.5
+- [ ] **M2-цель ≥95% (CG-01..07, 09, 11..13)**: CG-01/CG-13 = 100% при принятии 5+3 waivers; CG-05 100% (8 waivers), CG-07 100% (6 waivers), CG-11 100% (5 waivers, 20/25), **CG-12 13/13 = 100%**; CG-02 96.1% (15 waivers), CG-03 97.5% (59 waivers), **CG-04 95.5% (8 waivers)**, CG-08 97.3% (вне M2); CG-06 88.9%, CG-09 38.7% default-run / **31/34 = 91.2% config-matrix merged** (31/31 = 100% при 3 structural waivers) — ниже 95% — §4.2.1, §4.6.2
+- [ ] **Определить метрику M2** (Score vs бины): по xcrg Score ≥95% только CG-13 (95.62; CG-07 94.64); по бинам adjusted ≥95% при принятии waivers — CG-01/02/03/04/05/07/11/12/13 (CG-12 без waivers); нужно решение lead/owner — §4.2.1, §5.5
 
 **Итог M2: OPEN.** Закрыть 159 remaining и/или approve 137 waivers, либо change order по цели.
 CG-09 config-matrix merged 31/34 (0 reachable remaining; 3 structural — proposed waivers), но
@@ -35,10 +35,10 @@ waivers не одобрены, остальные CG и общий remaining н�
 - [x] Wait-state sweep: **dmem 288/288 + imem 288/288 PASS** (6×48 каждый), full-trap + memory; I-side TB `imem_hready` fix (`1d5d84d`) — §4.3
 - [x] A-016 `bpu_misfetch` hits=1; A-035 directed gap закрыт (`bpu_rvclo_odd`, `A035[unaligned]=1`); B12 1M PASS (12 355 091) — §4.2.2, §4.3
 - [x] Core UVM coverage-прогон: **56/56 PASS** (0 UVM errors, 0 SVA failures, 0 mismatches; 666/962, score 83.556) — §4.3
-- [x] **C29 / CFG-14 / TP-057** — X-injection sweep `run_x4.sh`: L1 130/0, core all-on 54/54 (47/48 тестов, `bpu_stress` исключён), 1 383 631 X-check, xfail=0 — [`x4_xcheck.md`](x4_xcheck.md)
+- [x] **C29 / CFG-14 / TP-057** — X-injection sweep `run_x4.sh` (per-run `xsim.dir`, plusarg-гейт): L1 130/0, core all-on 54/54 (47/48 тестов, `bpu_stress` исключён), X-монитор `xfail=0` — [`x4_xcheck.md`](x4_xcheck.md)
 - [ ] **C31 / B10** — interrupts (OI-03, P2); trace replay (P2, не реализован) — §4.3, §6.2
 - [x] **IMEM wait-state в core** — работает после TB `imem_hready` fix; `+IMEM_STALL` PASS, `req_no_ack>0`; L2 imem 288/288 — §4.3
-- [x] **A-028 hold-ветка** — exercised (I-side wait; `req_no_ack=471..14604`, fails=0; свойство допускает next-cycle redirect/stop) — §4.2.2
+- [x] **A-028 hold-ветка** — exercised (I-side wait; `req_no_ack>0`: `bpu_safe` 473, `bpu_ras` 136/124, burst 14604; fails=0; свойство допускает next-cycle redirect/stop) — §4.2.2
 - [ ] **4-state X формально не доказан** (formal 2-state; FV-012) — §4.2.2, §4.4 (A-035/A-028 закрыты)
 - [ ] **RAS flush** — принятое ограничение A-05/OI-09 (не дефект; зафиксировать в release notes) — §4.3, §5.3
 

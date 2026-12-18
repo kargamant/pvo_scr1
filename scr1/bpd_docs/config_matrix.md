@@ -401,7 +401,7 @@ config), `BPU_COV_CG id=CG-09 … samples=1`.
 | TP-056 (BHT 16/128/1024/4096, BTB 16/64/256, RAS 2/4/8, queue 2/4) | **Closed for build+smoke+directed+key micro** | CFG-10/09/01/11 (BHT), CFG-10/09/01 (BTB), CFG-10/01/RAS8 (RAS), CFG-12/01 (queue); RAS 2/4/8 also formal FV-006; not every value × 48-test suite (only key configs run full 48) |
 | TP-060 (sweet spot 128/64/64/4, gshare off) | **Closed** | CFG-09 cycles identical to CFG-01 on all 7 workloads; −20.32% p0 agg vs CFG-02 |
 | CG-09 | **31/34 config-matrix merged** (all size/queue/RAS + 5 off CP + 6 reachable crosses; 3 structural crosses remain as proposed waivers, not approved) | §3.6; re-run 13/13 PASS (6 all-on + CFG-02..08), all-on `sva_state=full`, RM-01 0 mismatches; merged 31/34; default 56-run stays 12/34 |
-| CFG-14 (4-state xsim) | **Executed (sim)** | `run_x4.sh` all-on 4-state X-injection: 54/54 PASS, 47/48 тестов (`bpu_stress` исключён), 1 383 631 X-check, xfail=0; [`x4_xcheck.md`](x4_xcheck.md); формальный 4-state открыт |
+| CFG-14 (4-state xsim) | **Executed (sim)** | `run_x4.sh` all-on 4-state X-injection: 54/54 PASS, 47/48 тестов (`bpu_stress` исключён), 1 399 905 X-check, xfail=0; [`x4_xcheck.md`](x4_xcheck.md); формальный 4-state открыт |
 | CFG-16 (no-decode, F18) | **Excluded** | known incompatibility F18; not built |
 | CFG-15 (37 combos) | **Closed for build + 6-test directed** | all 37 combos build+smoke+directed PASS; full 48-test/ISA regression per combo not run (plan requires build+smoke+directed) |
 | CFG-13 (RVC off) | **Closed for 24 RVC-free tests** | 24/24 PASS on the 48-test re-run; 22 `c.*` sources + `bpu_misfetch`/`bpu_misfetch_rvi` (RVC high-half word) excluded by construction; full 48 not applicable |

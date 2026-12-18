@@ -4,7 +4,7 @@
 |---|---|
 | **Scope** | 56 self-checking RISC-V ISA pretests (`rv32ui` / `rv32mi` / `rv32um` / `rv32uc`) |
 | **Plan refs** | §4.3 T-C26, §12.1 M3; BPU-F-019/024 (L2 architectural equivalence) |
-| **Result** | **56/56 PASS, 0 mismatches, 0 failed memory compares**; BPU L2 regression **41/41 PASS** (full-trap + memory; 28 старых + 13 новых directed) |
+| **Result** | **56/56 PASS, 0 mismatches, 0 failed memory compares**; BPU L2 regression **41/41 PASS** на момент `484eee4` (28 старых + 13 directed); текущий набор расширен до **48/48** (L2 full-trap + memory, `0e6c52c`/`914889b`) |
 | **Verified build** | ISS/scripts committed in `02f6327`; ISA 56/56 and BPU 41/41 verified at `484eee4`; RTL baseline unchanged (`scr1/src/**` untouched) |
 | **Toolchain** | `riscv-none-elf-gcc` 15.2.0 (xpack), riscv-tests at `5f8a4918c6482e65c67a2b7decd5c2af3e3fe0e5` |
 

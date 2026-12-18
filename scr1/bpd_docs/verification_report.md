@@ -26,7 +26,7 @@
 | ISA (T-C26) | **56/56 PASS**, 14 592 инструкции, 68 trap-записей, 0 mismatches, 56/56 memory | MET |
 | Wait-state sweep (T-C27) | **dmem 288/288 + imem 288/288** — 6 паттернов × 48 каждый, full-trap + memory; I-side TB `imem_hready` fix; A-028 hold-ветка exercised | MET |
 | Functional coverage | **666/962 = 69.23%** бинов (56 прогонов), xcrg Score 83.556; adjusted 666/825 = **80.7%**; **137 proposed waiver (не одобрены) + 159 remaining** | **OPEN** |
-| SVA (L3) | 36/36 ID, **0 failures** в обязательных прогонах; A-016 hits=1; **A-028 hold-ветка exercised** (I-side wait; `req_no_ack=471..14604`, fails=0; свойство исправлено: next-cycle redirect/stop легален); **A-035 directed gap закрыт** (`bpu_rvclo_odd`, `unaligned=1`) | MET (cover fallback) |
+| SVA (L3) | 36/36 ID, **0 failures** в обязательных прогонах; A-016 hits=1; **A-028 hold-ветка exercised** (I-side wait; `req_no_ack>0`: `bpu_safe`=473, `bpu_ras`=136/124, `IMEM_STALL=1`=14604; fails=0; свойство исправлено: next-cycle redirect/stop легален); **A-035 directed gap закрыт** (`bpu_rvclo_odd`, `unaligned=1`) | MET (cover fallback) |
 | Formal (M4) | FV-001..006/013 **PROVEN unbounded** (малые конфигурации); FV-012 partial; IFU FV-007/008/009(IFU)/011/014 **bounded PASS depth 6..10** (covers 13/13 depth 10); **FV-010 bounded PASS** (EXU harness depth 4/5, covers 29/29, 5/5 mutations; не unbounded) + EXU-side FV-009/F-018/F-019; default sizes/4-state/FV-016 target-mismatch open | **OPEN** |
 | Performance (M5) | P01–P05 Δcycles **−20.32%**, +stress **−23.98%**; IPC 0.615→0.771; MPKI 61.8; dir accuracy 77.3% vs 29.6% always-NT; 7/7 быстрее; P08 идентичен | MET (in-scope) |
 | Config matrix (M6) | **52/52 build+smoke PASS** (48-тестовый набор, re-run `9232b25`); CFG-01/02/09/12 48/48, CFG-13 24/24 RVC-free, прочие 10/10, 37 комбинаций 6/6; CFG-09 == CFG-01 | MET (оговорки) |
@@ -49,7 +49,7 @@ FV-014 safe-class; 4-state X; утверждение assumptions A-env-1..7/A-ex
 MC/DC не измерен); waiver/exclusion-файл не утверждён; CFG-14 выполнен в 4-state xsim
 (`run_x4.sh`, 54/54, 47/48 тестов, `bpu_stress` исключён) — формальный 4-state остаётся
 открыт; CFG-15 — 6 directed на комбинацию; P09 full deferred; CFG-12 queue 2 — waiver не одобрен.
-(4) **M3:** C29/CFG-14/TP-057 закрыты на уровне 4-state симуляции (`run_x4.sh`; 1 383 631
+(4) **M3:** C29/CFG-14/TP-057 закрыты на уровне 4-state симуляции (`run_x4.sh`; 1 399 905
 X-проверка, xfail=0), I-side wait-state и A-028 закрыты (TB `imem_hready` fix; L2 imem
 288/288; `req_no_ack>0`), A-035 directed gap снят; остаются C31 (interrupts, OI-03, P2),
 B10 (trace replay, P2), формальный 4-state (FV-012) и RAS flush — A-05/OI-09.
@@ -80,13 +80,13 @@ L4 formal, L5 performance, L6 config.
 
 ### 2.2 Baseline and hygiene
 
-- `git diff 8b25359 -- scr1/src` на `0e6c52c`/`b15de4d` пуст; RTL не изменялся. Build-local копии RTL —
+- `git diff 8b25359 -- scr1/src` на `914889b`/`5312897` пуст; RTL не изменялся. Build-local копии RTL —
   только BPU-off baseline (`src_off`, 7 enable-макросов, diff сохранён) и config matrix (патч
   только `scr1_arch_description.svh`); репозиторный RTL не тронут.
 - Существующие тесты/скрипты/доки не переписывались; новые артефакты — отдельные файлы. Автор
   один, соавторов нет.
 - На момент финальной синхронизации рабочее дерево чистое; отчёт/checklist закоммичены
-  (`eddb118`, `b15de4d`; настоящая редакционная правка — следующим коммитом). RTL/тесты/
+  (`eddb118`, `b15de4d`, `d7f4411`; финальная правка — следующим коммитом). RTL/тесты/
   скрипты не затронуты; release commit и clean-tree прогон — условие (f) §7.4.
 - Результаты собраны на разных коммитах при неизменном RTL; привязка — `verification_commit.txt`,
   `cfg_manifest.txt`, логи. Однокоммитный регресс на release tree ещё не выполнялся.
@@ -123,7 +123,7 @@ RM-01↔RM-02 **не документированы** — открытый пу�
 | Coverage model/merge | `bp_cov_pkg.sv`, `core/run_cov.sh`, xcrg | 13 CG / 84 CP / 39 cross / 962 бина; событийное сэмплирование; bin-таблица отдельно от Score | `./scr1/tb/uvm/core/run_cov.sh -o /tmp/uvm_cov -w /tmp/cov_work`; [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md) |
 | Config matrix | `sim/run_cfg.sh`, `sim/run_cfg_cg09.sh` | 52 конфигурации: build-local патч, strict L2, micro sweep; CG-09 core UVM/xsim (13 конфигов: all-on + off CFG-02..08, merged 31/34) | [`config_matrix.md`](config_matrix.md); `bash scr1/sim/run_cfg.sh -p 4 -j 5` (prerequisite: один раз `run_perf.sh`); `bash scr1/sim/run_cfg_cg09.sh -p 3` |
 | Performance | `sim/run_perf.sh`, `sim/tests/benchmarks/perf/` | P01–P05, lfsr, `bpu_stress`; BPU-on/off; self-check, ISS, memory, determinism | [`performance.md`](performance.md); `bash scr1/sim/run_perf.sh` |
-| Code coverage | `sim/run_codecov.sh`, `codecov_report.py`, `scr1_ahb_wrapper_cov.c` | Verilator 5.055 line/branch/expr/toggle на 97 L2 | [`code_coverage.md`](code_coverage.md); `bash scr1/sim/run_codecov.sh --with-isa` |
+| Code coverage | `sim/run_codecov.sh`, `codecov_report.py`, `scr1_ahb_wrapper_cov.c` | Verilator 5.055 line/branch/expr/toggle на 104 L2 (48 BPU + 56 ISA; re-run `9232b25`) | [`code_coverage.md`](code_coverage.md); `bash scr1/sim/run_codecov.sh --with-isa` |
 
 **Инструменты:** xsim 2023.2 (UVM/SVA/SFC/xcrg; `--relax` для baseline IFU, RTL не менялся);
 Verilator 5.055 (L2/perf/config/codecov; 2-state, не эталон SVA/SFC); formal — Yosys 0.71
@@ -153,13 +153,14 @@ Verilator 5.055 (L2/perf/config/codecov; 2-state, не эталон SVA/SFC); fo
 
 Источник: `scr1/build/uvm_cov/cov_work/` (`report/cov_summary.txt`,
 `report/xcrg_func_cov_report.txt`, `tests.list`, `logs/`); 7 новых тестов и late-reset hook
-добавлены в `0e6c52c`; merged-прогон воспроизведён на HEAD `b15de4d` (`56/56 PASS`,
-`666/962`, score `83.556`; RTL идентичен `bpd@8b25359`); детали и обоснования —
+добавлены в `0e6c52c`, I-side wait TB fix и 2 спецпрогона — в `1d5d84d`; 56-прогон выполнен на
+дереве, закоммиченном в `1d5d84d` (`56/56 PASS`, `666/962`, score `83.556`; RTL идентичен
+`9232b25`/`bpd@8b25359`; build marker `9232b25`) и воспроизведён reviewer-8; детали и обоснования —
 [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md).
 
 `Coverage Score` xcrg — среднее по CP/cross, **не доля бинов**; гейт — по бинам
 (Expected/Covered) и waivers. Raw = **666/962 = 69.23%**; Score **83.556** (65.28→83.556);
-adjusted = covered/(total−waived) = **666/825 = 80.0%** (134→137 proposed waivers:
+adjusted = covered/(total−waived) = **666/825 = 80.7%** (134→137 proposed waivers:
 +CG-05 `cp_wrong_path_update.yes`, +CG-08 `x_stall_flush dmem×yes`, +CG-11
 `x_stage_before late×clean`; remaining 186→159). **Цикл 2:** +7 directed-тестов
 (`bpu_alias_mix`, `bpu_jalr_static`, `bpu_wrong_path_ras`, `bpu_rvclo_odd`,
@@ -197,7 +198,7 @@ xcrg не влиты (perf-логи — 7/136 на прогон). (5) Модел
 Appendix B (CG-02 +3, CG-03 +2); задокументировано, план не обновлялся. (6) **Неоднозначность
 M2-метрики:** §12.1 требует «≥95%» без указания Score/бинов; по Score ≥95% только CG-13
 (95.62; CG-07 94.64, CG-01 94.39 при 100% достижимых бинов), по бинам adjusted ≥95% при
-принятии waivers — CG-01/02/03/05/07/11/13. Отчёт трактует M2 по бинам/waivers; **нужно подтверждение
+принятии waivers — CG-01/02/03/04/05/07/11/12/13 (CG-12 — 13/13 без waivers). Отчёт трактует M2 по бинам/waivers; **нужно подтверждение
 lead/owner**. (7) Прогон: 56 записей = 47 уникальных hex (44 обычных + 12 специальных; I-side wait
 спецпрогоны `bpu_ras_imemwait`/`bpu_ras_imem_dmemwait`;
 все 48 тестов кроме `bpu_stress`); `bpu_stress` исключён по умолчанию (таймаут core UVM
@@ -216,7 +217,7 @@ hits/fails по ID — [`assertions.md`](../tb/uvm/bp/docs/assertions.md).
   0 mismatches); механизм — halfword/BHT-index bit1 mismatch, не BHT-алиас.
 - **A-028** hold-ветка: в default-прогонах без wait-state `req_no_ack=0`; после I-side TB
   fix (`imem_hready`) в прогонах с `+IMEM_STALL=55555555/AAAAAAAA/7FFFFFFF/00000000/1/3`
-  `req_no_ack=471..14604`, `A-028 fails=0`; consequent свойства допускает next-cycle
+  `req_no_ack>0` (`bpu_safe` 473, `bpu_ras` 136/124, `IMEM_STALL=1` 14604), `A-028 fails=0`; consequent свойства допускает next-cycle
   redirect/stop (старый запрос не принят); ветка **exercised, не вакуумна**; условие
   «ответ требует запроса» покрыто (`hits>0`).
 - **A-035**: directed gap **закрыт** `bpu_rvclo_odd`: `A035[unaligned]=1` (hits=4, fails=0),
@@ -247,21 +248,21 @@ handler-потока, всех trap-записей, точной длины и m
 `+SB_ALLOW_DUT_TRAP` (сравниваются pc/pc_next, trap tail до `0x1C0`, `a0==0`;
 `mcause/mtval` проверяет handler). `+MID_RESET_AT_CYCLE/LEN` — mid-run reset (`mid_rst_n`;
 RM-01 сохраняет pre-reset состояние; `sb_l2` перезапускает ISS-окно). `+DMEM_STALL` — реальный
-**I-side wait-state fix:** TB `imem_hready` (default 1 в DATA при `ack=0`) исправлен копией
-`tb/uvm/core/scr1_memory_tb_ahb.sv` (новая модель используется core/L2/cfg/perf/codecov);
-`+IMEM_STALL` теперь работает; dmem wait-state;
-останавливают ядро; AHB stall-модель в xsim не заработала), в L2 dmem-sweep проходит.
+dmem wait-state; `+IMEM_STALL` — I-side wait-state после TB `imem_hready` fix (`1d5d84d`;
+копия `tb/uvm/core/scr1_memory_tb_ahb.sv` используется core/L2/cfg/perf/codecov; RTL не
+изменён; default `FFFFFFFF` бит-в-бит эквивалентен). `+LATE_RESET_AT_END` — reset после
+`SIM_EXIT`; `+X_INJECT`/`X4_MONITOR` — только в `/tmp`-копии `tb_top` через `run_x4.sh`
+(C29/CFG-14; repo `tb_top` не изменён).
 
-**Открытые пункты M3:** C29/CFG-14/TP-057 — закрыты на уровне 4-state симуляции (`run_x4.sh`:
-L1 X-bench 130/0, core all-on 54/54, 1 383 631 X-check, xfail=0, инъекция X на гейтированные
-входы листьев; 47/48 тестов, `bpu_stress` исключён; формальный 4-state остаётся открыт —
-[`x4_xcheck.md`](x4_xcheck.md)). Остаются C31 (interrupts, OI-03, P2), B10 (P2),
-sweep нет); C31 — interrupts (OI-03, P2, окружение не генерирует); B10 — trace replay (P2, не
-формальный 4-state X (FV-012), RAS flush (A-05/OI-09); I-side wait-state и A-028 закрыты
-(L2 imem 288/288; core `req_no_ack>0`, fails=0); A-035 directed gap закрыт (`bpu_rvclo_odd`);
-доказан; RAS flush — принятое ограничение A-05/OI-09 (`ras_flush=0`, wrong-path push/pop не
-откатываются; архитектурная корректность подтверждена, качество возвратов характеризуется;
-flush/restore — future release).
+**Открытые пункты M3:** C29/CFG-14/TP-057 закрыты на уровне 4-state симуляции (`run_x4.sh`
+с per-run `xsim.dir` и plusarg-гейтом: L1 X-bench 130/0, core all-on 54/54, X-монитор
+`xfail=0`, инъекция X на гейтированные входы листьев; 47/48 тестов, `bpu_stress` исключён;
+формальный 4-state остаётся открыт — [`x4_xcheck.md`](x4_xcheck.md)). Остаются C31 (interrupts,
+OI-03, P2), B10 (trace replay, P2, не реализован), формальный 4-state X (FV-012), RAS flush —
+принятое ограничение A-05/OI-09 (`ras_flush=0`, wrong-path push/pop не откатываются;
+архитектурная корректность подтверждена, качество возвратов характеризуется; flush/restore —
+future release). I-side wait-state и A-028 закрыты (L2 imem 288/288; core `req_no_ack>0`,
+fails=0); A-035 directed gap закрыт (`bpu_rvclo_odd`).
 
 **Ограничения ISA-набора:** `ma_fetch` не берёт misaligned-fetch trap при RVC; `csr` — только
 M-mode/часть; `illegal` — только `.word 0`; `scall` идёт в `_report` напрямую; `ma_addr` —
@@ -366,7 +367,7 @@ direct-BTB и F-019 IRQ/retire-нюанс; F18 formal; утверждение as
 | No-RVC | CFG-13 | 24 RVC-free (`-march=rv32im_zicsr_zifencei`) | 24/24 PASS; `bpu_safe` 694 цикла; 22 RVC-зависимых + `bpu_misfetch`/`bpu_misfetch_rvi` исключены по построению |
 | Прочие / RAS / triage | CFG-03..08, 10, 11, RAS8, Q2OFF | 10 directed | 10/10 каждый; PASS |
 | Enable-комбинации | CFG-15-00..36 (37 валидных) | 6 directed | 6/6 × 37 PASS |
-| CFG-14 (4-state xsim) | all-on 54 прогона | 47/48 тестов (`bpu_stress` исключён) | **PASS** — `run_x4.sh`, X-injection + X-монитор; 1 383 631 X-check, xfail=0; [`x4_xcheck.md`](x4_xcheck.md); формальный 4-state открыт |
+| CFG-14 (4-state xsim) | all-on 54 прогона | 47/48 тестов (`bpu_stress` исключён) | **PASS** — `run_x4.sh`, X-injection + X-монитор; 1 399 905 X-check, xfail=0; [`x4_xcheck.md`](x4_xcheck.md); формальный 4-state открыт |
 | CFG-16 (no-decode) | — | — | **исключён** (F18, A-02/OI-02); не собирался |
 
 - **52 = 14 именованных + 37 комбинаций + 1 triage baseline**; CFG-01 входит в 37.
@@ -479,10 +480,10 @@ OI-09 future; exit criteria §7.2 не выполнены; **sign-off не ре�
 | Область | Ограничение / открытый пункт | Влияние |
 |---|---|---|
 | RAS | Нет flush/restore на EXU redirect (`ras_flush=0`), wrong-path push/pop не откатываются (A-05/OI-09) | Архитектурная корректность подтверждена; качество возвратов не восстанавливается; future release |
-| 4-state X | C29/CFG-14 закрыты на уровне 4-state симуляции (`run_x4.sh`: X-injection + X-монитор, 54/54, 1 383 631 X-check, xfail=0; L1 130/0); формальный 4-state (FV-012) открыт | X-устойчивость не доказана формально; X на гейтированных внутренних полях benign продемонстрирован и посчитан |
+| 4-state X | C29/CFG-14 закрыты на уровне 4-state симуляции (`run_x4.sh`: X-injection + X-монитор, 54/54, 1 399 905 X-check, xfail=0; L1 130/0); формальный 4-state (FV-012) открыт | X-устойчивость не доказана формально; X на гейтированных внутренних полях benign продемонстрирован и посчитан |
 | Formal | FV-010 bounded PASS (EXU d4/5, covers 29/29, 5/5 mutations; не unbounded); EXU-side FV-009/F-018/F-019 bounded; default sizes не доказаны; IFU только bounded d10; FV-016 target-mismatch/IRQ-нюанс; FV-014 safe-class; 4-state; A-env-1..7/A-exu-1..5 не утверждены | Уверенность в training/EXU повышена (bounded), но параметрическая/неограниченная корректность, 4-state и FV-016 остаются ограничены |
 | Functional / code coverage | 666/962 (69.23%), adjusted 80.7%; 137 proposed, 159 remaining; CG-09 config-matrix merged 31/34 (3 structural proposed waivers, default-run 12/34); CG-10 17/136; toggle BPU 49.10%, IFU/EXU ниже целей; FSM/MC-DC не измерены; exclusions не утверждены | Полнота сценариев и структурная полнота не подтверждены; M2/M6 не закрыты |
-| I-side wait-state / A-028 / A-035 | TB `imem_hready` fix (`1d5d84d`); L2 imem 288/288 + dmem 288/288; core `+IMEM_STALL` PASS, A-028 `req_no_ack=471..14604`, fails=0; **A-028 hold-ветка exercised**; **A-035 directed gap закрыт** (`bpu_rvclo_odd`, `A035[unaligned]=1`) | Закрыто (TB-фикс, default FFFFFFFF бит-эквивалентен); остаётся formal 4-state |
+| I-side wait-state / A-028 / A-035 | TB `imem_hready` fix (`1d5d84d`); L2 imem 288/288 + dmem 288/288; core `+IMEM_STALL` PASS, A-028 `req_no_ack>0` (`bpu_safe` 473, `bpu_ras` 136/124, burst 14604), fails=0; **A-028 hold-ветка exercised**; **A-035 directed gap закрыт** (`bpu_rvclo_odd`, `A035[unaligned]=1`) | Закрыто (TB-фикс, default FFFFFFFF бит-эквивалентен); остаётся formal 4-state |
 | Trace replay / models / interrupts | B10 (P2) не реализован; TP-063/TP-064 не закрыты; RM-02 offline не перезапускалась; C31/OI-03 — окружение не генерирует прерывания | Нет trace-driven подтверждения RM-01; IRQ-редирект не проверен (P2) |
 | Performance | Claims `bpd_docs/` не воспроизводились; P06/P07 out/deferred; P09 full deferred; CFG-12 queue2 (waiver pending); `bpu_stress` не влезает в core UVM 500 µs | Числа M5 — только in-scope micro/synthetic |
 | Config / L2 / scope | CFG-14 выполнен (4-state all-on, 54/54, X-монитор; 47/48 тестов, `bpu_stress` исключён); CFG-15 6 directed; CG-09 config-matrix merged 31/34 (3 structural proposed waivers; default-run 12/34); F18 excluded; L2 `FULL_TRAPS=0` — legacy envelope; UVM core scoreboard — legacy DPI-ISS; gshare (A-09), CoreMark/Embench (A-10), silicon/FPGA — вне объёма | Формальный 4-state; нет полного 48/ISA на всех комбинациях/размерах; L2 full-trap — эталон |
@@ -551,7 +552,7 @@ OI-09 future; exit criteria §7.2 не выполнены; **sign-off не ре�
 | C26 ISA (56) | **PASS** | 56/56; 14 592 инструкции; 68 trap; 56/56 memory; [`isa_tests.md`](isa_tests.md) |
 | C27 wait-state sweep | **PASS** | dmem 288/288 + imem 288/288 (6×48 каждый); I-side TB fix; A-028 exercised |
 | C28 core UVM | PASS | 56/56 coverage-прогон (47 уникальных hex), 0 mismatches; [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md) |
-| C29 4-state X run | **PASS (sim)** | `run_x4.sh`: L1 X-bench 130/0; core all-on 54/54, 1 383 631 X-check, xfail=0; формальный 4-state — OPEN |
+| C29 4-state X run | **PASS (sim)** | `run_x4.sh`: L1 X-bench 130/0; core all-on 54/54, 1 399 905 X-check, xfail=0; формальный 4-state — OPEN |
 | C30 trap/exception directed | PASS | `bpu_trap`, `bpu_trap_*`, `bpu_fencei`, 56 ISA; 0 mismatches |
 | C31 interrupts | **OPEN (OI-03, P2)** | окружение не генерирует прерывания |
 | C32 mid-run reset | PASS | hooks `MID_RESET` + `LATE_RESET_AT_END`; `bpu_reset_trained/steered/early/midclean`, `bpu_late_trained/steered`; CG-11 `late` 4/5 закрыты, `late×clean` — proposed waiver |
@@ -563,7 +564,7 @@ OI-09 future; exit criteria §7.2 не выполнены; **sign-off не ре�
 
 ### 6.4 CG, SVA, FV → evidence
 
-- **CG-01..13:** покрытие/adjusted/remaining — таблица §4.2.1. Статусы: CG-01/13 — 100% только при 8 proposed waivers; CG-03/05 — ≥95% при 66 waivers; CG-02/04/06/07/09/11/12 — <95%; CG-08 89.5%, CG-10 12.5% — M3/M5 partial; CG-09 M6 config-matrix merged = 31/34 (3 structural
+- **CG-01..13:** покрытие/adjusted/remaining — таблица §4.2.1. Статусы: CG-01/13 — 100% только при 8 proposed waivers; CG-03/05 — ≥95% при 66 waivers; CG-02/06/07/09/10 — <95% (CG-02 96.1%/03 97.5%/04 95.5% при waivers; CG-08 97.3%, CG-12 100%); CG-10 12.5% — M5 partial; CG-09 M6 config-matrix merged = 31/34 (3 structural
 proposed waivers; default-run 12/34). Первичные тесты и обоснования — [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md).
 - **SVA BPU-A-001..036:** 36/36 ID, 0 failures; L1 A-001..011/019/031/032 (`bp_assertions.sv`), core A-012..018/020..030/032..036 (`bp_core_assertions.sv`); A-016 hits=1; A-028 hold-ветка exercised (`req_no_ack>0`, fails=0; свойство исправлено: next-cycle redirect/stop легален); A-035 directed gap закрыт (`bpu_rvclo_odd`, `unaligned=1`); L1 `bp_smoke` PASS; cover fallback; мутации — [`assertions.md`](../tb/uvm/bp/docs/assertions.md).
 - **FV-001..014:** FV-001/002 BHT, FV-003/004/005 BTB, FV-006 RAS, FV-013 IBTB — PROVEN unbounded; FV-007/008/009(IFU)/011/014 IFU — BOUNDED PASS d6..10; FV-010 + EXU-side FV-009/F-018/F-019 — BOUNDED PASS d4/5; FV-012 partial (leaf + IFU/EXU reset); covers 39/39 + 13/13 + 29/29, мутации 4/4 + 5/5; default sizes/4-state/FV-016/F-014 safe-class open — §4.4 и [`formal/REPORT.md`](formal/REPORT.md).
@@ -579,7 +580,7 @@ proposed waivers; default-run 12/34). Первичные тесты и обос�
 | Milestone | Статус | Комментарий |
 |---|---|---|
 | M1 Plan & environment | **MET** | L1/L2/core UVM, RM-01/ISS, SVA, coverage model, formal harness |
-| M2 Block-level closure | **OPEN** | coverage 666/962; 137 proposed waivers не одобрены; 159 remaining; CG-04/06/09/10/12 <95% adjusted (CG-09 config-matrix 31/34, 31/31 adjusted при 3 waivers) |
+| M2 Block-level closure | **OPEN** | coverage 666/962; 137 proposed waivers не одобрены; 159 remaining; <95% adjusted: CG-06 88.9%, CG-09 default-run 38.7% (config-matrix 31/34, 31/31 при 3 waivers), CG-10 12.5% (вне M2/M5) |
 | M3 Core-level functional closure | **PARTIAL** | 48/48 + 56/56 + 288/288 (dmem) + 288/288 (imem) + 36+12 + A-016 + A-035 + A-028 + B12 1M + C29/CFG-14 (4-state sim); остаются C31/B10/формальный 4-state/RAS |
 | M4 Formal closure | **OPEN** | leaf FV proven; IFU bounded d6..10; FV-010 bounded d4/5 (not unbounded); EXU-side FV-009/F-018/F-019 bounded; default sizes/4-state/FV-016/F-014 safe-class/assumptions open |
 | M5 Performance closure | **MET (in-scope)** | P01–P05/P08/stress; CFG-12 waiver pending; claims unconfirmed; P06/P07 out, P09 partial |
@@ -600,7 +601,7 @@ proposed waivers; default-run 12/34). Первичные тесты и обос�
 | 8 | Performance validated; §8.5 met or waived; benchmark out of scope | **PARTIAL** | P01–P05/P08/stress −20.32/−23.98%; 7/7 faster; deterministic; claims unconfirmed; CFG-12 +14.61% vs CFG-02 | CFG-12 decision; record P09 partial/P06-P07 out; lead/performance |
 | 9 | Config matrix builds & passes; disabled config equals baseline | **MET (scope §9.1)** | 52/52 (48-test re-run); CFG-01/02/09/12 48/48; CFG-13 24/24; combos 6/6; CFG-02 stream identical | CFG-15 6 directed (plan scope, residual risk) |
 | 10 | Zero open S1/S2; S3 waived/expiry; all triaged | **PARTIAL** | Подтверждённых S1/S2 нет; CFG-12 — S3-класс limitation без waiver; A-05 принято | Approve CFG-12 waiver/decision; maintain defect/waiver log; lead + design owner |
-| 11 | Reset/X pass in 4-state (xsim), no X to architectural outputs | **PARTIAL (sim PASS; formal open)** | xsim 4-state; `run_x4.sh` X-injection: L1 130/0, core 54/54, 1 383 631 X-check, xfail=0; CFG-14; reset hooks; A-004; CG-11 x_free; формальный 4-state (FV-012) open | Решить scope формального 4-state; lead/L2 |
+| 11 | Reset/X pass in 4-state (xsim), no X to architectural outputs | **PARTIAL (sim PASS; formal open)** | xsim 4-state; `run_x4.sh` X-injection: L1 130/0, core 54/54, 1 399 905 X-check, xfail=0; CFG-14; reset hooks; A-004; CG-11 x_free; формальный 4-state (FV-012) open | Решить scope формального 4-state; lead/L2 |
 | 12 | Verification report issued | **MET (issued; review pending)** | этот отчёт + checklist | Review/baseline (п.13); sign-off block §10 |
 | 13 | Plan/test/coverage docs reviewed & baselined; tree hash recorded | **OPEN** | Rev. 1.1; CO-01 pending; waivers not approved; OI-05/OI-10 updated in M7; report/checklist in M7 commit; release-hash baseline pending | Owner approve CO-01; commit & baseline at release hash; lead/owner |
 
@@ -704,7 +705,7 @@ cd scr1/bpd_docs/formal && ./run_formal.sh
 | Formal engineer | — | — | **Pending** (M4 disposition) |
 
 **Заявление.** Отчёт подготовлен verification lead и фиксирует фактические результаты на
-baseline `bpd@8b25359` / verification data commit `0e6c52c` (formal EXU `e733db5`; M7 sync `b15de4d`, 2026-12-18). Он **не является
+baseline `bpd@8b25359` / verification data commit `914889b` (M6 re-run `9232b25`; I-side `1d5d84d`; X-sweep fix `5312897`; formal EXU `e733db5`; M7 sync `d7f4411`, 2026-12-18). Он **не является
 sign-off** и не может использоваться как подтверждение готовности релиза: M2, M4, M6, M7
 открыты; M3 и M5 закрыты не полностью/с оговорками; CO-01 owner sign-off отсутствует;
 137 proposed waiver не одобрены; 159 бинов coverage не закрыты (default 56-прогон; CG-09

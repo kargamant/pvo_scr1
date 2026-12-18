@@ -166,7 +166,7 @@ gated benign, в core на нормальном исполнении `head_instr
 
 ### 3.1 L1 X-injection bench (`tb_bp_x_leaf`)
 
-Команда: `./scr1/sim/run_x4.sh l1 --build` → лог `/tmp/x4/logs/l1_x_leaf.log`.
+Команда: `./scr1/sim/run_x4.sh l1 --build` → лог `/tmp/x4_fix/logs/l1_x_leaf.log`.
 
 ```
 BPU_X_LEAF_SUMMARY checks=130 fail=0 cycles=16 inj_cycles=17 gated_btb_x=2 gated_ibtb_x=2 gated_btf_x=3
@@ -183,9 +183,10 @@ mid-run reset с X на всех входах очистил состояние.
 
 ### 3.2 Core: 54-прогонный all-on sweep с `+X_INJECT` и X-монитором
 
-Команда: `./scr1/sim/run_x4.sh core --build --inject --jobs 4` (или `all --build`);
-логи — `/tmp/x4/logs/core_<label>.log`, сводка — `/tmp/x4/summary.txt` (+ копия
-`/tmp/x4/summary_core_54_inject.txt`).
+Команда: `./scr1/sim/run_x4.sh all --build --jobs 4 --out-base /tmp/x4_fix` (fixed `run_x4.sh`:
+per-run `xsim.dir` snapshot + plusarg-гейт по `# xsim` command line, commit `5312897`);
+логи — `/tmp/x4_fix/logs/core_<label>.log`, сводка — `/tmp/x4_fix/summary.txt`.
+Все 54 прогона прошли plusarg-гейт (фактическая command line = плановой).
 
 - **54 прогона = 47 различных тестов** из 48 hex `scr1/build/bpu_tests` (44 обычных +
   10 специальных: `bpu_ras_dmemwait`, `bpu_reset_trained_mid`, `bpu_reset_steered_mid`,
@@ -197,13 +198,13 @@ mid-run reset с X на всех входах очистил состояние.
   `BPU_SVA_SUMMARY CORE failures=0`, `UVM_ERROR : 0`, `UVM_FATAL : 0`, `[TEST] PASS`,
   L2/ISS — 0 mismatches.
 - Агрегат по 54 прогонам: **115 203** сравненных инструкций (600 trap-tail записей),
-  **138 432** такта, **1 383 631** X-проверка монитора, **0** ошибок X/SVA/UVM/ISS;
-  инъекция активна **138 556** тактов: BHT 118 519, BTB 114 439, IBTB 130 398,
-  RAS 130 478 тактов с реально форсированным X (`$isunknown` после `force`);
-  gated-benign X наблюдён на BTB 103 435 и IBTB 129 427 тактах, BTFN в core — 0
+  **140 388** такта, **1 399 905** X-проверка монитора, **0** ошибок X/SVA/UVM/ISS;
+  инъекция активна **140 520** тактов: BHT 120 275, BTB 116 180, IBTB 132 360,
+  RAS 132 438 тактов с реально форсированным X (`$isunknown` после `force`);
+  gated-benign X наблюдён на BTB 105 168 и IBTB 131 377 тактах, BTFN в core — 0
   (в нормальном исполнении `head_instr` известен; gated BTFN-X проверен в L1).
 
-Выборочно (полные строки — в `/tmp/x4/summary_core_54_inject.txt`):
+Выборочно (полные строки — в `/tmp/x4/summary.txt`):
 
 | Прогон | Инстр. | Такты | X-проверок | xfail | inj_cycles | inj BHT/BTB/IBTB/RAS | gated BTB/IBTB |
 |---|---|---|---|---|---|---|
@@ -214,9 +215,14 @@ mid-run reset с X на всех входах очистил состояние.
 | `bpu_trap_illegal_raw0` (46 trap-tail) | 55 | 157 | 1 315 | 0 | 159 | 156/152/159/157 | 157/157 |
 | `bpu_rvc_loop` | 24 077 | 36 107 | 352 888 | 0 | 36 109 | 32 105/28 104/32 107/32 108 | 24 111/32 108 |
 | `bpu_rand6` | 11 593 | 12 802 | 129 747 | 0 | 12 804 | 10 995/10 872/12 124/12 125 | 9 993/11 895 |
-| `bpu_reset_trained_mid` (MID_RESET) | 541 | 572 | 5 541 | 0 | 578 | 576/572/578/577 | 567/572 |
+| `bpu_reset_trained_mid` (MID_RESET@100) | 541 | 664 | 6 362 | 0 | 670 | 666/661/670/668 | 656/664 |
+| `bpu_reset_early` (MID_RESET@8) | 667 | 705 | 7 243 | 0 | 711 | 509/506/709/710 | 505/705 |
+| `bpu_reset_midclean` (MID_RESET@20) | 667 | 717 | 7 344 | 0 | 723 | 521/518/721/722 | 517/717 |
+| `bpu_late_trained` (LATE_RESET) | 60 | 177 | 1 465 | 0 | 183 | 181/170/183/181 | 171/177 |
+| `bpu_late_steered` (LATE_RESET) | 667 | 1 401 | 14 454 | 0 | 1 407 | 1 003/994/1 403/1 405 | 993/1 395 |
+| `bpu_ras_dmemwait` (DMEM_STALL=1) | 131 | 1 177 | 8 383 | 0 | 1 179 | 1 177/1 163/1 167/1 168 | 1 166/1 172 |
 | `bpu_trap_misalign_t2` (50 trap-tail) | 55 | 161 | 1 355 | 0 | 163 | 159/156/163/161 | 161/161 |
-| `bpu_late_trained` (LATE_RESET) | 60 | 85 | 703 | 0 | 87 | 86/82/87/86 | 85/85 |
+| `bpu_wrong_path_ras` | 65 | 90 | 753 | 0 | 92 | 89/85/92/91 | 90/90 |
 
 Во всех строках `inject=1`, SVA failures=0, 0 mismatches. Все остальные 44 прогона
 (включая `bpu_rand1..12`, `bpu_rvclo*`, `bpu_straddle`, `bpu_ibtb`, `bpu_trap_*`,
@@ -335,24 +341,27 @@ OUT=/tmp/x4_core_def ./scr1/tb/uvm/core/run.sh build
 OUT=/tmp/x4_core_def ./scr1/tb/uvm/core/run.sh run "$PWD/scr1/build/bpu_tests/bpu_safe.hex" PRELOAD
 ```
 
-Артефакты (эфемерные, в `/tmp`): сборки `/tmp/x4/l1`, `/tmp/x4/uvm`,
+Артефакты (эфемерные, в `/tmp`): сборки `/tmp/x4_fix/l1`, `/tmp/x4_fix/uvm`,
 `/tmp/x4_base/uvm`, `/tmp/x4_l1_def`, `/tmp/x4_core_def`; логи
-`/tmp/x4/logs/l1_x_leaf.log`, `/tmp/x4/logs/core_<label>.log`; сводка
-`/tmp/x4/summary.txt` (и `/tmp/x4/summary_core_54_inject.txt`), список прогонов
-`/tmp/x4/tests.list`. Сборка core привязана к commit `9232b25`
-(`/tmp/x4/verification_commit.txt`): при смене HEAD `run_x4.sh` требует пересборку
+`/tmp/x4_fix/logs/l1_x_leaf.log`, `/tmp/x4_fix/logs/core_<label>.log`; сводка
+`/tmp/x4_fix/summary.txt`, список прогонов `/tmp/x4_fix/tests.list`; сборки `/tmp/x4_fix/{l1,uvm}`.
+Сборка core привязана к commit `5312897` (`/tmp/x4_fix/verification_commit.txt`): при смене HEAD `run_x4.sh` требует пересборку
 (`--build`) или `ALLOW_COMMIT_MISMATCH=1` (только если RTL/TB не менялись).
 
-### 6.5 Замечание о HEAD
+### 6.5 Замечание о HEAD / исправление race
 
-Задача начиналась на `2af5a7b`; в ходе работы lead закоммитил `9232b25` (изменены
-только `bpd_docs/code_coverage.md`, `bpd_docs/config_matrix.md`,
-`sim/run_cfg.sh`, `sim/run_codecov.sh`; RTL, `tb_top.sv` и BPU-TB не менялись).
-Финальная core-сборка и 54-прогонный sweep выполнены на `9232b25`; штатные L1
-регрессии пересобраны и перепрогнаны на `9232b25`. Новые файлы этой задачи остаются
-незакоммиченными (untracked): `scr1/sim/run_x4.sh`,
-`scr1/tb/uvm/bp/bp_x_leaf_tb.sv`, `scr1/tb/uvm/bp/x4_core_hook.svh`,
-`scr1/bpd_docs/x4_xcheck.md`.
+Задача начиналась на `2af5a7b`; первый sweep выполнен на `9232b25`. Reviewer-8 обнаружил,
+что `--jobs 4` использовал общий symlink `xsim.dir`: xsim перезаписывает
+`xsim.dir/tb/xsim_script.tcl` командной строкой, и параллельные прогоны могли выполнять
+чужие plusargs (7/54 логов не совпали с планом; прежние агрегаты/строки были
+недостоверны). В `5312897` это исправлено: каждый прогон копирует собственный снимок
+`xsim.dir`, а `run.log` проверяется plusarg-гейтом (все ожидаемые `-testplusarg` и ни одного
+лишнего `MID_RESET/LATE_RESET/DMEM_STALL/IMEM_STALL/SB_ALLOW_DUT_TRAP`). Финальный
+54-прогонный sweep и L1 X-bench пересобраны и перепрогнаны на `5312897`:
+`X4 RESULT CORE: pass=54 fail=0`, `X4 RESULT L1 PASS`; фактические command lines всех 54
+совпали с планом. Новые файлы закоммичены (`914889b` — X-sweep, `5312897` — race fix),
+не untracked. Текущий default X-sweep — 54 прогона (44 plain + 10 special; 2 imem-wait
+спецпрогона входят в 56-прогонный coverage, но не в X-sweep).
 
 ## 7. Что синхронизировать lead’у (общие доки не редактировались)
 
@@ -372,9 +381,9 @@ OUT=/tmp/x4_core_def ./scr1/tb/uvm/core/run.sh run "$PWD/scr1/build/bpu_tests/bp
   ссылку на X-bench/`X4_MONITOR` и уточнить, что CG-11 `x_free` — coverage-бина, а
   твёрдые X-гейты — A-001..004, RM-01 knownness, `!==` scoreboard и X-монитор.
 - **Числа для синхронизации:** 54 прогона / 47 различных тестов (48 hex минус
-  `bpu_stress`); 115 203 инструкции; 138 432 такта; 1 383 631 X-проверка; 0
-  X/SVA/UVM/ISS-ошибок; инъекция 138 556 тактов (BHT 118 519 / BTB 114 439 /
-  IBTB 130 398 / RAS 130 478); L1 X-bench 130 проверок / 0 fail / SVA 0; default
+  `bpu_stress`); 115 203 инструкции; 140 388 такта; 1 399 905 X-проверка; 0
+  X/SVA/UVM/ISS-ошибок; инъекция 140 520 тактов (BHT 120 275 / BTB 116 180 /
+  IBTB 132 360 / RAS 132 438); L1 X-bench 130 проверок / 0 fail / SVA 0; default
   `bpu_safe` 19 857 проверок; L1 `bp_smoke` 2568; `bp_sva_directed` 2967.
 - **Хрупкость hook’а:** `x4_core_hook.svh` привязан к именам `i_pipe_ifu` /
   `i_bht` / `i_btb` / `i_ibtb` / `i_ras` и портам листовых модулей; при переименовании

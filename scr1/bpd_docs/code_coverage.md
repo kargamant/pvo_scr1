@@ -111,7 +111,7 @@ version/flag workaround; neither was run here.
 | Scope | Line | Branch | Expr | Toggle |
 |---|---|---|---|---|
 | All instrumented points (RTL+TB) | 63.56% (1275/2006) | 56.67% (1253/2211) | 67.13% (1816/2705) | 52.76% (19550/37056) |
-| RTL only (`scr1/src/**`) | 62.09% (1145/1844) | 55.47% (1167/2104) | 66.28% (1736/2619) | 52.45% (18505/35280) |
+| RTL only (`scr1/src/**`) | 61.84% (1058/1711) | 55.06% (1083/1967) | 66.38% (1692/2549) | 52.44% (17638/33636) |
 | BPU predictor blocks (bpred+bht+btb+ibtb+ras) | 95.35% (41/43) | 95.12% (39/41) | 92.45% (49/53) | 49.10% (2127/4332) |
 | IFU (`scr1_pipe_ifu.sv`) | 94.57% (87/92) | 93.79% (136/145) | 90.35% (309/342) | 74.51% (1915/2570) |
 | EXU (`scr1_pipe_exu.sv`) | 91.21% (83/91) | 88.00% (88/100) | 79.43% (224/282) | 76.39% (2530/3312) |
@@ -120,7 +120,9 @@ version/flag workaround; neither was run here.
 **Effect of the 7 round-2 tests (48 BPU vs 41 BPU):** line, branch and expr point
 counts and hits are **exactly unchanged** — the new tests did not cover any
 previously uncovered line/branch/expr point (`uncovered.txt` sha256 identical). Only
-toggle increased: +150 all-points (19400→19550), +137 RTL (18368→18505), and +74
+toggle increased: +150 all-points (19400→19550), +137 RTL (18368→18505 — measured before the
+TB AHB model copy `1d5d84d` moved `scr1_memory_tb_ahb.sv` out of `scr1/src/**`; at HEAD the
+RTL-only row above is 1058/1711, 1083/1967, 1692/2549, 17638/33636, verified by reviewer-8), and +74
 in the §5.3 scope (6498→6572: BPU +28, IFU +22, EXU +24), from higher PC/target/tag
 bit activity. The whole-SoC line/branch/toggle numbers are low because the 104
 BPU/ISA tests do not exercise TCM, debug subsystem (DM/TAPC/SCU), timers/IPIC, full

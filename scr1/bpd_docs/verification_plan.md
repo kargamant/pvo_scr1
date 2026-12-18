@@ -789,7 +789,7 @@ report, not in this baseline.
 | BPU-T-C26 | ISA pre-tests (56) | standard RISC-V ISA incl. traps/illegal/misaligned | F-019/024 | ISS lock-step | P1 | Implemented (56/56 verified) |
 | BPU-T-C27 | wait-state sweep | 48 programs × 6 dmem patterns + 48 × 6 imem patterns | F-021/024 | ISS lock-step | P1 | Implemented: **dmem 288/288 + imem 288/288** full-trap + memory; I-side TB `imem_hready` fix (`1d5d84d`); core `+IMEM_STALL` PASS, A-028 hold exercised |
 | BPU-T-C28 | UVM core env | directed/random programs through UVM env | all | ISS scoreboard | P1 | Implemented: **48 programs (36 directed + 12 random)** verified in core UVM/coverage (56 прогонов: 44 обычных + 12 специальных) + L2 full-trap (48/48); cycle 2 added `bpu_alias_mix`, `bpu_jalr_static`, `bpu_wrong_path_ras`, `bpu_rvclo_odd`, `bpu_misfetch_rvi`, `bpu_redirect_prio`, `bpu_trap_p2`; cycle 3 I-side wait specials; C29 sim closed; C31 open |
-| BPU-T-C29 | 4-state X run | programs in xsim (4-state), X monitor | F-022 | X monitor | P1 | Implemented: `run_x4.sh`/`bp_x_leaf_tb.sv`/`x4_core_hook.svh`; L1 X-bench 130/0; core all-on 54/54 (47/48 tests, `bpu_stress` excluded), 1 383 631 X-check, xfail=0; CFG-14 executed; formal 4-state (FV-012) open — [`x4_xcheck.md`](x4_xcheck.md) |
+| BPU-T-C29 | 4-state X run | programs in xsim (4-state), X monitor | F-022 | X monitor | P1 | Implemented: `run_x4.sh`/`bp_x_leaf_tb.sv`/`x4_core_hook.svh`; L1 X-bench 130/0; core all-on 54/54 (47/48 tests, `bpu_stress` excluded), 1 399 905 X-check, xfail=0; CFG-14 executed; formal 4-state (FV-012) open — [`x4_xcheck.md`](x4_xcheck.md) |
 | BPU-T-C30 | trap/exception directed | branch+trap/ecall sequences, epc/cause, no training | F-019 | ISS lock-step | P1 | Implemented (bpu_trap + 56 ISA traps + ebreak/illegal/misaligned directed) |
 | BPU-T-C31 | interrupt tests | timer/external interrupt during prediction | F-019 | ISS lock-step | P2 | Open issue OI-03 (P2) |
 | BPU-T-C32 | mid-run / late reset test | reset injected during active loop or after program completion | F-022 | ISS/PASS | P2 | Implemented hooks `+MID_RESET_AT_CYCLE/LEN` (`bpu_reset_early/trained/steered/midclean`) и **`+LATE_RESET_AT_END`** (`bpu_late_trained=bpu_fencei`, `bpu_late_steered=bpu_safe`); CG-11: `late`, `warm×late`, `late×trained`, `late×steered` закрыты; `late×clean` — proposed waiver (20/25 covered, 0 remaining) |
@@ -1131,7 +1131,7 @@ Every configuration: build check (must compile), smoke test, selected directed/r
 parameter-dependent coverage bins (`CG-09`). Full regression sets run on `CFG-01`, `CFG-02`,
 `CFG-09`, `CFG-12`; `CFG-15` runs build + smoke + directed across all 37 valid enable combinations
 (`CFG-01` is one of them). `CFG-14` executed via `run_x4.sh` — 54/54 all-on 4-state X-injection runs
-(47/48 tests, `bpu_stress` excluded), 1 383 631 X-check, xfail=0; formal 4-state open — see
+(47/48 tests, `bpu_stress` excluded), 1 399 905 X-check, xfail=0; formal 4-state open — see
 [`x4_xcheck.md`](x4_xcheck.md).
 
 ### 9.2 Parameter sweep strategy

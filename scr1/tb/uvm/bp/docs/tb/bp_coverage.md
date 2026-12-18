@@ -122,16 +122,17 @@ Cross-имена в Appendix B не заданы, в коде использов
     инструкции; `illegal_funct3` = известный major opcode/RVC-квадрант с нелегальным
     funct3/funct7; `illegal_opcode` = неизвестный opcode/квадрант. Инструкция ловится
     по PC из истории `head_consumed` (сырых битов инструкции в EXU нет).
-11. **CG-04/08/12 stall (исправлено по reviewer-4)**: `imem_wait` = реальный
-    backpressure `ifu2imem_req_o & ~imem2ifu_req_ack_i` (а не `fsm_fetch & ~handshake &
-    ~resp`, которое включало штатную латентность); `dmem_wait` = `pipe2dmem_req_o &
-    ~dmem_hready`. Реальный dmem wait-state включается `+DMEM_STALL=<hex>`
-    (`bpu_ras_dmemwait`: `DMEM_STALL=1`) и честно покрывает `dmem`-бины. Непустые
-    `IMEM_STALL`-паттерны теперь работают после TB `imem_hready` fix (`tb/uvm/core/`
-    `scr1_memory_tb_ahb.sv`; до фикса `1`, `3`, `7`, `55555555`, `AAAAAAAA`, `0` дедлочили ядро,
-    `0x0000FFFF`, `0x55555555`, `0`), поэтому реальный imem-backpressure и `both`
-    остаются remaining до исправления memory-модели/T-C27; «латентность» больше не
-    засчитывается как stall (CG-04 score поэтому ниже baseline: 87.65 против 90.03).
+11. **CG-04/08/12 stall (исправлено по reviewer-4, I-side wait fix `1d5d84d`):** `imem_wait` =
+    реальный backpressure `ifu2imem_req_o & ~imem2ifu_req_ack_i`; `dmem_wait` =
+    `pipe2dmem_req_o & ~dmem_hready`. Wait-state включаются `+DMEM_STALL=<hex>` и
+    `+IMEM_STALL=<hex>` (`bpu_ras_dmemwait`, `bpu_ras_imemwait`, `bpu_ras_imem_dmemwait`;
+    I-side работает после TB `imem_hready` fix в `tb/uvm/core/scr1_memory_tb_ahb.sv` — раньше
+    `imem_hready` оставался 1 в DATA при `ack=0`, мастер читал X/битую выборку, отсюда дедлок
+    xsim и порча fetch в Verilator; L2 imem sweep 6×48 = 288/288 PASS). Закрыты:
+    `cp_stall.imem_wait`, `imem_wait×no`, `cp_stall.imem`, `imem×no`, `imem_stall`, `both`
+    (CG-12 13/13); CG-04 score 93.01. Остаются remaining: `imem_wait×yes` (модель форсит
+    `f4_issued=0` при stall-сэмпле) и `imem×yes` в `x_stall_flush`; `dmem×yes` — proposed
+    waiver. «Латентность» stall не засчитывается.
 12. **CG-10**: одна точка на прогон; `cp_delta_cycles` требует `+BPU_BASE_CYCLES`.
     Бенчмарки (T-P01..P09) в core UVM не запускались; workload по умолчанию `isa`.
 
@@ -159,12 +160,14 @@ COV_EXTRA_RUNS="myrun=bpu_safe:DMEM_STALL=1,BPU_COV_VERBOSE" ./scr1/tb/uvm/core/
 ```
 `tests.list` в `$WORK` фиксирует фактические `label test plusargs`; логи —
 `$WORK/logs/<label>.log`, merged DB — `$WORK/merged/xsim.covdb/merged`, отчёт —
-`$WORK/report/xcrg_func_cov_report.txt`. В default-наборе **54 записи**: **44 обычных
+`$WORK/report/xcrg_func_cov_report.txt`. В default-наборе **56 записей**: **44 обычных
 `*.hex`** (все 48 тестов минус `bpu_stress` и 3 special-only negative `bpu_trap_misalign*`)
-+ **10 специальных** (`bpu_ras_dmemwait` с `DMEM_STALL=1`, `bpu_reset_trained_mid`,
-`bpu_reset_steered_mid`, `bpu_reset_early`, `bpu_reset_midclean`, три `bpu_trap_misalign*` с
-`SB_ALLOW_DUT_TRAP`, и два late-reset прогона `bpu_late_trained=bpu_fencei:LATE_RESET_AT_END`
-и `bpu_late_steered=bpu_safe:LATE_RESET_AT_END`). Это **47 уникальных hex** — все
++ **12 специальных** (`bpu_ras_dmemwait` с `DMEM_STALL=1`, `bpu_ras_imemwait` с
+`IMEM_STALL=55555555`, `bpu_ras_imem_dmemwait` с `IMEM_STALL=55555555,DMEM_STALL=1`,
+`bpu_reset_trained_mid`, `bpu_reset_steered_mid`, `bpu_reset_early`, `bpu_reset_midclean`, три
+`bpu_trap_misalign*` с `SB_ALLOW_DUT_TRAP`, и два late-reset прогона
+`bpu_late_trained=bpu_fencei:LATE_RESET_AT_END` и `bpu_late_steered=bpu_safe:LATE_RESET_AT_END`).
+Это **47 уникальных hex** — все
 не-stress тесты; чистый `bpu_safe` и `bpu_ras` теперь входят в plain-набор (список
 `PLAIN_ALSO` в `run_cov.sh`: специальный прогон добавляется, а не заменяет обычный;
 special-only остаются только misaligned negative-тесты, которым нужен `+SB_ALLOW_DUT_TRAP`).
@@ -309,8 +312,8 @@ owner по §5.5/§12.3 плана; они не одобрены, M2 не зак
   bpu_fencei"` — special-прогон добавляется к обычному, а не заменяет его (mid-reset
   ярлыки переименованы в `bpu_reset_trained_mid`/`bpu_reset_steered_mid`, чтобы не
   совпадать с plain-ярлыками и не перезаписывать логи/covdb); special-only
-  остаются 3 misaligned negative-теста (`+SB_ALLOW_DUT_TRAP`). Default: 54 записи =
-  44 обычных + 10 специальных, 47 уникальных hex.
+  остаются 3 misaligned negative-теста (`+SB_ALLOW_DUT_TRAP`). Default: 56 записей =
+  44 обычных + 12 специальных (включая 2 I-side wait), 47 уникальных hex.
 - **13 новых `bpu_*.S` (цикл 1)**: `bpu_callret_kinds` (call/ret kind×depth, high-half RVC,
   IBTB class/alias), `bpu_alias_deep` (+`.ld`, 5-сайтный BTB/BHT alias, n3/n4plus,
   hit/miss tag), `bpu_trap_ebreak`, `bpu_trap_illegal_raw0/all1/funct3/opcode`,
