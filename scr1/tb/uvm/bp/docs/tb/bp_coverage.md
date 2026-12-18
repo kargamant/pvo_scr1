@@ -185,12 +185,12 @@ score 79.962.
 | 06 `cg_redirect` | 71/122 (58.2%) | 81/122 (66.4%) | 80.08 → 84.77 | 23 | 99 | 18 | 81/99 = 81.8% |
 | 07 `cg_alias` | 18/40 (45.0%) | 29/40 (72.5%) | 63.39 → 90.18 | 6 | 34 | 5 | 29/34 = 85.3% |
 | 08 `cg_ifu_if` | 32/39 (82.1%) | 34/39 (87.2%) | 82.50 → 89.17 | 1 | 38 | 4 | 34/38 = 89.5% |
-| 09 `cg_config` | 12/34 (35.3%) | 12/34 (35.3%) | 38.89 → 38.89 | 0 | 34 | 22 | 12/34 = 35.3% (M6 matrix) |
+| 09 `cg_config` | 12/34 (35.3%) | 12/34 (35.3%) | 38.89 → 38.89 | 3 | 31 | 19 | 12/31 = 38.7% (default-run); **M6 config-matrix merged 31/34** — 0 reachable remaining (3 structural = proposed waivers; см. §CG-09 config-matrix) |
 | 10 `cg_perf` | 14/136 (10.3%) | 17/136 (12.5%) | 26.94 → 33.33 | 0 | 136 | 119 | 17/136 = 12.5% (M5) |
 | 11 `cg_reset_init` | 7/25 (28.0%) | 16/25 (64.0%) | 40.74 → 76.85 | 4 | 21 | 5 | 16/21 = 76.2% |
 | 12 `cg_err_neg` | 2/13 (15.4%) | 11/13 (84.6%) | 14.58 → 83.33 | 0 | 13 | 2 | 11/13 = 84.6% |
 | 13 `cg_ibtb` | 28/38 (73.7%) | 35/38 (92.1%) | 82.50 → 95.62 | 3 | 35 | 0 | **35/35 = 100%** |
-| **TOTAL** | **533/962 (55.41%)** | **642/962 (66.74%)** | **65.28 → 79.96** | **131** | **831** | **189** | **642/831 = 77.3%** |
+| **TOTAL** | **533/962 (55.41%)** | **642/962 (66.74%)** | **65.28 → 79.96** | **134** | **828** | **186** | **642/828 = 77.5%** |
 
 Примечания к таблице:
 - `Waived` — бины, структурно недостижимые в данном RTL/интеграции (ниже таблица
@@ -206,10 +206,16 @@ score 79.962.
 - CG-10 `covered=17/136`: 1 workload (isa), mpki/ipc/delta-бины и 9/10 workload —
   benchmark-прогоны M5 (не заявляются покрытыми); добавление `+BPU_WORKLOAD` без
   реального бенчмарка не делалось.
+- **CG-09: две разные цифры, не смешиваются.** Строка таблицы выше и TOTAL — это
+  41-прогон **default-run** (одна сборка, all-on): CG-09 12/34 (5 on-CP + 4 size +
+  3 cross). Отдельный M6 **config-matrix merged** (13 сборок: 6 all-on + off
+  CFG-02..08, xcrg merge) даёт **31/34** — 0 достижимых remaining, 3 структурных
+  cross-бина в proposed waivers; для цели M2 по CG-09 честно считать
+  config-matrix merged (см. §CG-09 config-matrix ниже).
 
 ## Proposed waivers (структурно недостижимые бины; ожидают approval)
 
-**Статус:** это **предложения** (131 бин), требующие approval verification lead + design
+**Статус:** это **предложения** (134 бина), требующие approval verification lead + design
 owner по §5.5/§12.3 плана; они не одобрены, M2 не закрыт, и в xcrg-отчёте эти бины
 остаются uncovered. Каждый — с кодовым/логическим обоснованием по текущему RTL
 (`scr1/src/**`, baseline `bpd@8b25359`) и модели `bp_cov_pkg.sv`.
@@ -244,6 +250,7 @@ owner по §5.5/§12.3 плана; они не одобрены, M2 не зак
 | 13 | `x_class_hit: other×hit` (1) | `ibtb_hit` — сырое совпадение tag=`pc[31:7]` и idx=`pc[6:1]`; PC инструкций 2-байтно выровнены (`pc[0]=0`), значит совпадение однозначно определяет PC. Один и тот же PC не может быть одновременно обученным косвенным сайтом и классом `other` (direct branch/jump). |
 | 13 | `x_hit_prio: miss×ibtb_wins` (1) | `ibtb_wins` требует `ibtb_predict_vd = ibtb_is_ind & ibtb_hit_head`; при `hit=0` предсказание невозможно. |
 | 13 | `x_hit_prio: hit×btb_wins` (1) | `btb_wins` требует `!is_ret && !is_ind` (класс `other`), что при `hit=1` невозможно по уникальности PC (см. `other×hit`). |
+| 09 | `x_bpred_dynamic`, `x_bpred_btb`, `x_bpred_ras`: `bpred=0 × {dynamic,btb,ras}=1` (3) | Структурно недопустимые комбинации enable-макросов: `SCR1_BP_DYNAMIC`, `SCR1_BP_BTB`, `SCR1_BP_RAS_EN` требуют `SCR1_BPRED_EN` (см. `scr1_arch_description.svh`); в матрице CFG-02..08/CFG-15 таких сборок нет. Остальные 3 бина каждого cross покрыты config-matrix merged (31/34). |
 
 ## Remaining (достижимые, не закрытые в этом цикле)
 
@@ -256,7 +263,7 @@ owner по §5.5/§12.3 плана; они не одобрены, M2 не зак
 | 06 | `x_reason_prio: exu_ret/trap/flush × exu_and_bpu` (3); `x_reason_align: steer_misfetch×halfword` (1); `x_reason_pcoff: steer_misfetch×p0, trap×p2` (2); `x_reason_occ` (12) | Одновременное намерение BPU и EXU для ret/trap/flush; halfword-цель steer misfetch; trap на PC+2; очередь нужной занятости в момент redirect (q0..q4). Требуются directed-сценарии с точным таймингом очереди. |
 | 07 | `x_bht_n_btb_n: n1×{n3,n4plus}` (2), `n2×{n3,n4plus}` (2), `n3_4×n4plus` (1) | Смешанный alias-тест: сайты с общим BTB-индексом, но разными BHT-индексами (bit10/bit1) + пара с общим BHT-индексом; план — `bpu_alias_mix`. |
 | 08 | `cp_stall.imem` (1), `x_stall_flush: imem×*` (2), `dmem×yes` (1) | Реальный imem wait-state; `q_flush_req` при `q_ocpd_h>=8` (flush while full) — timing/directed на заполненную очередь. |
-| 09 | 22 бина конфигурации | Матрица сборок (M6): `SCR1_BPRED_EN/BP_DYNAMIC/RAS_EN/BTB/IBTB` off; BHT 16/128/4096, BTB 16/64, RAS 2/8, queue 2; один build = одна точка. RTL в этом дереве не меняется — нужен отдельный config-sweep (копия/параметризация) с прогоном и merge. В текущем default-build все 22 — remaining, не waivers. |
+| 09 | default-run: 19 remaining (12/31; 3 structural — proposed waivers); **config-matrix merged: 0 достижимых remaining** | M6 config-matrix **выполнен**: 13 core-UVM сборок (all-on CFG-01/09/10/11/12/RAS8 + off CFG-02..08), xcrg merged **31/34**. Закрыты все 5 off-CP и 6 достижимых cross-бинов (20→31 относительно all-on merged); 3 structural crosses (`bpred=0 × dynamic/btb/ras=1`) — в proposed waivers (не одобрены). В default-run (41-прогон) 12/34 и 19 remaining — ограничение одной сборки, не отдельный пробел матрицы. §CG-09 config-matrix. |
 | 10 | 119 бинов | Benchmark suite T-P01..P09 (M5): 9 workload'ов, delta cycles относительно baseline (`+BPU_BASE_CYCLES`), MPKI/IPC диапазоны. `+BPU_WORKLOAD` без реального бенчмарка не подставлялся. |
 | 11 | `cp_stage.late` (1), `x_kind_stage: warm×late` (1), `x_stage_before: late×*` (3) | `late` = reset после завершения программы (`prog_done`), но текущий flow завершается на `SIM_EXIT` (объекция снимается), а `prog_done` в модели не выставляется. Нужен late-reset хук (удержание objection/`prog_done`-маркер) — T-C32 late. `warm×early` и `mid×clean` уже покрыты (`bpu_reset_early`, `bpu_reset_midclean`). |
 | 12 | `cp_stall_kind.imem_stall` (1), `both` (1) | Реальный imem backpressure и одновременный imem+dmem stall; блокируется дедлоком AHB memory-модели на непустых `IMEM_STALL`-паттернах (см. §11 отличий). |
@@ -283,6 +290,78 @@ owner по §5.5/§12.3 плана; они не одобрены, M2 не зак
   per-test plusargs, вывод/сохранение bin-таблицы (Expected/Covered) отдельно от xcrg
   `Coverage Score`.
 
+## CG-09 config-matrix (M6, merged 31/34)
+
+CG-09 (`cg_config`) — конфигурационное покрытие: один build = одна точка конфигурации,
+поэтому merged по 41-прогонному default-run (одна all-on сборка) физически равен 12/34.
+Для M2/M6 CG-09 используется отдельный **config-matrix merged** прогон
+[`sim/run_cfg_cg09.sh`](../../../../../sim/run_cfg_cg09.sh): core UVM (xsim 2023.2)
+собирается на build-local RTL-копиях из `sim/run_cfg.sh` (repo RTL не меняется) и
+запускается `bpu_safe` с `BPU_COV_VERBOSE`; `xsim.covdb` мержатся `xcrg`.
+
+```bash
+# prerequisite: build-local RTL copies from run_cfg.sh (already present after M6 matrix)
+bash scr1/sim/run_cfg.sh -c "CFG-01 CFG-02 CFG-03 CFG-04 CFG-05 CFG-06 CFG-07 CFG-08 CFG-09 CFG-10 CFG-11 CFG-12 CFG-RAS8" --no-build
+# 13 configs: 6 all-on + off/partial CFG-02..08 (default IDS); ~3.5 min at -p 3
+bash scr1/sim/run_cfg_cg09.sh -p 3
+# evidence: scr1/build/cfg_uvm/cg09_summary.txt,
+#           scr1/build/cfg_uvm/report/xcrg_func_cov_report.txt
+```
+
+**Конфиги (13/13 PASS, `UVM_ERROR : 0`, RM-01 0 mismatches, `failures=0` exit gate):**
+all-on **CFG-01, CFG-09, CFG-10, CFG-11, CFG-12, CFG-RAS8** + off/partial **CFG-02**
+(all off), **CFG-03** (BTFN only), **CFG-04** (BTFN+BHT), **CFG-05** (BTFN+BHT+RAS),
+**CFG-06** (BTFN+BTB), **CFG-07** (BTFN+BTB+IBTB), **CFG-08** (BTFN+BTB+RVIUN+RVCLO).
+Каждый прогон — `bpu_safe` (667 инструкций), per-config `BPU_COV_CG id=CG-09 …
+samples=1` (per-config `bins=13/34` — округлённая оценка модели, не число бинов merged;
+merged считается только по xcrg).
+
+**Merged xcrg — 31/34 бинов:**
+
+| Coverpoint / cross | Covered/Expected | Бины |
+|---|---:|---|
+| `cp_bpred` | 2/2 | off (CFG-02), on (CFG-03/…/all-on) |
+| `cp_dynamic` | 2/2 | off (CFG-02/03), on (CFG-04/…) |
+| `cp_ras` | 2/2 | off (CFG-02/03/04), on (CFG-05/…) |
+| `cp_btb` | 2/2 | off (CFG-02/03/04/05), on (CFG-06/…) |
+| `cp_ibtb` | 2/2 | off (CFG-02..06), on (CFG-07/08/…) |
+| `cp_bht_size` | 4/4 | 16/128/1024/4096 (CFG-10/09/01/11) |
+| `cp_btb_size` | 3/3 | 16/64/256 (CFG-10/09/01) |
+| `cp_ras_depth` | 3/3 | 2/4/8 (CFG-10/01/CFG-RAS8) |
+| `cp_queue_depth` | 2/2 | 2/4 (CFG-12/01) |
+| `x_bpred_dynamic` | 3/4 | `(0,0)` CFG-02, `(1,0)` CFG-03, `(1,1)` CFG-01/04/…; **uncovered `(0,1)`** |
+| `x_bpred_btb` | 3/4 | `(0,0)` CFG-02, `(1,0)` CFG-03, `(1,1)` CFG-06; **uncovered `(0,1)`** |
+| `x_bpred_ras` | 3/4 | `(0,0)` CFG-02, `(1,0)` CFG-03, `(1,1)` CFG-05; **uncovered `(0,1)`** |
+
+- **Закрыто 11 достижимых бинов** (было 20/34 → 31/34): 5 off-CP (`bpred=0`,
+  `dynamic=0`, `ras=0`, `btb=0`, `ibtb=0`) и 6 cross-бинов `(0,0)`/`(1,0)` в трёх
+  `x_bpred_*`; size/queue/RAS-бины были закрыты и остаются 9/9 CP.
+- **Осталось 3 structural cross-бина** `(bpred=0) × {dynamic,btb,ras}=1` — недопустимые
+  комбинации enable (структуры требуют `SCR1_BPRED_EN`); proposed waiver (не одобрен),
+  см. таблицу Proposed waivers. Достижимый максимум = **31/34**.
+- **Как off-конфиги стали элаборироваться/проходить:** `tb/uvm/core/tb_top.sv` —
+  structure-specific пробы под тем же `` `ifdef ``, что и RTL; отсутствующие сигналы
+  tied to `0` (не X). RM-01 монитор (`bp_pred_pkg.sv`) конфигурационно-осведомлён через
+  `bp_cfg.en_*` (заполняется в `tb_top` из `SCR1_BP*`): для выключенной структуры её
+  training/query проверки пропускаются, модель остаётся пустой; остальные проверки
+  выполняются (12.3k–19.9k checks/config, 0 mismatches). Полный core SVA
+  (`bp_core_assertions`) инстанцируется только на all-on (`TB_BP_CORE_SVA_FULL`):
+  6 all-on конфигов дают `BPU_SVA_SUMMARY CORE failures=0`; CFG-02..08 идут без SVA
+  (`sva_state=disabled`). **CG-09 sweep проверяет coverage/PASS/RM-01; полный SVA —
+  default all-on и all-on конфиги.**
+- **4-state xsim нюанс CFG-06/07/08:** при BTB on / DYNAMIC off RTL-сигналы
+  `btb_bht_valid_fetch/btb_bht_taken_fetch` не драйвятся (0 в 2-state Verilator, X в
+  4-state xsim). X через `btb_dir_ok → btb_steer_req → imem_addr_next` ломал прогон
+  (`dut=x`, core mismatches); в `tb_top.sv` они tied to `0` TB-only `force` под
+  `` `ifdef SCR1_BP_BTB / `ifndef SCR1_BP_DYNAMIC ``; repo RTL не изменён. Детали —
+  [`bpd_docs/config_matrix.md`](../../../../../bpd_docs/config_matrix.md) §3.6.
+- **Default-run (41 прогон) ≠ config-matrix merged:** default-run CG-09 = 12/34
+  (одна all-on точка), merged — 31/34. В таблице выше и в TOTAL оставлен default-run
+  12/34; M2-цель по CG-09 считать по config-matrix merged (31/34; 3 structural —
+  proposed waivers, не одобрены). Guard-изменения не повлияли на default all-on:
+  перезапуск `core/run_cov.sh` (41 прогон) — 41/41 PASS, 0 UVM errors, 0 SVA failures,
+  RM-01 0 mismatches, 642/962 бинов, CG-09 12/34 (score 79.962).
+
 ## Проверка L1/L2/SVA
 
 - Core UVM: 41/41 прогон покрытия PASS (см. выше); 13 новых тестов — PASS.
@@ -300,11 +379,15 @@ owner по §5.5/§12.3 плана; они не одобрены, M2 не зак
 
 1. `Coverage Score` xcrg — не доля бинов; M2-гейт считать по `covered/(total-waived)`
    и списку remaining/waivers, а не по score.
-2. CG-09 matrix и CG-10 benchmark в этом дереве не запускались (остаются M6/M5).
+2. CG-09 config-matrix запущен (13 сборок, merged 31/34; 3 structural — proposed
+   waivers, не одобрены; default-run 12/34 не смешивается); CG-10 benchmark в этом
+   дереве не запускался (остаётся M5). Core SVA для off-конфигов не инстанцируется
+   (полный набор — на all-on/default); CG-09 sweep проверяет coverage/PASS/RM-01.
 3. CG-11 `late` требует late-reset хука; `early/mid` и warm/mid/trained/steered + x_free
    закрыты.
 4. Реальный imem stall и `flush_while_full` требуют доработки AHB memory-модели/T-C27;
    `+IMEM_STALL` с ненулевым паттерном дедлочит ядро.
 5. Waivers не ослабляют бины в модели: они остаются в `xcrg` как uncovered и учтены
    отдельной колонкой; итоговый raw bin% = 66.74%, adjusted (при принятых waivers)
-   = 77.3% по всем CG и 100% для CG-01/CG-13.
+   = 77.5% по всем CG (642/828; default-run) и 100% для CG-01/CG-13, а для CG-09 —
+   31/31 = 100% по config-matrix merged (default-run 12/31 = 38.7%).

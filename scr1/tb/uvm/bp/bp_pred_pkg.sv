@@ -137,77 +137,92 @@ package bp_pred_pkg;
                                          c_jump_req, c_sum2_op, c_exu_rvc}),
                             "EXU retire fields are X/Z while instret=1");
 
+                    // Configuration-aware RM-01: a structure compiled out of the RTL
+                    // (bp_cfg.en_* = 0, set from the SCR1_BP* macros in tb_top) has no
+                    // training/prediction channel and stays empty in the model; its
+                    // checks are skipped and the DUT probe is tied to 0 in tb_top.
+                    e_bht_vd = 1'b0; e_btb_vd = 1'b0; e_ibtb_vd = 1'b0;
+                    e_push = 1'b0; e_pop = 1'b0; e_link = 32'h0;
+
                     // Expected BHT training: retired conditional branch, at PC[IDX:1].
-                    e_bht_vd    = (c_instret === 1'b1) && (c_branch_req === 1'b1);
-                    e_bht_idx   = (c_exu_pc >> 1) & bht_mask;
-                    e_bht_taken = (c_jb_taken === 1'b1);
-                    chk(c_bht_upd === e_bht_vd,
-                        $sformatf("BHT train pulse: dut=%b exp=%b instret=%b branch=%b pc=%08h", c_bht_upd, e_bht_vd, c_instret, c_branch_req, c_exu_pc));
-                    if (e_bht_vd) begin
-                        chk(c_bht_idx === e_bht_idx,
-                            $sformatf("BHT train index: dut=%0d exp=%0d pc=%08h", c_bht_idx, e_bht_idx, c_exu_pc));
-                        chk(c_bht_taken === e_bht_taken,
-                            $sformatf("BHT train taken: dut=%b exp=%b pc=%08h", c_bht_taken, e_bht_taken, c_exu_pc));
-                        chk((c_exu_bp_index & bht_mask) === e_bht_idx,
-                            $sformatf("carried BHT index: dut=%0d exp=%0d pc=%08h", c_exu_bp_index & bht_mask, e_bht_idx, c_exu_pc));
+                    if (cfg.en_dynamic) begin
+                        e_bht_vd    = (c_instret === 1'b1) && (c_branch_req === 1'b1);
+                        e_bht_idx   = (c_exu_pc >> 1) & bht_mask;
+                        e_bht_taken = (c_jb_taken === 1'b1);
+                        chk(c_bht_upd === e_bht_vd,
+                            $sformatf("BHT train pulse: dut=%b exp=%b instret=%b branch=%b pc=%08h", c_bht_upd, e_bht_vd, c_instret, c_branch_req, c_exu_pc));
+                        if (e_bht_vd) begin
+                            chk(c_bht_idx === e_bht_idx,
+                                $sformatf("BHT train index: dut=%0d exp=%0d pc=%08h", c_bht_idx, e_bht_idx, c_exu_pc));
+                            chk(c_bht_taken === e_bht_taken,
+                                $sformatf("BHT train taken: dut=%b exp=%b pc=%08h", c_bht_taken, e_bht_taken, c_exu_pc));
+                            chk((c_exu_bp_index & bht_mask) === e_bht_idx,
+                                $sformatf("carried BHT index: dut=%0d exp=%0d pc=%08h", c_exu_bp_index & bht_mask, e_bht_idx, c_exu_pc));
+                        end
                     end
 
                     // Expected BTB training: retired taken direct transfer only
                     // (conditional branch taken, or direct jump PC_IMM).
-                    e_btb_vd     = (c_instret === 1'b1) && (c_jb_taken === 1'b1)
-                                && ((c_branch_req === 1'b1) ||
-                                    ((c_jump_req === 1'b1) && (c_sum2_op === 1'b0)));
-                    e_btb_pc     = c_exu_pc;
-                    e_btb_target = c_jb_new_pc;
-                    e_btb_safe   = ~(c_exu_pc[1] ^ c_exu_rvc);
-                    e_btb_cond   = (c_branch_req === 1'b1);
-                    e_btb_rvclo  = (c_exu_rvc === 1'b1) && ~c_exu_pc[1];
-                    chk(c_btb_upd === e_btb_vd,
-                        $sformatf("BTB train pulse: dut=%b exp=%b instret=%b taken=%b branch=%b jump=%b sum2=%b pc=%08h",
-                                  c_btb_upd, e_btb_vd, c_instret, c_jb_taken, c_branch_req, c_jump_req, c_sum2_op, c_exu_pc));
-                    if (e_btb_vd) begin
-                        chk(c_btb_pc === e_btb_pc,
-                            $sformatf("BTB train pc: dut=%08h exp=%08h", c_btb_pc, e_btb_pc));
-                        chk(c_btb_target === e_btb_target,
-                            $sformatf("BTB train target: dut=%08h exp=%08h", c_btb_target, e_btb_target));
-                        chk(c_btb_safe === e_btb_safe,
-                            $sformatf("BTB train safe: dut=%b exp=%b pc=%08h rvc=%b", c_btb_safe, e_btb_safe, c_exu_pc, c_exu_rvc));
-                        chk(c_btb_cond === e_btb_cond,
-                            $sformatf("BTB train is_cond: dut=%b exp=%b", c_btb_cond, e_btb_cond));
-                        chk(c_btb_rvclo === e_btb_rvclo,
-                            $sformatf("BTB train rvclo: dut=%b exp=%b pc=%08h rvc=%b", c_btb_rvclo, e_btb_rvclo, c_exu_pc, c_exu_rvc));
+                    if (cfg.en_btb) begin
+                        e_btb_vd     = (c_instret === 1'b1) && (c_jb_taken === 1'b1)
+                                    && ((c_branch_req === 1'b1) ||
+                                        ((c_jump_req === 1'b1) && (c_sum2_op === 1'b0)));
+                        e_btb_pc     = c_exu_pc;
+                        e_btb_target = c_jb_new_pc;
+                        e_btb_safe   = ~(c_exu_pc[1] ^ c_exu_rvc);
+                        e_btb_cond   = (c_branch_req === 1'b1);
+                        e_btb_rvclo  = (c_exu_rvc === 1'b1) && ~c_exu_pc[1];
+                        chk(c_btb_upd === e_btb_vd,
+                            $sformatf("BTB train pulse: dut=%b exp=%b instret=%b taken=%b branch=%b jump=%b sum2=%b pc=%08h",
+                                      c_btb_upd, e_btb_vd, c_instret, c_jb_taken, c_branch_req, c_jump_req, c_sum2_op, c_exu_pc));
+                        if (e_btb_vd) begin
+                            chk(c_btb_pc === e_btb_pc,
+                                $sformatf("BTB train pc: dut=%08h exp=%08h", c_btb_pc, e_btb_pc));
+                            chk(c_btb_target === e_btb_target,
+                                $sformatf("BTB train target: dut=%08h exp=%08h", c_btb_target, e_btb_target));
+                            chk(c_btb_safe === e_btb_safe,
+                                $sformatf("BTB train safe: dut=%b exp=%b pc=%08h rvc=%b", c_btb_safe, e_btb_safe, c_exu_pc, c_exu_rvc));
+                            chk(c_btb_cond === e_btb_cond,
+                                $sformatf("BTB train is_cond: dut=%b exp=%b", c_btb_cond, e_btb_cond));
+                            chk(c_btb_rvclo === e_btb_rvclo,
+                                $sformatf("BTB train rvclo: dut=%b exp=%b pc=%08h rvc=%b", c_btb_rvclo, e_btb_rvclo, c_exu_pc, c_exu_rvc));
+                        end
                     end
 
                     // Expected IBTB training: retired indirect transfer (REG_IMM).
-                    e_ibtb_vd     = (c_instret === 1'b1) && (c_jump_req === 1'b1) && (c_sum2_op === 1'b1);
-                    e_ibtb_pc     = c_exu_pc;
-                    e_ibtb_target = c_jb_new_pc;
-                    chk(c_ibtb_upd === e_ibtb_vd,
-                        $sformatf("IBTB train pulse: dut=%b exp=%b instret=%b jump=%b sum2=%b pc=%08h",
-                                  c_ibtb_upd, e_ibtb_vd, c_instret, c_jump_req, c_sum2_op, c_exu_pc));
-                    if (e_ibtb_vd) begin
-                        chk(c_ibtb_pc === e_ibtb_pc,
-                            $sformatf("IBTB train pc: dut=%08h exp=%08h", c_ibtb_pc, e_ibtb_pc));
-                        chk(c_ibtb_target === e_ibtb_target,
-                            $sformatf("IBTB train target: dut=%08h exp=%08h", c_ibtb_target, e_ibtb_target));
+                    if (cfg.en_ibtb) begin
+                        e_ibtb_vd     = (c_instret === 1'b1) && (c_jump_req === 1'b1) && (c_sum2_op === 1'b1);
+                        e_ibtb_pc     = c_exu_pc;
+                        e_ibtb_target = c_jb_new_pc;
+                        chk(c_ibtb_upd === e_ibtb_vd,
+                            $sformatf("IBTB train pulse: dut=%b exp=%b instret=%b jump=%b sum2=%b pc=%08h",
+                                      c_ibtb_upd, e_ibtb_vd, c_instret, c_jump_req, c_sum2_op, c_exu_pc));
+                        if (e_ibtb_vd) begin
+                            chk(c_ibtb_pc === e_ibtb_pc,
+                                $sformatf("IBTB train pc: dut=%08h exp=%08h", c_ibtb_pc, e_ibtb_pc));
+                            chk(c_ibtb_target === e_ibtb_target,
+                                $sformatf("IBTB train target: dut=%08h exp=%08h", c_ibtb_target, e_ibtb_target));
+                        end
                     end
 
                     // Expected RAS: call/return decoded from the head instruction, gated by
                     // head_consumed and the architectural redirect (not by DUT push/pop).
-                    ctrl = m.classify(c_head_instr);
-                    e_push = ctrl.is_call   && (c_head_consumed === 1'b1) && (c_exu_redir !== 1'b1);
-                    e_pop  = ctrl.is_return && m.ras_valid[0]
-                           && (c_head_consumed === 1'b1) && (c_exu_redir !== 1'b1);
-                    e_link = c_head_pc + ((c_head_rvc === 1'b1) ? 32'd2 : 32'd4);
-                    chk(c_ras_push === e_push,
-                        $sformatf("RAS push: dut=%b exp=%b instr=%08h consumed=%b exu_redir=%b",
-                                  c_ras_push, e_push, c_head_instr, c_head_consumed, c_exu_redir));
-                    chk(c_ras_pop === e_pop,
-                        $sformatf("RAS pop: dut=%b exp=%b instr=%08h consumed=%b exu_redir=%b",
-                                  c_ras_pop, e_pop, c_head_instr, c_head_consumed, c_exu_redir));
-                    if (e_push || e_pop)
-                        chk(c_ras_link === e_link,
-                            $sformatf("RAS link: dut=%08h exp=%08h pc=%08h rvc=%b", c_ras_link, e_link, c_head_pc, c_head_rvc));
+                    if (cfg.en_ras) begin
+                        ctrl = m.classify(c_head_instr);
+                        e_push = ctrl.is_call   && (c_head_consumed === 1'b1) && (c_exu_redir !== 1'b1);
+                        e_pop  = ctrl.is_return && m.ras_valid[0]
+                               && (c_head_consumed === 1'b1) && (c_exu_redir !== 1'b1);
+                        e_link = c_head_pc + ((c_head_rvc === 1'b1) ? 32'd2 : 32'd4);
+                        chk(c_ras_push === e_push,
+                            $sformatf("RAS push: dut=%b exp=%b instr=%08h consumed=%b exu_redir=%b",
+                                      c_ras_push, e_push, c_head_instr, c_head_consumed, c_exu_redir));
+                        chk(c_ras_pop === e_pop,
+                            $sformatf("RAS pop: dut=%b exp=%b instr=%08h consumed=%b exu_redir=%b",
+                                      c_ras_pop, e_pop, c_head_instr, c_head_consumed, c_exu_redir));
+                        if (e_push || e_pop)
+                            chk(c_ras_link === e_link,
+                                $sformatf("RAS link: dut=%08h exp=%08h pc=%08h rvc=%b", c_ras_link, e_link, c_head_pc, c_head_rvc));
+                    end
 
                     if (e_bht_vd)  begin m.bht_update(e_bht_idx, e_bht_taken); n_train_bht++; end
                     if (e_btb_vd)  begin m.btb_update(e_btb_pc, e_btb_target, e_btb_safe, e_btb_cond, e_btb_rvclo); n_train_btb++; end
@@ -241,9 +256,14 @@ package bp_pred_pkg;
                             "core predictor control context has X/Z");
 
                     // BHT head read at the head PC (index = PC[BHT_IDX_W:1])
-                    m.bht_read(vif.head_pc >> 1, ev, et);
-                    chk(vif.bht_valid === ev, $sformatf("BHT head valid: dut=%b exp=%b pc=%08h", vif.bht_valid, ev, vif.head_pc));
-                    if (ev) chk(vif.bht_taken === et, $sformatf("BHT head taken: dut=%b exp=%b pc=%08h", vif.bht_taken, et, vif.head_pc));
+                    // (skipped and treated as untrained when SCR1_BP_DYNAMIC is off,
+                    // matching the static-BTFN RTL and the tied-off probe).
+                    ev = 1'b0; et = 1'b0;
+                    if (cfg.en_dynamic) begin
+                        m.bht_read(vif.head_pc >> 1, ev, et);
+                        chk(vif.bht_valid === ev, $sformatf("BHT head valid: dut=%b exp=%b pc=%08h", vif.bht_valid, ev, vif.head_pc));
+                        if (ev) chk(vif.bht_taken === et, $sformatf("BHT head taken: dut=%b exp=%b pc=%08h", vif.bht_taken, et, vif.head_pc));
+                    end
 
                     // BTFN outputs (vd = head valid and no imem error; BHT head read feeds it)
                     btf_vd = vif.head_vd & ~vif.head_err;
@@ -252,29 +272,39 @@ package bp_pred_pkg;
                     chk(vif.btf_pc === eres.target, $sformatf("BTFN target: dut=%08h exp=%08h", vif.btf_pc, eres.target));
                     chk(vif.btf_is_branch === eres.is_branch, $sformatf("BTFN is_branch: dut=%b exp=%b", vif.btf_is_branch, eres.is_branch));
 
-                    // BTB fetch query at the fetch address
-                    m.btb_read(vif.fetch_pc, eh, etgt, es, ec, er, ebidx);
-                    chk(vif.btb_hit === eh, $sformatf("BTB fetch hit: dut=%b exp=%b fetch_pc=%08h", vif.btb_hit, eh, vif.fetch_pc));
-                    if (eh) begin
-                        chk(vif.btb_target === etgt, $sformatf("BTB fetch target: dut=%08h exp=%08h", vif.btb_target, etgt));
-                        chk(vif.btb_safe === es, $sformatf("BTB safe: dut=%b exp=%b", vif.btb_safe, es));
-                        chk(vif.btb_is_cond === ec, $sformatf("BTB is_cond: dut=%b exp=%b", vif.btb_is_cond, ec));
-                        chk(vif.btb_rvclo === er, $sformatf("BTB rvclo: dut=%b exp=%b", vif.btb_rvclo, er));
-                        chk(vif.btb_bht_index === ebidx, $sformatf("BTB bht_index: dut=%0d exp=%0d", vif.btb_bht_index, ebidx));
-                        // fetch-side BHT read at the BTB-stored index
-                        m.bht_read(ebidx, ev, et);
-                        chk(vif.bht_valid2 === ev, $sformatf("BHT fetch valid: dut=%b exp=%b idx=%0d", vif.bht_valid2, ev, ebidx));
-                        if (ev) chk(vif.bht_taken2 === et, $sformatf("BHT fetch taken: dut=%b exp=%b idx=%0d", vif.bht_taken2, et, ebidx));
+                    // BTB fetch query at the fetch address (only when SCR1_BP_BTB is on)
+                    eh = 1'b0; etgt = 32'h0; es = 1'b0; ec = 1'b0; er = 1'b0; ebidx = 32'h0;
+                    if (cfg.en_btb) begin
+                        m.btb_read(vif.fetch_pc, eh, etgt, es, ec, er, ebidx);
+                        chk(vif.btb_hit === eh, $sformatf("BTB fetch hit: dut=%b exp=%b fetch_pc=%08h", vif.btb_hit, eh, vif.fetch_pc));
+                        if (eh) begin
+                            chk(vif.btb_target === etgt, $sformatf("BTB fetch target: dut=%08h exp=%08h", vif.btb_target, etgt));
+                            chk(vif.btb_safe === es, $sformatf("BTB safe: dut=%b exp=%b", vif.btb_safe, es));
+                            chk(vif.btb_is_cond === ec, $sformatf("BTB is_cond: dut=%b exp=%b", vif.btb_is_cond, ec));
+                            chk(vif.btb_rvclo === er, $sformatf("BTB rvclo: dut=%b exp=%b", vif.btb_rvclo, er));
+                            chk(vif.btb_bht_index === ebidx, $sformatf("BTB bht_index: dut=%0d exp=%0d", vif.btb_bht_index, ebidx));
+                            // fetch-side BHT read at the BTB-stored index
+                            if (cfg.en_dynamic) begin
+                                m.bht_read(ebidx, ev, et);
+                                chk(vif.bht_valid2 === ev, $sformatf("BHT fetch valid: dut=%b exp=%b idx=%0d", vif.bht_valid2, ev, ebidx));
+                                if (ev) chk(vif.bht_taken2 === et, $sformatf("BHT fetch taken: dut=%b exp=%b idx=%0d", vif.bht_taken2, et, ebidx));
+                            end
+                        end
                     end
 
-                    // IBTB head query
-                    m.ibtb_read(vif.head_pc, eih, eitgt);
-                    chk(vif.ibtb_hit === eih, $sformatf("IBTB head hit: dut=%b exp=%b pc=%08h", vif.ibtb_hit, eih, vif.head_pc));
-                    if (eih) chk(vif.ibtb_target === eitgt, $sformatf("IBTB head target: dut=%08h exp=%08h", vif.ibtb_target, eitgt));
+                    // IBTB head query (only when SCR1_BP_IBTB is on)
+                    eih = 1'b0; eitgt = 32'h0;
+                    if (cfg.en_ibtb) begin
+                        m.ibtb_read(vif.head_pc, eih, eitgt);
+                        chk(vif.ibtb_hit === eih, $sformatf("IBTB head hit: dut=%b exp=%b pc=%08h", vif.ibtb_hit, eih, vif.head_pc));
+                        if (eih) chk(vif.ibtb_target === eitgt, $sformatf("IBTB head target: dut=%08h exp=%08h", vif.ibtb_target, eitgt));
+                    end
 
-                    // RAS top
-                    chk(vif.ras_valid === m.ras_valid[0], $sformatf("RAS valid: dut=%b exp=%b", vif.ras_valid, m.ras_valid[0]));
-                    if (m.ras_valid[0]) chk(vif.ras_top === m.ras_ra[0], $sformatf("RAS top: dut=%08h exp=%08h", vif.ras_top, m.ras_ra[0]));
+                    // RAS top (only when SCR1_BP_RAS_EN is on)
+                    if (cfg.en_ras) begin
+                        chk(vif.ras_valid === m.ras_valid[0], $sformatf("RAS valid: dut=%b exp=%b", vif.ras_valid, m.ras_valid[0]));
+                        if (m.ras_valid[0]) chk(vif.ras_top === m.ras_ra[0], $sformatf("RAS top: dut=%08h exp=%08h", vif.ras_top, m.ras_ra[0]));
+                    end
 
                     // combined head prediction (BTFN | RAS | IBTB), source priority RAS > IBTB > BTFN
                     cc = m.classify(vif.head_instr);
@@ -288,7 +318,9 @@ package bp_pred_pkg;
                     // fetch steer request: BTB hit & steerable class & direction gate & fetch handshake
                     if (eh) begin
                         e_dir_ok = (!ec) || (ev && et);
-                        e_steer  = (es || (er && !vif.entered_high)) && e_dir_ok
+                        // rvc_low steer is gated by SCR1_BP_RVCLO in the RTL; without it
+                        // only the safe class can steer (see IFU btb_steerable).
+                        e_steer  = (es || (cfg.en_rvclo && er && !vif.entered_high)) && e_dir_ok
                                  && (vif.handshake === 1'b1) && (vif.fsm_fetch === 1'b1)
                                  && (vif.pc_new_req_i2 !== 1'b1) && (vif.straddle_pend !== 1'b1);
                     end else begin
@@ -299,8 +331,8 @@ package bp_pred_pkg;
                     // Steer outcome is derived from the IFU queue/steer context and the
                     // RM-01 BTFN decision, NOT from the DUT steer_commit/misfetch flags.
                     e_ends_word   = ~(vif.head_pc[1] ^ vif.head_rvc);
-                    e_rvclo_pos   = (vif.q_steered_rvclo_head === 1'b1) && (vif.head_rvc === 1'b1) && !vif.head_pc[1];
-                    e_straddle_pos= (vif.q_steered_straddle_head === 1'b1) && (vif.head_rvc === 1'b0) && vif.head_pc[1];
+                    e_rvclo_pos   = cfg.en_rvclo && (vif.q_steered_rvclo_head === 1'b1) && (vif.head_rvc === 1'b1) && !vif.head_pc[1];
+                    e_straddle_pos= cfg.en_rviun && (vif.q_steered_straddle_head === 1'b1) && (vif.head_rvc === 1'b0) && vif.head_pc[1];
                     e_steer_hit   = (((vif.q_steered_head === 1'b1) && e_ends_word) || e_rvclo_pos || e_straddle_pos)
                                   && eres.is_branch && (vif.head_consumed === 1'b1);
                     e_commit      = e_steer_hit && eres.taken;
@@ -314,8 +346,12 @@ package bp_pred_pkg;
                     chk(!(vif.bp_steer_commit && vif.bp_steer_misfetch), "steer_commit and steer_misfetch are mutually exclusive");
 
                     // Head redirect equation, using the independent commit/misfetch.
-                    e_redir = (vif.head_consumed === 1'b1) && (vif.exu_redirect !== 1'b1)
-                            && ((e_any_taken && !e_commit) || e_misfetch);
+                    // With SCR1_BPRED_EN off the RTL gates bp_redirect_req to 0.
+                    if (!cfg.en_bpred)
+                        e_redir = 1'b0;
+                    else
+                        e_redir = (vif.head_consumed === 1'b1) && (vif.exu_redirect !== 1'b1)
+                                && ((e_any_taken && !e_commit) || e_misfetch);
                     chk(vif.bp_redirect_req === e_redir,
                         $sformatf("head redirect_req: dut=%b exp=%b any_taken=%b commit=%b misfetch=%b", vif.bp_redirect_req, e_redir, e_any_taken, e_commit, e_misfetch));
                 end

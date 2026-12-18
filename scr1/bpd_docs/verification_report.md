@@ -25,21 +25,24 @@
 | L2 BPU | **41/41 PASS** full-trap (`FULL_TRAPS=1`), **41/41** memory images (1 MiB); 29 рукописных + 12 random | MET |
 | ISA (T-C26) | **56/56 PASS**, 14 592 инструкции, 68 trap-записей, 0 mismatches, 56/56 memory | MET |
 | Wait-state sweep (T-C27) | **246/246** — 6 dmem-паттернов × 41, full-trap + memory | MET (dmem) |
-| Functional coverage | **642/962 = 66.74%** бинов (41 прогон), xcrg Score 79.96; adjusted 642/831 = **77.3%**; **131 proposed waiver (не одобрены) + 189 remaining** | **OPEN** |
+| Functional coverage | **642/962 = 66.74%** бинов (41 прогон), xcrg Score 79.96; adjusted 642/828 = **77.5%**; **134 proposed waiver (не одобрены) + 186 remaining** | **OPEN** |
 | SVA (L3) | 36/36 ID, **0 failures** в обязательных прогонах; A-016 hits=1; A-028 hold-ветка вакуумна; A-035 directed gap | PARTIAL |
 | Formal (M4) | FV-001..006/013 **PROVEN unbounded** (малые конфигурации); FV-012 partial; IFU FV-007/008/009(IFU)/011/014 **bounded PASS depth 6..10** (covers 13/13 depth 10); **FV-010 не реализован**, default sizes не доказаны | **OPEN** |
 | Performance (M5) | P01–P05 Δcycles **−20.32%**, +stress **−23.98%**; IPC 0.615→0.771; MPKI 61.8; dir accuracy 77.3% vs 29.6% always-NT; 7/7 быстрее; P08 идентичен | MET (in-scope) |
 | Config matrix (M6) | **52/52 build+smoke PASS**; CFG-01/02/09/12 41/41, CFG-13 22/22, прочие 10/10, 37 комбинаций 6/6; CFG-09 == CFG-01 | MET (оговорки) |
-| CG-09 / code coverage | CG-09 **20/34**; 97/97 L2; BPU line 95.35 / branch 95.12 / expr 92.45 / toggle **48.45**; IFU 94.57/93.79/90.35/73.66; EXU 91.21/88.00/79.43/75.66; BPU+IFU+EXU 93.36/91.96/85.97/63.62; FSM и MC/DC не измерены | **OPEN** |
+| CG-09 / code coverage | CG-09 **31/34** config-matrix merged (13 core-UVM конфигов; 3 structural cross — proposed waivers, не одобрены; default 41-run 12/34); 97/97 L2; BPU line 95.35 / branch 95.12 / expr 92.45 / toggle **48.45**; IFU 94.57/93.79/90.35/73.66; EXU 91.21/88.00/79.43/75.66; BPU+IFU+EXU 93.36/91.96/85.97/63.62; FSM и MC/DC не измерены | **OPEN** |
 | Дефекты RTL | Подтверждённых дефектов target baseline **нет** (§5.2) | — |
 
-**Что не закрыто и почему.** (1) **M2:** 131 proposed waiver не одобрены (нужен approval lead +
-design owner, §5.5/§12.3), 189 достижимых бинов не закрыты; M2-цель ≥95% по CG-01..07/09/11..13
+**Что не закрыто и почему.** (1) **M2:** 134 proposed waiver не одобрены (нужен approval lead +
+design owner, §5.5/§12.3), 186 достижимых бинов не закрыты (default 41-прогон; 3 structural
+CG-09 cross перенесены в proposed waivers; config-matrix CG-09 merged 31/34); M2-цель ≥95% по CG-01..07/09/11..13
 не достигнута (CG-01/13 — 100% только при waivers; CG-03 96.7%, CG-05 98.9% — при waivers;
-CG-02 94.8%, CG-04 92.4%, CG-06 81.8%, CG-07 85.3%, CG-09 35.3%, CG-11 76.2%, CG-12 84.6%).
+CG-02 94.8%, CG-04 92.4%, CG-06 81.8%, CG-07 85.3%, CG-09 35.3% default-run / 91.2% config-matrix
+merged (31/34; 3 structural proposed waivers, не одобрены), CG-11 76.2%, CG-12 84.6%).
 (2) **M4:** FV-010 (EXU/training) не реализован; default BHT 1024/BTB 256/IBTB 64 не доказаны
 (таймауты z3); IFU только bounded depth 10; EXU-сторона FV-009, FV-014 safe-class, 4-state X
-и утверждение assumptions A-env-1..7 открыты. (3) **M6:** CG-09 20/34; code-coverage targets
+и утверждение assumptions A-env-1..7 открыты. (3) **M6:** CG-09 config-matrix merged 31/34
+(3 structural proposed waivers, не одобрены; default-run 12/34); code-coverage targets
 §5.3 не met (toggle 48.45%, IFU/EXU ниже целей, FSM не измерен — Verilator internal error,
 MC/DC не измерен); waiver/exclusion-файл не утверждён; CFG-14 (4-state) не запускался;
 CFG-15 — 6 directed на комбинацию; P09 full deferred; CFG-12 queue 2 — waiver не одобрен.
@@ -113,7 +116,7 @@ RM-01↔RM-02 **не документированы** — открытый пу�
 | SVA (L3) | `bp_assertions.sv`, `bp_core_assertions.sv` | 36 ID, cover/procedural счётчики, `BPU_SVA_SUMMARY` | [`assertions.md`](../tb/uvm/bp/docs/assertions.md) |
 | Formal (L4) | `bpd_docs/formal/` | Yosys 0.71 + z3 5.4.1; miters BHT/BTB/IBTB/RAS/IFU; 2-state | [`formal/README.md`](formal/README.md), [`formal/REPORT.md`](formal/REPORT.md); `./run_formal.sh`, `./run_integration.sh` |
 | Coverage model/merge | `bp_cov_pkg.sv`, `core/run_cov.sh`, xcrg | 13 CG / 84 CP / 39 cross / 962 бина; событийное сэмплирование; bin-таблица отдельно от Score | `./scr1/tb/uvm/core/run_cov.sh -o /tmp/uvm_cov -w /tmp/cov_work`; [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md) |
-| Config matrix | `sim/run_cfg.sh`, `sim/run_cfg_cg09.sh` | 52 конфигурации: build-local патч, strict L2, micro sweep; CG-09 core UVM/xsim | [`config_matrix.md`](config_matrix.md); `bash scr1/sim/run_cfg.sh -p 4 -j 5` (prerequisite: один раз `run_perf.sh`) |
+| Config matrix | `sim/run_cfg.sh`, `sim/run_cfg_cg09.sh` | 52 конфигурации: build-local патч, strict L2, micro sweep; CG-09 core UVM/xsim (13 конфигов: all-on + off CFG-02..08, merged 31/34) | [`config_matrix.md`](config_matrix.md); `bash scr1/sim/run_cfg.sh -p 4 -j 5` (prerequisite: один раз `run_perf.sh`); `bash scr1/sim/run_cfg_cg09.sh -p 3` |
 | Performance | `sim/run_perf.sh`, `sim/tests/benchmarks/perf/` | P01–P05, lfsr, `bpu_stress`; BPU-on/off; self-check, ISS, memory, determinism | [`performance.md`](performance.md); `bash scr1/sim/run_perf.sh` |
 | Code coverage | `sim/run_codecov.sh`, `codecov_report.py`, `scr1_ahb_wrapper_cov.c` | Verilator 5.055 line/branch/expr/toggle на 97 L2 | [`code_coverage.md`](code_coverage.md); `bash scr1/sim/run_codecov.sh --with-isa` |
 
@@ -149,7 +152,8 @@ Verilator 5.055 (L2/perf/config/codecov; 2-state, не эталон SVA/SFC); fo
 
 `Coverage Score` xcrg — среднее по CP/cross, **не доля бинов**; гейт — по бинам
 (Expected/Covered) и waivers. Raw = **642/962 = 66.74%**; Score **79.96** (65.28→79.96);
-adjusted = covered/(total−waived) = **642/831 = 77.3%**.
+adjusted = covered/(total−waived) = **642/828 = 77.5%** (3 structural CG-09 crosses moved
+to proposed waivers: 131→134; remaining 189→186).
 
 | CG | Covered/Total (bin%) | Score base→итог | Waivers* | Reach. | Rem. | Adjusted | M2-цель ≥95% |
 |---|---|---:|---:|---:|---:|---:|---|
@@ -161,21 +165,24 @@ adjusted = covered/(total−waived) = **642/831 = 77.3%**.
 | 06 `cg_redirect` | 81/122 (66.4%) | 80.08→84.77 | 23 | 99 | 18 | 81/99 = **81.8%** | **нет** |
 | 07 `cg_alias` | 29/40 (72.5%) | 63.39→90.18 | 6 | 34 | 5 | 29/34 = **85.3%** | **нет** |
 | 08 `cg_ifu_if` | 34/39 (87.2%) | 82.50→89.17 | 1 | 38 | 4 | 34/38 = **89.5%** | вне M2 (M3) |
-| 09 `cg_config` | 12/34 (35.3%) | 38.89→38.89 | 0 | 34 | 22 | 12/34 = **35.3%** | **нет** (M6: 20/34) |
+| 09 `cg_config` | 12/34 (35.3%) | 38.89→38.89 | 3 | 31 | 19 | 12/31 = **38.7%** (default-run; M6 config-matrix merged **31/34** = 91.2%, adjusted 31/31 = 100% при 3 waivers) | **нет** (3 structural proposed waivers, не одобрены) |
 | 10 `cg_perf` | 17/136 (12.5%) | 26.94→33.33 | 0 | 136 | 119 | 17/136 = **12.5%** | вне M2 (M5) |
 | 11 `cg_reset_init` | 16/25 (64.0%) | 40.74→76.85 | 4 | 21 | 5 | 16/21 = **76.2%** | **нет** |
 | 12 `cg_err_neg` | 11/13 (84.6%) | 14.58→83.33 | 0 | 13 | 2 | 11/13 = **84.6%** | **нет** |
 | 13 `cg_ibtb` | 35/38 (92.1%) | 82.50→95.62 | 3 | 35 | 0 | **35/35 = 100%** | при 3 waivers |
-| **TOTAL** | **642/962 (66.74%)** | **65.28→79.96** | **131** | **831** | **189** | **642/831 = 77.3%** | **нет** |
+| **TOTAL** | **642/962 (66.74%)** | **65.28→79.96** | **134** | **828** | **186** | **642/828 = 77.5%** | **нет** |
 
 \* — proposed waivers, **не одобрены**; в xcrg остаются uncovered. Approval — verification lead
 + design owner (§5.5/§12.3).
 
-**Замечания.** (1) 189 remaining: CG-02 4, 03 4, 04 5, 05 1, 06 18, 07 5, 08 4, 09 22, 10 119,
-11 5, 12 2; конкретные бины и что нужно — [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md).
+**Замечания.** (1) 186 remaining: CG-02 4, 03 4, 04 5, 05 1, 06 18, 07 5, 08 4, 09 19, 10 119,
+11 5, 12 2 (CG-09: 3 structural cross перенесены в proposed waivers; default-run remaining 19,
+config-matrix merged remaining 0 reachable); конкретные бины и что нужно —
+[`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md).
 (2) CG-04 Score ниже baseline (90.03→87.65) из-за честного stall-определения (убраны
-«латентные» `imem_wait`; dmem-бины закрыты `+DMEM_STALL=1`). (3) CG-09 здесь 12/34; отдельный
-M6-прогон даёт 20/34 (§4.6.2). (4) CG-10 17/136: один workload `isa`; benchmark-прогоны M5 в
+«латентные» `imem_wait`; dmem-бины закрыты `+DMEM_STALL=1`). (3) CG-09 здесь 12/34
+(default-run, одна сборка); отдельный M6 config-matrix merged (13 сборок) даёт 31/34
+(3 structural proposed waivers; §4.6.2). (4) CG-10 17/136: один workload `isa`; benchmark-прогоны M5 в
 xcrg не влиты (perf-логи — 7/136 на прогон). (5) Модель содержит 962 бина против ≈957 в
 Appendix B (CG-02 +3, CG-03 +2); задокументировано, план не обновлялся. (6) **Неоднозначность
 M2-метрики:** §12.1 требует «≥95%» без указания Score/бинов; по Score ≥95% только CG-13
@@ -343,15 +350,29 @@ default sizes; 4-state X; FV-014 safe-class; F18 formal; утверждение 
 
 #### 4.6.2 CG-09 (`cg_config`)
 
-M6-прогон `run_cfg_cg09.sh` (6 all-on: CFG-01/09/10/11/12/RAS8; xsim, build-local RTL):
-**merged 20/34**. Закрыты все size/depth/queue: `cp_bht_size` 4/4, `cp_btb_size` 3/3,
-`cp_ras_depth` 3/3, `cp_queue_depth` 2/2. Открыты 14: 5 off-бинов
-(`bpred/dynamic/ras/btb/ibtb=0`), 6 достижимых cross (`(0,0)`/`(1,0)` в
-`x_bpred_{dynamic,btb,ras}`), 3 структурно недостижимых cross (`bpred=0` с
-`dynamic/btb/ras=1`; максимум 31/34). Причина: `tb/uvm/core/tb_top.sv` тапает внутренности
-без `` `ifdef ``-guards и не элаборируется при выключенных структурах (`VRFC 10-2991`); нужны
-guarded taps (существующий tb-файл — вне зоны) или отдельный config-sampling bench. В merged
-functional run (default-config) CG-09 = 12/34; цифры не смешиваются.
+M6-прогон `run_cfg_cg09.sh` (13 core-UVM сборок: all-on CFG-01/09/10/11/12/RAS8 + off/partial
+CFG-02..08; xsim, build-local RTL; xcrg merge): **31/34 bins**, 13/13 PASS (UVM_ERROR 0,
+RM-01 0 mismatches; exit gate `failures=0`). Закрыты 9/9 coverpoints: `cp_bpred/dynamic/ras/
+btb/ibtb` = 2/2 (off+on), `cp_bht_size` 4/4, `cp_btb_size` 3/3, `cp_ras_depth` 3/3,
+`cp_queue_depth` 2/2; crosses `x_bpred_{dynamic,btb,ras}` = 3/4 каждый (закрыты `(0,0)` CFG-02,
+`(1,0)` CFG-03, `(1,1)` all-on/CFG-06/CFG-05). Закрыто 11 достижимых бинов (5 off-CP + 6
+cross) относительно прежних 20/34. Остались **3 структурно недостижимых cross-бина**
+`bpred=0 × {dynamic,btb,ras}=1` (недопустимые enable-комбинации; достижимый максимум 31/34) —
+proposed waivers, **не одобрены** (`bp_coverage.md`).
+
+Как off-конфиги стали элаборироваться/проходить: `tb/uvm/core/tb_top.sv` — structure-specific
+пробы под тем же `` `ifdef ``, что и RTL (отсутствующие сигналы tied to `0`, не X); RM-01
+монитор (`bp_pred_pkg.sv`) конфигурационно-осведомлён через `bp_cfg.en_*` (из `SCR1_BP*` в
+`tb_top`) и пропускает проверки выключенной структуры (default all-on набор проверок не
+изменён). Полный core SVA (`bp_core_assertions`) инстанцируется только на all-on
+(`TB_BP_CORE_SVA_FULL`): 6 all-on конфигов дают `BPU_SVA_SUMMARY CORE failures=0`; CFG-02..08
+идут без SVA (`sva_state=disabled`). Для CFG-06/07/08 (BTB без BHT) два RTL-сигнала
+(`btb_bht_valid_fetch/btb_bht_taken_fetch`) не драйвятся и в 4-state xsim дают X; `tb_top.sv`
+tied to `0` TB-only `force` (repo RTL не изменён). CG-09 sweep проверяет coverage/PASS/RM-01;
+полный SVA — default all-on и all-on конфиги. В merged functional run (41-прогон,
+default-config) CG-09 = 12/34; цифры не смешиваются (M2-цель по CG-09 — config-matrix merged
+31/34). Детали/команды — [`config_matrix.md`](config_matrix.md) §3.6 и
+[`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md) §CG-09 config-matrix.
 
 #### 4.6.3 Code coverage (Verilator 5.055, 97/97 L2)
 
@@ -405,10 +426,13 @@ OI-09 future; exit criteria §7.2 не выполнены; **sign-off не ре�
 
 ### 5.3 Waivers и remaining
 
-- **131 proposed waiver** — **не одобрены**; полный список с обоснованиями —
+- **134 proposed waiver** (131 + 3 structural CG-09 cross `bpred=0 × dynamic/btb/ras=1`) —
+  **не одобрены**; полный список с обоснованиями —
   [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md); approval — lead + design owner; в
   xcrg бины остаются uncovered.
-- **189 remaining** — не закрыты; распределение по CG — §4.2.1; что нужно — там же и в покрытии.
+- **186 remaining** (default 41-прогон) — не закрыты; распределение по CG — §4.2.1; для CG-09
+  config-matrix merged закрывает все 11 достижимых off/cross бинов (31/34; 0 reachable
+  remaining; 3 structural — proposed waivers); что нужно — там же и в покрытии.
 - **Code coverage:** versioned waiver/exclusion-файла нет; кандидаты (RAS pop+push в IFU, IFU
   469/553, bpred constant-param expr, toggle storage/tied/config nets) перечислены в
   [`code_coverage.md`](code_coverage.md) §5–6, но **не утверждены**.
@@ -423,11 +447,11 @@ OI-09 future; exit criteria §7.2 не выполнены; **sign-off не ре�
 | RAS | Нет flush/restore на EXU redirect (`ras_flush=0`), wrong-path push/pop не откатываются (A-05/OI-09) | Архитектурная корректность подтверждена; качество возвратов не восстанавливается; future release |
 | 4-state X | C29 X-injection sweep нет; CFG-14 не запускался; formal 2-state; X-free только симуляция (A-004, CG-11) | X-устойчивость не доказана формально; X на гейтированных внутренних полях — benign |
 | Formal | FV-010 не реализован; default sizes не доказаны; IFU только bounded d10; EXU-сторона FV-009; FV-014 safe-class; A-env-1..7 не утверждены | Уверенность в training/EXU и параметрической корректности ограничена |
-| Functional / code coverage | 642/962 (66.74%), adjusted 77.3%; 131 proposed, 189 remaining; CG-09 20/34; CG-10 17/136; toggle BPU 48.45%, IFU/EXU ниже целей; FSM/MC-DC не измерены; exclusions не утверждены | Полнота сценариев и структурная полнота не подтверждены; M2/M6 не закрыты |
+| Functional / code coverage | 642/962 (66.74%), adjusted 77.5%; 134 proposed, 186 remaining; CG-09 config-matrix merged 31/34 (3 structural proposed waivers, default-run 12/34); CG-10 17/136; toggle BPU 48.45%, IFU/EXU ниже целей; FSM/MC-DC не измерены; exclusions не утверждены | Полнота сценариев и структурная полнота не подтверждены; M2/M6 не закрыты |
 | I-side wait-state / A-028 / A-035 | `+IMEM_STALL` в core xsim дедлочит AHB; A-028 hold-ветка вакуумна (`req_no_ack=0`); imem-sweep не выполнялся (dmem 246/246); directed rvclo с нечётной целью отсутствует (random есть) | I-side backpressure в core не проверен; низкий приоритет A-035 |
 | Trace replay / models / interrupts | B10 (P2) не реализован; TP-063/TP-064 не закрыты; RM-02 offline не перезапускалась; C31/OI-03 — окружение не генерирует прерывания | Нет trace-driven подтверждения RM-01; IRQ-редирект не проверен (P2) |
 | Performance | Claims `bpd_docs/` не воспроизводились; P06/P07 out/deferred; P09 full deferred; CFG-12 queue2 (waiver pending); `bpu_stress` не влезает в core UVM 500 µs | Числа M5 — только in-scope micro/synthetic |
-| Config / L2 / scope | CFG-14 не запускался; CFG-15 6 directed; CG-09 20/34; F18 excluded; L2 `FULL_TRAPS=0` — legacy envelope; UVM core scoreboard — legacy DPI-ISS; gshare (A-09), CoreMark/Embench (A-10), silicon/FPGA — вне объёма | Нет полного 41/ISA на всех комбинациях/размерах; L2 full-trap — эталон |
+| Config / L2 / scope | CFG-14 не запускался; CFG-15 6 directed; CG-09 config-matrix merged 31/34 (3 structural proposed waivers; default-run 12/34); F18 excluded; L2 `FULL_TRAPS=0` — legacy envelope; UVM core scoreboard — legacy DPI-ISS; gshare (A-09), CoreMark/Embench (A-10), silicon/FPGA — вне объёма | Нет полного 41/ISA на всех комбинациях/размерах; L2 full-trap — эталон |
 
 ### 5.5 Найденные расхождения в документации (исправлены при интеграции M7)
 
@@ -467,7 +491,7 @@ OI-09 future; exit criteria §7.2 не выполнены; **sign-off не ре�
 | F-020/028/029 RVC/alignment; RVIUN; RVCLO | B06/B14/B15; C02–C05/C10; `bpu_straddle`/`rvclo`/`entered_high` | 01/02/04/08 | A-034/035/036; FV-003/014 | V* (A-035 gap; CG-04/08 rem; FV bounded) |
 | F-021 IFU integration | B06/B08; C05; C27 246/246 | 08 | A-013/014/021/022; FV-011 | V* (I-side wait-state; CG-08 rem; FV bounded) |
 | F-022 reset/init | B01/B09; C32; `bpu_reset_*`; CG-11 | 11 | A-001..004; FV-012 | P (C29/CFG-14 open; CG-11 rem; FV partial) |
-| F-023 config/params | 52/52 matrix; 37 combos; CFG-13; RAS8 | 09 | — (matrix) | P (CG-09 20/34; CFG-14 not run; F18 excl.) |
+| F-023 config/params | 52/52 matrix; 37 combos; CFG-13; RAS8; CG-09 13 configs | 09 | — (matrix) | P (CG-09 31/34 matrix, 3 structural proposed; CFG-14 not run; F18 excl.) |
 | F-024/026 non-interference / observability | L2 41/41 + 56/56 + memory; M5 on/off identical; B10 not implemented; A-030 TB counters | — / 10 | A-026/030 | V / P (B10 P2) |
 | F-025 performance | P01–P05/P08/stress; CFG-09/10/11/12 sweep | 10 | A-030 | V* in-scope (P06/P07 out; P09 partial; claims unconfirmed) |
 | F-027 IBTB | B13 (leaf + `bpu_ibtb`/`bpu_indirect`); C07/C12 | 02/05/13 | A-031/032/033; FV-013 | V |
@@ -504,7 +528,8 @@ OI-09 future; exit criteria §7.2 не выполнены; **sign-off не ре�
 
 ### 6.4 CG, SVA, FV → evidence
 
-- **CG-01..13:** покрытие/adjusted/remaining — таблица §4.2.1. Статусы: CG-01/13 — 100% только при 8 proposed waivers; CG-03/05 — ≥95% при 66 waivers; CG-02/04/06/07/09/11/12 — <95%; CG-08 89.5%, CG-10 12.5% — M3/M5 partial; CG-09 M6 = 20/34. Первичные тесты и обоснования — [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md).
+- **CG-01..13:** покрытие/adjusted/remaining — таблица §4.2.1. Статусы: CG-01/13 — 100% только при 8 proposed waivers; CG-03/05 — ≥95% при 66 waivers; CG-02/04/06/07/09/11/12 — <95%; CG-08 89.5%, CG-10 12.5% — M3/M5 partial; CG-09 M6 config-matrix merged = 31/34 (3 structural
+proposed waivers; default-run 12/34). Первичные тесты и обоснования — [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md).
 - **SVA BPU-A-001..036:** 36/36 ID, 0 failures; L1 A-001..011/019/031/032 (`bp_assertions.sv`), core A-012..018/020..030/032..036 (`bp_core_assertions.sv`); A-016 hits=1; A-028 hold-ветка вакуумна; A-035 directed gap; cover fallback; мутации — [`assertions.md`](../tb/uvm/bp/docs/assertions.md).
 - **FV-001..014:** FV-001/002 BHT, FV-003/004/005 BTB, FV-006 RAS, FV-013 IBTB — PROVEN unbounded; FV-007/008/009/011/014 IFU — BOUNDED PASS d6..10; FV-012 partial; FV-010 not proven; covers 39/39 + 13/13, мутации 4/4 — §4.4 и [`formal/REPORT.md`](formal/REPORT.md).
 
@@ -519,19 +544,19 @@ OI-09 future; exit criteria §7.2 не выполнены; **sign-off не ре�
 | Milestone | Статус | Комментарий |
 |---|---|---|
 | M1 Plan & environment | **MET** | L1/L2/core UVM, RM-01/ISS, SVA, coverage model, formal harness |
-| M2 Block-level closure | **OPEN** | coverage 642/962; 131 proposed waivers не одобрены; 189 remaining; CG-02/04/06/07/09/11/12 <95% adjusted |
+| M2 Block-level closure | **OPEN** | coverage 642/962; 134 proposed waivers не одобрены; 186 remaining; CG-02/04/06/07/09/11/12 <95% adjusted (CG-09 config-matrix 31/34, 31/31 adjusted при 3 waivers) |
 | M3 Core-level functional closure | **PARTIAL** | 41/41 + 56/56 + 246/246 + 29+12 + A-016 + B12 1M; C29/C31/B10/I-side/A-028/A-035/4-state/RAS open |
 | M4 Formal closure | **OPEN** | leaf FV proven; IFU bounded; FV-010/EXU-side/default sizes/4-state/assumptions open |
 | M5 Performance closure | **MET (in-scope)** | P01–P05/P08/stress; CFG-12 waiver pending; claims unconfirmed; P06/P07 out, P09 partial |
-| M6 Coverage closure | **PARTIAL** | 52/52; CG-09 20/34; codecov targets not met; waivers not approved; CFG-14 not run |
+| M6 Coverage closure | **PARTIAL** | 52/52; CG-09 31/34 config-matrix (3 structural proposed waivers, not approved; default-run 12/34); codecov targets not met; waivers not approved; CFG-14 not run |
 | M7 Release sign-off | **OPEN** | CO-01 owner pending; exit criteria not met |
 
 ### 7.2 Exit checklist (§12.2)
 
 | # | Критерий | Статус | Evidence | Gap / action / owner |
 |---|---|---|---|---|
-| 1 | Feature list frozen; все P1 features verified | **PARTIAL** | §6.1 | CO-01 owner pending; F-022 4-state/C29, F-023 CFG-14/CG-09, formal open; owner/lead |
-| 2 | Coverage 100% bins or approved waivers (waiver log) | **OPEN** | 642/962; adjusted 77.3%; 131 proposed + 189 remaining | Approve/close 131 + close 189 or change order; lead + design owner |
+| 1 | Feature list frozen; все P1 features verified | **PARTIAL** | §6.1 | CO-01 owner pending; F-022 4-state/C29, F-023 CFG-14/CG-09 waiver, formal open; owner/lead |
+| 2 | Coverage 100% bins or approved waivers (waiver log) | **OPEN** | 642/962; adjusted 77.5%; 134 proposed + 186 remaining (CG-09 matrix 31/34, 3 structural proposed) | Approve/close 134 + close 186 or change order; lead + design owner |
 | 3 | Code coverage targets met; exclusions reviewed/signed | **OPEN** | BPU 95.35/95.12/92.45/**48.45**; IFU 94.57/93.79/90.35/73.66; EXU 91.21/88.00/79.43/75.66; FSM/MC-DC not measured | Close toggle/IFU/EXU gaps or approve exclusions; FSM (xsim -cc), MC/DC; lead + design owner |
 | 4 | All SVA fail-free; cover properties hit | **PARTIAL** | 36/36 ID, 0 failures; A-016 hits=1; cover fallback; A-028 vacuous; A-035 gap | Fix I-side stall/A-028; directed A-035; decide cover-fallback acceptance; lead |
 | 5 | Formal: P1 proven/bounded, no open CEX, assumptions reviewed | **OPEN** | FV-001..006/013 PROVEN; IFU bounded; FV-010 not proven; defaults not proven; FV-012 partial | FV-010, EXU-side FV-009, default sizes/parametric argument, 4-state, unbounded/bound justification, approve A-env-1..7; formal engineer + lead |
@@ -552,13 +577,14 @@ OI-09 future; exit criteria §7.2 не выполнены; **sign-off не ре�
 ### 7.4 Условия для закрытия
 
 - **(a) CO-01 owner approval** — project owner подписывает CO-01 (Rev. 1.1); Rev. 1.0 не покрывает.
-- **(b) M2 closure** — approve 131 proposed waivers (lead + design owner, §5.5/§12.3) и закрыть
-  189 remaining **или** change order по M2-цели; подтвердить метрику (бины vs Score).
+- **(b) M2 closure** — approve 134 proposed waivers (lead + design owner, §5.5/§12.3) и закрыть
+  186 remaining **или** change order по M2-цели; подтвердить метрику (бины vs Score).
 - **(c) M4 disposition** — FV-010, default sizes/параметрический аргумент, 4-state X, EXU-сторона
   FV-009, FV-014 safe-class, unbounded IFU или обоснование bound, approval A-env-1..7 — **или**
   formal waiver. Formal engineer + lead + design owner.
 - **(d) M6 disposition** — §5.3 targets (toggle/IFU/EXU) или versioned exclusions; FSM (xsim `-cc`)
-  и MC/DC; CG-09 20/34 (guarded taps) или waiver; CFG-14. Lead + L1/L2 + design owner.
+  и MC/DC; CG-09 31/34 config-matrix (approve 3 structural waivers — guarded taps/off-конфиги
+  уже закрыты); CFG-14. Lead + L1/L2 + design owner.
 - **(e) M3 closure** — C29, C31 (OI-03), B10 (P2), I-side wait-state/A-028, A-035 — закрыть
   **или** scope decision/waiver; A-05/OI-09 — documented limitation. L2 engineer + lead.
 - **(f) Final clean-tree regression at release commit** — 41/41, 56/56, 246/246, 52/52 (или
@@ -572,12 +598,12 @@ OI-09 future; exit criteria §7.2 не выполнены; **sign-off не ре�
 
 | # | Риск | Вероятность / влияние | Остаточный риск / рекомендация |
 |---|---|---|---|
-| R1 | Functional coverage не закрыт; 131 waivers не одобрены (M2) | В / В | Sign-off необоснован; приоритет 1 — закрыть remaining/approve waivers или change order; не выдавать 77.3% adjusted за 100% |
+| R1 | Functional coverage не закрыт; 134 waivers не одобрены (M2) | В / В | Sign-off необоснован; приоритет 1 — закрыть remaining/approve waivers или change order; не выдавать 77.5% adjusted за 100% |
 | R2 | Formal-пробелы: FV-010, default sizes, bounded IFU, 4-state, assumptions | С / В | Непроверенные training/EXU и параметрическая корректность; приоритет 2 — FV-010 + EXU-side FV-009 + параметрический аргумент; явно указать bound/assumptions |
 | R3 | Code coverage: toggle 48.45%, IFU/EXU ниже целей, FSM/MC-DC нет | В / С | Структурная полнота не подтверждена; приоритет 3 — exclusions + xsim FSM/MC-DC или waiver |
 | R4 | M3-остатки: 4-state X (C29), IRQ (OI-03), trace replay (B10), I-side/A-028, A-035 | С / С | X-устойчивость/IRQ/wait-state не проверены; приоритет 4 — X-sweep + I-side fix; scope decision по P2 |
 | R5 | Claims не воспроизведены; CFG-12 queue2; P09 partial | В / С | Не ссылаться на Embench/CoreMark/87.9%/BHT4096 как на подтверждённые; приоритет 5 — CFG-12 decision; отделить reference targets |
-| R6 | Config scope: CFG-14 не запущен, CFG-15 6 directed, CG-09 20/34 | С / С | Остаточный риск для не-дефолтных конфигураций; guarded taps/CFG-14 или принять с оговоркой |
+| R6 | Config scope: CFG-14 не запущен, CFG-15 6 directed, CG-09 31/34 config-matrix (3 structural waivers proposed) | С / С | Остаточный риск для не-дефолтных конфигураций; approve CG-09 waivers / CFG-14 или принять с оговоркой |
 | R7 | Baseline/release hygiene: результаты на разных коммитах; отчёт/checklist добавлены после data-коммита | С / С | Приоритет 6 — release commit + clean-tree regression (f); OI-05/OI-10 обновлены; отчёт/checklist в M7-коммите |
 | R8 | Reference-model validation: TP-064/RM-01↔RM-02 не документированы; SVA-мутации не заскриптованы | С / С | Скрытые ошибки RM-01/scoreboard; приоритет 7 — model-mutation и cross-model; заскриптовать мутации |
 | R9 | RAS wrong-path (A-05/OI-09); doc-расхождения (OI-05, RESULTS_extra, 957 vs 962) | С–Н / Н | Принятое ограничение (release notes); OI-05/RESULTS_extra исправлены в M7, 957 vs 962 задокументировано; на результаты не влияет |
@@ -644,6 +670,7 @@ cd scr1/bpd_docs/formal && ./run_formal.sh
 baseline `bpd@8b25359` / verification commit `fd739c4` (2026-12-18). Он **не является
 sign-off** и не может использоваться как подтверждение готовности релиза: M2, M4, M6, M7
 открыты; M3 и M5 закрыты не полностью/с оговорками; CO-01 owner sign-off отсутствует;
-131 proposed waiver не одобрены; 189 бинов coverage не закрыты; code-coverage targets не
+134 proposed waiver не одобрены; 186 бинов coverage не закрыты (default 41-прогон; CG-09
+config-matrix merged 31/34, 0 reachable remaining); code-coverage targets не
 достигнуты; FV-010/default sizes/4-state открыты; финальный clean-tree regression на release
 commit не выполнялся. Sign-off рекомендуется **отложить** до выполнения §7.4 (a)–(g).

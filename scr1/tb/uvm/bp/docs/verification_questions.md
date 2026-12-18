@@ -145,9 +145,9 @@ A-016 покрыт `bpu_misfetch`, A-028 hold-ветка остаётся вак
 compare, 41/41 BPU (full-trap), 56/56 ISA (full-trap, 0 mismatches), sweep 6×41=246/246, A-016 directed.
 Модель покрытия 13 CG реализована (`bp_cov_pkg.sv`); merged xcrg на 41 прогоне (33 обычных +
 8 специальных, stress исключён) даёт **642/962 = 66.74% бинов** (score 79.96; adjusted
-642/831 = 77.3%), 131 waivers + 189 remaining; M2-цель ≥95% не достигнута — открыты directed/
-waiver по CG-02/04/06/07/08/11, config matrix off-бины CG-09 (20/34), CG-10 (17/136), B10
-trace replay. M5 in-scope: P01–P05/P08, cycles −20.32% vs BPU-off, CG-10 17/136; M6:
+642/828 = 77.5%), 134 waivers (131 + 3 structural CG-09 cross) + 186 remaining; M2-цель ≥95%
+не достигнута — открыты directed/waiver по CG-02/04/06/07/08/11, CG-10 (17/136), B10 trace
+replay; CG-09 config-matrix merged (13 сборок) = 31/34 (3 structural — proposed waivers). M5 in-scope: P01–P05/P08, cycles −20.32% vs BPU-off, CG-10 17/136; M6:
 config matrix 52/52 PASS, code coverage BPU line 95.35/branch 95.12/expr 92.45/toggle 48.45,
 FSM не измерен; targets §5.3 не полностью достигнуты. Formal M4: листовые
 FV-001..006/013 доказаны unbounded на малых конфигурациях (RAS 2/4/8; `P_DEPTH=2` — артефакт

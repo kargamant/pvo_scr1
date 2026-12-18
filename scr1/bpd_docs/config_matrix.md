@@ -4,9 +4,11 @@
 §4.3 `BPU-TP-055/056/060`, `BPU-CG-09`; performance check of §8.5 for the key
 configurations. **Status:** configuration matrix executed for all 52 configurations
 (14 named + 37 enable combinations + 1 triage baseline): **52/52 build+smoke PASS,
-0 L2 failures**. CG-09: **20/34 merged bins** (all size/depth/queue bins; off-structure
-bins remain — see §3.6). No RTL misbehaviour was found under any valid enable
-combination, size or RVC setting; the one performance anomaly (CFG-12 queue 2,
+0 L2 failures**. CG-09: **31/34 merged bins** over the M6 config-matrix sweep (13 core
+UVM configs: all-on CFG-01/09/10/11/12/CFG-RAS8 + off/partial CFG-02..08); all 5
+structure off-bins and all 6 reachable off/on crosses are closed, 3 structural crosses
+remain as proposed waivers — see §3.6. No RTL misbehaviour was found under any valid
+enable combination, size or RVC setting; the one performance anomaly (CFG-12 queue 2,
 `p05_lfsr`) is triaged in §3.5 and is **not** a predictor regression.
 
 ## 1. New files and repository state
@@ -14,13 +16,22 @@ combination, size or RVC setting; the one performance anomaly (CFG-12 queue 2,
 | File | Purpose |
 |---|---|
 | `scr1/sim/run_cfg.sh` | reproducible config-matrix flow: build-local RTL copy + header patch, Verilator L2 build, strict L2 lock-step tests, microbenchmark sweep, CSV/MD report |
-| `scr1/sim/run_cfg_cg09.sh` | core-UVM xsim builds on build-local RTL copies for CG-09 sampling + xcrg merge |
+| `scr1/sim/run_cfg_cg09.sh` | core-UVM xsim builds on build-local RTL copies for CG-09 sampling + xcrg merge (default: 6 all-on + off CFG-02..08 = 13 configs) |
 | `scr1/bpd_docs/config_matrix.md` | this report |
 
-No repository RTL (`scr1/src/**`), existing tests (`tb/uvm/**`, `sim/bpu_l2/**`,
-`sim/tests/**`) or existing docs/scripts were modified. `sim/run_cfg.sh` does **not**
-modify `sim/bpu_l2/build_l2.sh`; it implements the same build recipe itself from a
-temporary source copy (see §5 for suggested optional changes to existing scripts).
+CG-09 closure changes (this update) touch **no repository RTL** (`scr1/src/**` is
+unchanged) and no existing tests/scripts other than the CG-09 flow below:
+
+| File | Change |
+|---|---|
+| `scr1/tb/uvm/core/tb_top.sv` | structure-specific probes guarded with the same `` `ifdef `` as the RTL (absent signals tied to 0, never X); full core SVA instance (`bp_core_assertions`) gated to all-on (`TB_BP_CORE_SVA_FULL`); TB-only 4-state tie-off of the two undriven BTB-without-BHT RTL signals in CFG-06/07/08 |
+| `scr1/tb/uvm/bp/bp_ref_pkg.sv` | `bp_cfg` gains compiled-in enable flags `en_bpred/en_dynamic/en_btb/en_ras/en_ibtb/en_rviun/en_rvclo` (default all 1) |
+| `scr1/tb/uvm/bp/bp_pred_pkg.sv` | RM-01 monitor is configuration-aware: training/check sets for a structure are skipped when it is compiled out; the default all-on check set is unchanged |
+| `scr1/sim/run_cfg_cg09.sh` | default sweep extended to all-on + off CFG-02..08 (13 configs); only PASS covdbs are merged; `sva_state` recorded per config |
+
+`sim/run_cfg.sh` does **not** modify `sim/bpu_l2/build_l2.sh`; it implements the same
+build recipe itself from a temporary source copy (see §5 for suggested optional changes
+to existing scripts).
 
 All config builds use a build-local copy of `scr1/src` under
 `scr1/build/cfg/<ID>/src`, and patch **only** `includes/scr1_arch_description.svh`:
@@ -81,9 +92,12 @@ bash scr1/sim/run_cfg.sh -p 4 -j 5
 # subsets / single config
 bash scr1/sim/run_cfg.sh -c "CFG-01 CFG-09 CFG-12" -p 3 -j 6
 bash scr1/sim/run_cfg.sh --list
-# CG-09 (6 all-on configs; needs scr1/build/cfg/<ID>/src from run_cfg.sh)
+# CG-09 (6 all-on + off CFG-02..08 = 13 configs; needs scr1/build/cfg/<ID>/src from run_cfg.sh)
 bash scr1/sim/run_cfg_cg09.sh -p 3
-# replay merge/report from existing per-config data
+# subset / single config
+bash scr1/sim/run_cfg_cg09.sh -c "CFG-02 CFG-06" -p 2
+bash scr1/sim/run_cfg_cg09.sh --one CFG-06
+# replay merge/report from existing per-config PASS data
 bash scr1/sim/run_cfg_cg09.sh --no-build -p 1
 ```
 
@@ -258,35 +272,68 @@ trap mismatch, no non-determinism (all `repeat_match=yes`).
 
 `sim/run_cfg_cg09.sh` builds the core UVM env (xsim 2023.2) against the same
 build-local patched RTL copies (throw-away root under `build/cfg_uvm/<ID>/root`;
-repo `tb/uvm` unmodified) and runs `bpu_safe` once per config with
+repository RTL untouched) and runs `bpu_safe` once per config with
 `BPU_COV_VERBOSE`. `cg_config` is sampled once at model creation from `bp_cfg`
 (filled from `SCR1_*` macros/sizes in `tb_top.sv`).
 
-* All-on configs elaborated and ran cleanly (UVM_ERROR 0, BPU_SVA failures=0):
-  **CFG-01, CFG-09, CFG-10, CFG-11, CFG-12, CFG-RAS8** — 6/6 PASS.
-* Per config: `BPU_COV_CG id=CG-09 … bins=13/34 cov=38.89% samples=1`
-  (`bins` here is the model's rounded weighted estimate, not a literal bin count;
-  the all-on config actually hits 12/34 bins: 5 on-CP + 4 size + 3 cross; merged is 20/34).
-* **Merged xcrg (`build/cfg_uvm/report/xcrg_func_cov_report.txt`): 20/34 bins**:
-  * `cp_bht_size` 4/4 (16/128/1024/4096), `cp_btb_size` 3/3 (16/64/256),
-    `cp_ras_depth` 3/3 (2/4/8), `cp_queue_depth` 2/2 (2/4) — **all size/depth/queue
-    bins are hit**;
-  * on-bins: `cp_bpred/dynamic/ras/btb/ibtb` = 1/2 each (on hit, off missing);
-    crosses `x_bpred_{dynamic,btb,ras}` = 1/4 each (only `(1,1)` hit).
-* **Missing 14 bins:** 5 "off" coverpoint bins (`bpred=0, dynamic=0, ras=0, btb=0,
-  ibtb=0`), 6 reachable crosses (`(0,0)` and `(1,0)` in each of the three crosses),
-  and 3 **structurally unreachable** crosses (`bpred=0` with `dynamic/btb/ras=1` are
-  not valid enable combinations → reachable maximum is 31/34).
-* **Why the off/structure bins were not closed:** the committed core UVM
-  `tb/uvm/core/tb_top.sv` taps predictor internals (`PIFU.entered_high_ff`,
-  `ibtb_hit_head`, `ras_*`, `btb_*`, etc.) without `` `ifdef `` guards, so it does
-  not elaborate when any structure is disabled (CFG-02 fails xvlog with
-  `VRFC 10-2991` on `i_pipe_ifu.ras_top_valid`, `btb_hit_fetch`, …). Fixing this
-  requires guarding those taps in `tb/uvm/core/tb_top.sv` (existing tb file, outside
-  this task's write scope) or a separate config-sampling bench; recomputing CG-09
-  for CFG-02..08 with guarded taps should reach 31/34 (the remaining 3 requiring a
-  waiver as invalid crosses). The existing 41-test merged functional run
-  (`scr1/build/cov_m6_report/`) is default-config only and reports CG-09 12/34.
+**Configuration sweep (13 configs, all PASS):** all-on **CFG-01, CFG-09, CFG-10,
+CFG-11, CFG-12, CFG-RAS8** plus off/partial **CFG-02 (all off), CFG-03 (BTFN only),
+CFG-04 (BTFN+BHT), CFG-05 (BTFN+BHT+RAS), CFG-06 (BTFN+BTB), CFG-07 (BTFN+BTB+IBTB),
+CFG-08 (BTFN+BTB+RVIUN+RVCLO)**. Every run: `bpu_safe` PASS (667 instructions),
+`UVM_ERROR : 0`, RM-01 `0 mismatches` (pp. 12.3k–19.9k checks per config), `BPU_COV_CG
+id=CG-09 … samples=1`.
+
+* **Guard changes that made off configs elaborate/run:** `tb/uvm/core/tb_top.sv`
+  guards every structure-specific probe with the same `` `ifdef `` as the RTL
+  (`SCR1_BPRED_EN`, `SCR1_BP_DYNAMIC`, `SCR1_BP_BTB`, `SCR1_BP_RAS_EN`, `SCR1_BP_IBTB`,
+  `SCR1_BP_RVIUN`, `SCR1_BP_RVCLO`); absent signals are tied to `0` (never X). The
+  RM-01 monitor (`bp_pred_pkg.sv`) is configuration-aware via `bp_cfg.en_*` (set in
+  `tb_top`): for a compiled-out structure it skips that structure's training/query
+  checks and leaves the model empty, so the remaining checks still run and pass. The
+  full core SVA instance (`bp_core_assertions`) is gated to all-on
+  (`TB_BP_CORE_SVA_FULL`): the 6 all-on configs still report `BPU_SVA_SUMMARY CORE
+  failures=0`, while CFG-02..08 run without the SVA instance (`sva_state=disabled`
+  in `result.txt`). **CG-09 sweep gates on coverage/PASS/RM-01; the full SVA set is
+  verified on the default all-on build and the all-on configs.**
+* **4-state xsim tie-off (CFG-06/07/08 only):** with BTB on and DYNAMIC off the RTL
+  declares `btb_bht_valid_fetch/btb_bht_taken_fetch` but drives them only from the
+  BHT instance inside `SCR1_BP_DYNAMIC`; they are undriven (0 in 2-state Verilator,
+  X in 4-state xsim), and the X propagated through `btb_dir_ok → btb_steer_req →
+  imem_addr_next` (observed as `dut=x` mismatches / core corruption before the fix).
+  `tb_top.sv` ties both to `0` with a TB-only `force` under
+  `` `ifdef SCR1_BP_BTB / `ifndef SCR1_BP_DYNAMIC `` — no repository RTL is changed;
+  all-on builds are unaffected.
+* **Merged xcrg (`build/cfg_uvm/report/xcrg_func_cov_report.txt`): 31/34 bins**
+  over all 13 passing configs (xcrg merge, not the per-config `bins=` estimate):
+  * 9/9 coverpoints fully covered: `cp_bpred 2/2`, `cp_dynamic 2/2`, `cp_ras 2/2`,
+    `cp_btb 2/2`, `cp_ibtb 2/2`, `cp_bht_size 4/4` (16/128/1024/4096),
+    `cp_btb_size 3/3` (16/64/256), `cp_ras_depth 3/3` (2/4/8),
+    `cp_queue_depth 2/2` (2/4);
+  * crosses: `x_bpred_dynamic 3/4`, `x_bpred_btb 3/4`, `x_bpred_ras 3/4`.
+  * **Closed reachable off bins (11):** 5 off CP bins (`bpred=0`, `dynamic=0`,
+    `ras=0`, `btb=0`, `ibtb=0`; CFG-02), and 6 cross bins:
+    `x_bpred_dynamic` `(0,0)` CFG-02 / `(1,0)` CFG-03 / `(1,1)` all-on;
+    `x_bpred_btb` `(0,0)` CFG-02 / `(1,0)` CFG-03 / `(1,1)` CFG-06;
+    `x_bpred_ras` `(0,0)` CFG-02 / `(1,0)` CFG-03 / `(1,1)` CFG-05.
+  * **Remaining 3 bins (structural proposed waivers):** `x_bpred_dynamic`,
+    `x_bpred_btb`, `x_bpred_ras` each miss the `bpred=0 × {dynamic,btb,ras}=1` bin
+    (bins are invalid enable combinations: dynamic/BTB/RAS require `SCR1_BPRED_EN`).
+    Reachable maximum is 31/34; proposed waiver recorded in
+    [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md) (not yet approved).
+* **Default-run vs config-matrix merged (not mixed):** the 41-test default all-on
+  functional run (`core/run_cov.sh`) samples only the current build config and reports
+  CG-09 12/34; the M6 config-matrix merged value for the M2 CG-09 goal is **31/34**
+  (0 reachable remaining; 3 structural proposed waivers).
+* **Evidence:** `scr1/build/cfg_uvm/cg09_summary.txt` (per-config bins + sva_state,
+  merged CP/cross rows), `scr1/build/cfg_uvm/<ID>/result.txt` + `run.log`, merged
+  report `scr1/build/cfg_uvm/report/xcrg_func_cov_report.txt`; `run_cfg_cg09.sh`
+  exit gate `failures=0` (returns nonzero if any requested config is not PASS).
+* **Default all-on regression after the guard changes (no regressions):** default
+  `run_cov.sh` 41-entry regression → **41/41 PASS** (0 UVM errors/fatals, 0 RM-01
+  mismatches, `BPU_SVA_SUMMARY CORE failures=0` in all 41 logs), merged **642/962 =
+  66.74%**, score 79.962, CG-09 **12/34** (default-run unchanged); key runs
+  `bpu_safe`/`bpu_misfetch`/`bpu_trap`/`bpu_reset_trained` PASS; L1 `bp_smoke` PASS
+  (`BPU_SVA_SUMMARY L1 failures=0`); L2 `bpu_safe` PASS (full-trap + 1 MiB memory).
 
 ## 4. Plan traceability and remaining work
 
@@ -295,7 +342,7 @@ repo `tb/uvm` unmodified) and runs `bpu_safe` once per config with
 | TP-055 (BPU off == baseline; BTFN; BHT; BTB; RAS; full) | **Closed** | CFG-02/03/04/05/06/01 + all 37 combos (incl. BTFN+RAS-only CFG-15-02, BHT-only, BTB+IBTB, etc.): all build+directed PASS, ISS full-trap + memory clean, stream identical; CFG-02 is architecturally identical and expectedly slower (1093 vs 696 cycles on bpu_safe; +26.8% on p05_lfsr for queue4) |
 | TP-056 (BHT 16/128/1024/4096, BTB 16/64/256, RAS 2/4/8, queue 2/4) | **Closed for build+smoke+directed+key micro** | CFG-10/09/01/11 (BHT), CFG-10/09/01 (BTB), CFG-10/01/RAS8 (RAS), CFG-12/01 (queue); RAS 2/4/8 also formal FV-006; not every value × 41-test suite (only key configs run full 41) |
 | TP-060 (sweet spot 128/64/64/4, gshare off) | **Closed** | CFG-09 cycles identical to CFG-01 on all 7 workloads; −20.32% p0 agg vs CFG-02 |
-| CG-09 | **Partial: 20/34** (all size/queue/RAS bins; 11 reachable structure bins + 3 unreachable crosses remain) | §3.6; requires guarded core UVM taps or dedicated config bench |
+| CG-09 | **31/34 config-matrix merged** (all size/queue/RAS + 5 off CP + 6 reachable crosses; 3 structural crosses remain as proposed waivers, not approved) | §3.6; 13 configs PASS (6 all-on + CFG-02..08), RM-01 0 mismatches; default 41-run stays 12/34 |
 | CFG-14 (4-state xsim) | **Not run** | outside this task (xsim 2023.2 4-state run); M6 remaining |
 | CFG-16 (no-decode, F18) | **Excluded** | known incompatibility F18; not built |
 | CFG-15 (37 combos) | **Closed for build + 6-test directed** | all 37 combos build+smoke+directed PASS; full 41-test/ISA regression per combo not run (plan requires build+smoke+directed) |
@@ -308,9 +355,9 @@ repo `tb/uvm` unmodified) and runs `bpu_safe` once per config with
 2. `sim/bpu_l2/run_l2.sh`: optionally forward extra simulator plusargs / keep the
    `BP_PROFILE` line in a side log (currently `run_cfg.sh` re-runs `bpu_safe` directly
    to read cycles, because `run_l2.sh` discards simulator stdout).
-3. `tb/uvm/core/tb_top.sv`: guard predictor-internal taps with the same `` `ifdef ``
-   conditions as the RTL so the core UVM env (and CG-09) elaborates for CFG-02..08;
-   this is the main blocker for closing CG-09.
+3. ~~`tb/uvm/core/tb_top.sv`: guard predictor-internal taps ...~~ **Done in the CG-09
+   closure update** (guarded taps, config-aware RM-01, all-on SVA gating, 4-state
+   tie-off — see §1 and §3.6); CG-09 matrix merged is now 31/34.
 4. `sim/verilator_wrap/scr1_ahb_wrapper.c`: call
    `Verilated::threadContextp()->coveragep()->write()` at exit (or under
    `#ifdef VM_COVERAGE`) so `sim/run_codecov.sh` can reuse the committed wrapper; for

@@ -57,7 +57,12 @@ flowchart LR
 ```
 
 - `pred_if` — только наблюдение: все сигналы назначаются в `tb_top` из существующих
-  сигналов `i_pipe_ifu`/`i_pipe_exu`; драйверов нет.
+  сигналов `i_pipe_ifu`/`i_pipe_exu`; драйверов нет. Структурно-зависимые пробы
+  обёрнуты в те же `` `ifdef ``, что и RTL (`SCR1_BPRED_EN`, `SCR1_BP_DYNAMIC`,
+  `SCR1_BP_BTB`, `SCR1_BP_RAS_EN`, `SCR1_BP_IBTB`, `SCR1_BP_RVIUN`, `SCR1_BP_RVCLO`);
+  при выключенной структуре поле tied to `0` (не X). RM-01 (`bp_pred_pkg`) учитывает
+  `bp_cfg.en_*` и пропускает проверки выключенной структуры; default all-on набор
+  проверок не изменён.
 - `bp_pred_monitor` синхронизирует RM-01 по наблюдаемым событиям обучения (BHT/BTB/IBTB)
   и RAS и сравнивает запросы BTB/BHT/BTFN/IBTB/RAS, комбинированное предсказание на голове,
   `btb_steer_req` и уравнения `steer_commit`/`steer_misfetch`/`bp_redirect_req`.
@@ -67,8 +72,10 @@ flowchart LR
   `BPU_COV_SUMMARY` и (с `+BPU_COV_VERBOSE`) `BPU_COV_CP` (см. [bp_coverage](./tb/bp_coverage.md)).
 - Полный список проверок и ограничений — в [bp_pred_harness](./tb/bp_pred_harness.md).
 - `bp_core_assertions` (SVA, BPU-A-012..018, A-020..030, A-032..036) подключён в
-  `core/tb_top` через observation-only пробы `pred_if`; отказы учитываются `core/run.sh`
-  и печатаются в `BPU_SVA_*` (см. [assertions](./assertions.md)).
+  `core/tb_top` через observation-only пробы `pred_if`; инстанс включается только для
+  all-on конфигурации (`TB_BP_CORE_SVA_FULL`: CFG-01/09/10/11/12/13/RAS8), off-конфиги
+  CFG-02..08 идут без SVA (CG-09 sweep проверяет coverage/PASS/RM-01). Отказы
+  учитываются `core/run.sh` и печатаются в `BPU_SVA_*` (см. [assertions](./assertions.md)).
 
 ## Разбор блоков по исходному коду
 
@@ -122,7 +129,7 @@ flowchart LR
 | Wait-state sweep (T-C27) | **246/246 PASS** (6 dmem-паттернов × 41 тест), full-trap + memory compare; 41/41 на каждом паттерне |
 | L2 memory-image compare (OI-07) | **41/41 PASS**: 41 образ по 1 MiB идентичен, включая trap/misaligned (full-trap); skip не требуется |
 | Config matrix (M6, `sim/run_cfg.sh`) | **52/52 build+smoke PASS** (CFG-01..13 + RAS8 + Q2OFF triage + все 37 валидных enable-комбинаций); CFG-01/02/09/12 — 41/41 BPU, CFG-13 (no RVC) — 22/22; retire-stream идентичен; CFG-09 == CFG-01 на всех 7 microbenchmark; CFG-12 queue2 anomaly триажирована против CFG-Q2OFF (−16.38% all agg vs queue2-baseline) — эффект глубины очереди, не BPU-регрессия. Детали — [config_matrix](../../../../bpd_docs/config_matrix.md) |
-| CG-09 / code coverage (M6) | CG-09 merged **20/34** (все size/queue/RAS бины; 11 достижимых off/cross бинов требуют guarded `tb_top` taps, 3 structural). Code coverage 97/97 L2: BPU line 95.35 / branch 95.12 / expr 92.45 / toggle 48.45; IFU 94.57/93.79/90.35/73.66; EXU 91.21/88.00/79.43/75.66; FSM не измерен (Verilator 5.055 internal error); targets §5.3 не полностью достигнуты, uncovered триажированы — [code_coverage](../../../../bpd_docs/code_coverage.md) |
+| CG-09 / code coverage (M6) | CG-09 **config-matrix merged 31/34** (13 core-UVM сборок: all-on CFG-01/09/10/11/12/RAS8 + off CFG-02..08; закрыты все size/queue/RAS + 5 off-CP + 6 достижимых cross; 3 structural cross — proposed waivers, не одобрены; default 41-прогон = 12/34, не смешивается). Off-конфиги: guarded `tb_top` taps, config-aware RM-01 (0 mismatches), SVA только all-on. Code coverage 97/97 L2: BPU line 95.35 / branch 95.12 / expr 92.45 / toggle 48.45; IFU 94.57/93.79/90.35/73.66; EXU 91.21/88.00/79.43/75.66; FSM не измерен (Verilator 5.055 internal error); targets §5.3 не полностью достигнуты, uncovered триажированы — [code_coverage](../../../../bpd_docs/code_coverage.md) |
 | M5 performance (in-scope) | P01–P05 + P08 (BPU-off build-local, 7 макросов) + stress: cycles **−20.32%** P01–P05 (**−23.98%** incl stress) vs BPU-off; IPC 0.615→0.771; MPKI 61.8; direction accuracy 77.3% vs 29.6% always-NT; все workload'ы быстрее, детерминизм, RVFI/memory/ISS совпадают; CG-10 17/136; P06/P07 out, P09 deferred; claims `bpd_docs` (Embench 87.9% и др.) не воспроизводились/не подтверждены — [performance](../../../../bpd_docs/performance.md) |
 | B10 (trace replay, P2) | Не реализован (P2); CG-12 negative — 11/13 бинов (2 remaining), CG-11 warm/mid закрыт, `late` — remaining |
 | Directed-тест SVA `bp_sva_directed` | Реализован; PASS: 2967 проверок, 0 расхождений, SVA failures=0 |

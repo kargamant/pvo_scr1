@@ -16,18 +16,26 @@
 # structurally unreachable by construction (bpred=0 with dynamic/btb/ras=1 are not
 # valid enable combinations), so the reachable maximum is 31/34.
 #
-# LIMITATION: the committed core UVM tb_top.sv taps predictor-internal signals
-# (`PIFU.entered_high_ff, ibtb_hit_head, ras_*, btb_*) without ifdef guards, so it
-# only elaborates for configurations with ALL predictor structures enabled. That
-# covers the size/queue/RAS-depth dimension of CG-09 (bpred/dyn/btb/ras/ibtb=on,
-# bht/btb/ras/queue bins, cross (1,1)) = 20/34 bins. Bins for disabled structures
-# need guarded taps in tb/uvm/core/tb_top.sv (existing tb file, outside this task's
-# write scope) or a separate config-sampling bench; see bpd_docs/code_coverage.md.
+# Configuration sweep (M2/M6 CG-09 closure):
+#   * all-on configs CFG-01/09/10/11/12/CFG-RAS8 cover the size/depth/queue dimension
+#     and the on-bins + (1,1) crosses; the full core SVA set (bp_core_assertions) is
+#     instantiated for these builds (BPU_SVA_SUMMARY CORE failures=0 required);
+#   * off/partial configs CFG-02..08 cover the structure off-bins and the reachable
+#     (0,0)/(1,0)/(0,1) crosses. tb/uvm/core/tb_top.sv now guards every structure-
+#     specific probe with the same `ifdef as the RTL (absent signals -> safe 0), the
+#     RM-01 monitor is configuration-aware (bp_cfg.en_* from the SCR1_BP* macros), and
+#     the full core SVA instance is gated to the all-on configuration, so off builds
+#     elaborate and run the UVM env + RM-01 + CG-09 sampling without SVA assertions.
+#   * CFG-06/07/08 (BTB without BHT) additionally need a TB-only tie-off of two RTL
+#     signals that are undriven in 4-state xsim (see tb_top.sv); no RTL is modified.
+#   * The merged xcrg report covers all 13 configs; expected 31/34 (3 structural
+#     crosses remain uncovered and are proposed waivers).
 #
-# Usage: run_cfg_cg09.sh [-o <out_dir>] [-c "<id> ..."] [-p <parallel>]
+# Usage: run_cfg_cg09.sh [-o <out_dir>] [-c "<id> ..."] [-p <parallel>] [--no-build]
 #   -o OUT  build/output dir (default: scr1/build/cfg_uvm)
-#   -c IDS  config ids (default: all-on configs CFG-01/09/10/11/12 + CFG-RAS8)
+#   -c IDS  config ids (default: all-on CFG-01/09/10/11/12/CFG-RAS8 + off CFG-02..08)
 #   -p N    configs in parallel (default: 2)
+#   --no-build  reuse per-config PASS results/covdbs under <OUT>
 # Requires: scr1/build/cfg/<ID>/src from sim/run_cfg.sh; xsim 2023.2 (Vivado).
 set -uo pipefail
 
@@ -38,7 +46,7 @@ SCR1=$(cd "$HERE/.." && pwd)
 source "$VIVADO_SETTINGS" >/dev/null 2>&1
 
 OUT=$SCR1/build/cfg_uvm
-IDS="CFG-01 CFG-09 CFG-10 CFG-11 CFG-12 CFG-RAS8"
+IDS="CFG-01 CFG-02 CFG-03 CFG-04 CFG-05 CFG-06 CFG-07 CFG-08 CFG-09 CFG-10 CFG-11 CFG-12 CFG-RAS8"
 PAR=2
 NOBUILD=0
 ONE=""
@@ -90,13 +98,18 @@ run_one() {
   sum=$(grep -E '^BPU_COV_SUMMARY ' "$base/run.log" | tail -1)
   uerr=$(grep -E '^UVM_ERROR *:' "$base/run.log" | tail -1)
   sva=$(grep -E '^BPU_SVA_SUMMARY ' "$base/run.log" | tail -1)
+  local sva_state=disabled
+  [ -n "$sva" ] && sva_state=full
   local pass=FAIL
   if [ "$rc" = 0 ] && echo "$uerr" | grep -qE '^UVM_ERROR *: *0' && ! echo "$sva" | grep -qE 'failures=[1-9]' && [ -n "$cg09" ]; then
     pass=PASS
   fi
-  [ -d "$uout/xsim.covdb" ] && cp -a "$uout/xsim.covdb" "$base/xsim.covdb"
+  if [ "$pass" = PASS ] && [ -d "$uout/xsim.covdb" ]; then
+    cp -a "$uout/xsim.covdb" "$base/xsim.covdb"
+  fi
   {
     echo "id=$id"; echo "pass=$pass"; echo "rc=$rc"
+    echo "sva_state=$sva_state"
     echo "$cg09"; echo "$sum"; echo "$uerr"; echo "$sva"
   } > "$base/result.txt"
   echo "run_cfg_cg09: $id $pass ${cg09#BPU_COV_CG } "
@@ -117,7 +130,7 @@ rm -rf "$OUT/merged" "$OUT/report" "$OUT/db"; mkdir -p "$OUT/db" "$OUT/report"
 : > "$OUT/covdbs.list"
 n=0
 for id in $IDS; do
-  if [ -d "$OUT/$id/xsim.covdb" ]; then
+  if [ -d "$OUT/$id/xsim.covdb" ] && grep -q '^pass=PASS$' "$OUT/$id/result.txt" 2>/dev/null; then
     mkdir -p "$OUT/db/$id"; cp -a "$OUT/$id/xsim.covdb" "$OUT/db/$id/xsim.covdb"
     echo "$OUT/db/$id" >> "$OUT/covdbs.list"
     n=$((n+1))
@@ -130,7 +143,7 @@ if [ "$n" = 0 ]; then echo "run_cfg_cg09: no covdbs to merge" >&2; exit 2; fi
 [ -f "$OUT/report/xcrg_func_cov_report.txt" ] || { echo "run_cfg_cg09: xcrg merge failed (see $OUT/xcrg.log)" >&2; exit 2; }
 
 python3 - "$OUT/report/xcrg_func_cov_report.txt" "$OUT" "$IDS" <<'PY'
-import re, sys
+import os, re, sys
 rep, out, ids = sys.argv[1], sys.argv[2], sys.argv[3].split()
 lines = open(rep).read().splitlines()
 cg = None
@@ -146,8 +159,12 @@ for l in lines:
             bins.setdefault('cg_config', []).append((f[1], int(f[2]), int(f[4])))
 rows = bins.get('cg_config', [])
 exp = sum(e for _, e, c in rows); cov = sum(c for _, _, c in rows)
-print(f"merged xcrg cg_config: covered {cov}/{exp} bins")
-outl = ["Merged CG-09 (cg_config) from %d configs: %d/%d bins" % (len(ids), cov, exp), ""]
+included = [i for i in ids
+            if os.path.isdir(f"{out}/{i}/xsim.covdb")
+            and os.path.exists(f"{out}/{i}/result.txt")
+            and "pass=PASS" in open(f"{out}/{i}/result.txt").read()]
+print(f"merged xcrg cg_config: covered {cov}/{exp} bins (from {len(included)} passing configs)")
+outl = ["Merged CG-09 (cg_config) from %d configs: %d/%d bins" % (len(included), cov, exp), ""]
 outl.append("per-config CG-09 (samples=1 at model creation):")
 for i in ids:
     p = f"{out}/{i}/result.txt"
@@ -156,8 +173,9 @@ for i in ids:
     except OSError:
         continue
     m = re.search(r'BPU_COV_CG id=CG-09 .*?bins=(\d+)/(\d+) cov=([0-9.]+)%.*?samples=(\d+)', txt)
+    msv = re.search(r'^sva_state=(\w+)', txt, re.M)
     if m:
-        outl.append(f"  {i}: bins={m.group(1)}/{m.group(2)} cov={m.group(3)}% samples={m.group(4)}")
+        outl.append(f"  {i}: bins={m.group(1)}/{m.group(2)} cov={m.group(3)}% samples={m.group(4)} sva={msv.group(1) if msv else '?'}")
 outl.append("")
 outl.append("merged coverpoint/cross bin rows (name, expected, covered):")
 for tag, e, c in rows:

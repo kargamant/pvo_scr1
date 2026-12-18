@@ -612,7 +612,7 @@ create a result.
 | `run_l2_sweep.sh` | Data wait-state sweep (6 patterns × programs) | Implemented (M3) |
 | `run_xsim_full.sh` | xsim/full-regression wrapper | Pending (M6/M7) |
 | `run_perf.sh`, `perf_metrics.py` | M5 microbenchmarks P01–P05 + BPU-off P08 | Implemented (M5 in-scope); CG-10 partial; P06/P07 out, P09 deferred |
-| `run_cfg.sh`, `run_cfg_cg09.sh` | Config matrix 52 configs + CG-09 core UVM merge | Implemented (M6): 52/52 PASS; CG-09 20/34 |
+| `run_cfg.sh`, `run_cfg_cg09.sh` | Config matrix 52 configs + CG-09 core UVM merge | Implemented (M6): 52/52 PASS; CG-09 config-matrix merged 31/34 (13 configs; 3 structural proposed waivers) |
 | `run_codecov.sh`, `codecov_report.py` | Verilator code coverage (line/branch/expr/toggle) | Implemented (M6): 97/97 L2; targets partial; FSM not measured |
 | `bpu_checker`, `bpu_cov` (white-box) | Diagnostic internal checker and coverage counters | Diagnostic only, not gates |
 | `bpu_coverage` / black-box scenario coverage | Core-level coverage of control-flow scenarios | Auxiliary diagnostics |
@@ -1264,7 +1264,7 @@ must not be used to bypass an S1/S2 defect.
 | `OI-05` | Formal properties/miters (BHT, BTB, IBTB, RAS, steer classes, arbiter, IFU) to be implemented | Verification | Partial (M4): leaf FV-001..006/013 proven (RAS 2/4/8); target IFU FV-007/008/009(IFU)/011/014 bounded PASS depth 6..10 (covers 13/13 depth 10; depth-8 early counterexample = incoherent-training artifact, A-env-7); FV-010/default sizes/4-state open |
 | `OI-06` | SVA suite (BPU-A-001..036) to be implemented | Verification | Implemented (36 IDs, 0 failures) |
 | `OI-07` | Final memory image compare and end-of-test memory compare to be implemented | Verification | Implemented (full-trap L2: 41/41 + 56/56 memory images identical) |
-| `OI-10` | M2 exit metric ambiguity: plan §12.1 says ≥95% for CG-01..07/09/11..13 without specifying xcrg `Coverage Score` (CP/cross average) vs explicit bin coverage; under approved waivers. Needs lead/owner decision and plan clarification (change order if needed) | Verification lead / owner | Open (decision); current evidence reports both metrics (642/962 bins = 66.74%; adjusted 642/831 = 77.3%; xcrg Score 79.96) |
+| `OI-10` | M2 exit metric ambiguity: plan §12.1 says ≥95% for CG-01..07/09/11..13 without specifying xcrg `Coverage Score` (CP/cross average) vs explicit bin coverage; under approved waivers. Needs lead/owner decision and plan clarification (change order if needed) | Verification lead / owner | Open (decision); current evidence reports both metrics (642/962 bins = 66.74%; adjusted 642/828 = 77.5% with 134 proposed waivers / 186 remaining; xcrg Score 79.96; CG-09 config-matrix merged 31/34 with 3 structural proposed waivers) |
 | `OI-08` | Coverage implementation tooling: native SFC where available; procedural bin counters otherwise | Verification | Open |
 | `OI-09` | RAS flush/restore improvement candidate for a future release (flush or snapshot/restore on EXU redirect) | Design owner | Candidate (future release) |
 

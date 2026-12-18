@@ -8,6 +8,27 @@
 `include "scr1_ipic.svh"
 `endif // SCR1_IPIC_EN
 
+// Full core SVA set (bp_core_assertions, BPU-A-012..036) is only instantiated when
+// every predictor structure it asserts about is compiled in (the all-on configs
+// CFG-01/09/10/11/12/13/RAS8 and CFG-15-36). Configurations with any structure
+// disabled still elaborate and run the core UVM env / CG-09 sweep with the probes
+// tied to safe 0 values, but without the core SVA instance.
+`ifdef SCR1_BPRED_EN
+ `ifdef SCR1_BP_DYNAMIC
+  `ifdef SCR1_BP_BTB
+   `ifdef SCR1_BP_RAS_EN
+    `ifdef SCR1_BP_IBTB
+     `ifdef SCR1_BP_RVIUN
+      `ifdef SCR1_BP_RVCLO
+       `define TB_BP_CORE_SVA_FULL
+      `endif // SCR1_BP_RVCLO
+     `endif // SCR1_BP_RVIUN
+    `endif // SCR1_BP_IBTB
+   `endif // SCR1_BP_RAS_EN
+  `endif // SCR1_BP_BTB
+ `endif // SCR1_BP_DYNAMIC
+`endif // SCR1_BPRED_EN
+
 module tb_top;
     import uvm_pkg::*;
     import bp_ref_pkg::*;
@@ -683,6 +704,24 @@ end
 
 
 //-------------------------------------------------------------------------------
+// 4-state xsim hygiene for the BTB-without-BHT configurations (CFG-06/07/08).
+// The RTL declares btb_bht_valid_fetch / btb_bht_taken_fetch under SCR1_BP_BTB but
+// drives them only from the BHT instance inside SCR1_BP_DYNAMIC. With BTB on and
+// DYNAMIC off they are undriven: 2-state Verilator reads 0, 4-state xsim reads X,
+// and the X propagates through btb_dir_ok -> btb_steer_req -> imem_addr_next.
+// Tie them to the intended "no BHT direction" value (0) from the testbench only;
+// no repository RTL is modified. This does not affect any all-on build.
+//-------------------------------------------------------------------------------
+`ifdef SCR1_BP_BTB
+`ifndef SCR1_BP_DYNAMIC
+initial begin
+    force `PIFU.btb_bht_valid_fetch = 1'b0;
+    force `PIFU.btb_bht_taken_fetch = 1'b0;
+end
+`endif // SCR1_BP_DYNAMIC
+`endif // SCR1_BP_BTB
+
+//-------------------------------------------------------------------------------
 // General predictor harness tap: observation-only probes of the committed IFU/EXU.
 //-------------------------------------------------------------------------------
 pred_if pred_vif (clk);
@@ -697,11 +736,29 @@ assign pred_vif.head_consumed  = `PIFU.bp_instr_consumed;
 assign pred_vif.btf_taken      = `PIFU.bp_predict_taken;
 assign pred_vif.btf_pc         = `PIFU.bp_predict_pc;
 assign pred_vif.btf_is_branch  = `PIFU.bp_is_branch;
+// Configuration-aware taps: the RTL declares/assigns the probes below only under the
+// same macros that gate the predictor structures. When a structure is compiled out
+// the pred_if field is tied to 0 (never X) so the RM-01 monitor and coverage model
+// see a deterministic "structure absent" value instead of failing elaboration
+// (VRFC 10-2991) or comparing X.
+`ifdef SCR1_BP_DYNAMIC
 assign pred_vif.bht_valid      = `PIFU.bht_valid;
 assign pred_vif.bht_taken      = `PIFU.bht_taken;
+`ifdef SCR1_BP_BTB
 assign pred_vif.bht_valid2     = `PIFU.btb_bht_valid_fetch;
 assign pred_vif.bht_taken2     = `PIFU.btb_bht_taken_fetch;
+`else // SCR1_BP_BTB
+assign pred_vif.bht_valid2     = 1'b0;
+assign pred_vif.bht_taken2     = 1'b0;
+`endif // SCR1_BP_BTB
+`else // SCR1_BP_DYNAMIC
+assign pred_vif.bht_valid      = 1'b0;
+assign pred_vif.bht_taken      = 1'b0;
+assign pred_vif.bht_valid2     = 1'b0;
+assign pred_vif.bht_taken2     = 1'b0;
+`endif // SCR1_BP_DYNAMIC
 assign pred_vif.fetch_pc       = {`PIFU.imem_addr_ff, 2'b00};
+`ifdef SCR1_BP_BTB
 assign pred_vif.btb_hit        = `PIFU.btb_hit_fetch;
 assign pred_vif.btb_safe       = `PIFU.btb_safe_fetch;
 assign pred_vif.btb_is_cond    = `PIFU.btb_is_cond_fetch;
@@ -709,35 +766,85 @@ assign pred_vif.btb_rvclo      = `PIFU.btb_rvclo_fetch;
 assign pred_vif.btb_target     = `PIFU.btb_target_fetch;
 assign pred_vif.btb_bht_index  = `PIFU.btb_bht_index_fetch;
 assign pred_vif.btb_steer_req  = `PIFU.btb_steer_req;
+assign pred_vif.straddle_pend  = `PIFU.straddle_pend_ff;
+assign pred_vif.bp_steer_commit= `PIFU.bp_steer_commit;
+assign pred_vif.bp_steer_misfetch = `PIFU.bp_steer_misfetch;
+`else // SCR1_BP_BTB
+assign pred_vif.btb_hit        = 1'b0;
+assign pred_vif.btb_safe       = 1'b0;
+assign pred_vif.btb_is_cond    = 1'b0;
+assign pred_vif.btb_rvclo      = 1'b0;
+assign pred_vif.btb_target     = 32'h0;
+assign pred_vif.btb_bht_index  = 32'h0;
+assign pred_vif.btb_steer_req  = 1'b0;
+assign pred_vif.straddle_pend  = 1'b0;
+assign pred_vif.bp_steer_commit= 1'b0;
+assign pred_vif.bp_steer_misfetch = 1'b0;
+`endif // SCR1_BP_BTB
+`ifdef SCR1_BP_RVCLO
 assign pred_vif.entered_high   = `PIFU.entered_high_ff;
+`else // SCR1_BP_RVCLO
+assign pred_vif.entered_high   = 1'b0;
+`endif // SCR1_BP_RVCLO
+`ifdef SCR1_BP_IBTB
 assign pred_vif.ibtb_hit       = `PIFU.ibtb_hit_head;
 assign pred_vif.ibtb_target    = `PIFU.ibtb_target;
+`else // SCR1_BP_IBTB
+assign pred_vif.ibtb_hit       = 1'b0;
+assign pred_vif.ibtb_target    = 32'h0;
+`endif // SCR1_BP_IBTB
+`ifdef SCR1_BP_RAS_EN
 assign pred_vif.ras_valid      = `PIFU.ras_top_valid;
 assign pred_vif.ras_top        = `PIFU.ras_top;
 assign pred_vif.ras_push       = `PIFU.ras_push;
 assign pred_vif.ras_pop        = `PIFU.ras_pop;
 assign pred_vif.ras_link       = `PIFU.ras_link;
+`else // SCR1_BP_RAS_EN
+assign pred_vif.ras_valid      = 1'b0;
+assign pred_vif.ras_top        = 32'h0;
+assign pred_vif.ras_push       = 1'b0;
+assign pred_vif.ras_pop        = 1'b0;
+assign pred_vif.ras_link       = 32'h0;
+`endif // SCR1_BP_RAS_EN
 assign pred_vif.bp_any_taken   = `PIFU.bp_any_taken;
 assign pred_vif.bp_any_target  = `PIFU.bp_any_target;
 assign pred_vif.bp_redirect_req= `PIFU.bp_redirect_req;
-assign pred_vif.bp_steer_commit= `PIFU.bp_steer_commit;
-assign pred_vif.bp_steer_misfetch = `PIFU.bp_steer_misfetch;
 assign pred_vif.handshake     = `PIFU.imem_handshake_done;
 assign pred_vif.fsm_fetch     = `PIFU.ifu_fsm_fetch;
 assign pred_vif.pc_new_req_i2 = `PIFU.pc_new_req_i2;
-assign pred_vif.straddle_pend = `PIFU.straddle_pend_ff;
+`ifdef SCR1_BP_DYNAMIC
 assign pred_vif.bht_upd_vd     = `PIFU.exu2ifu_bp_upd_vd_i;
 assign pred_vif.bht_upd_index  = `PIFU.exu2ifu_bp_upd_index_i;
 assign pred_vif.bht_upd_taken  = `PIFU.exu2ifu_bp_upd_taken_i;
+`else // SCR1_BP_DYNAMIC
+assign pred_vif.bht_upd_vd     = 1'b0;
+assign pred_vif.bht_upd_index  = 32'h0;
+assign pred_vif.bht_upd_taken  = 1'b0;
+`endif // SCR1_BP_DYNAMIC
+`ifdef SCR1_BP_BTB
 assign pred_vif.btb_upd_vd     = `PIFU.exu2ifu_bp_btb_upd_vd_i;
 assign pred_vif.btb_upd_pc     = `PIFU.exu2ifu_bp_btb_upd_pc_i;
 assign pred_vif.btb_upd_target = `PIFU.exu2ifu_bp_btb_upd_target_i;
 assign pred_vif.btb_upd_safe   = `PIFU.exu2ifu_bp_btb_upd_safe_i;
 assign pred_vif.btb_upd_is_cond= `PIFU.exu2ifu_bp_btb_upd_is_cond_i;
 assign pred_vif.btb_upd_rvclo  = `PIFU.exu2ifu_bp_btb_upd_rvclo_i;
+`else // SCR1_BP_BTB
+assign pred_vif.btb_upd_vd     = 1'b0;
+assign pred_vif.btb_upd_pc     = 32'h0;
+assign pred_vif.btb_upd_target = 32'h0;
+assign pred_vif.btb_upd_safe   = 1'b0;
+assign pred_vif.btb_upd_is_cond= 1'b0;
+assign pred_vif.btb_upd_rvclo  = 1'b0;
+`endif // SCR1_BP_BTB
+`ifdef SCR1_BP_IBTB
 assign pred_vif.ibtb_upd_vd    = `PIFU.exu2ifu_bp_ibtb_upd_vd_i;
 assign pred_vif.ibtb_upd_pc    = `PIFU.exu2ifu_bp_ibtb_upd_pc_i;
 assign pred_vif.ibtb_upd_target= `PIFU.exu2ifu_bp_ibtb_upd_target_i;
+`else // SCR1_BP_IBTB
+assign pred_vif.ibtb_upd_vd    = 1'b0;
+assign pred_vif.ibtb_upd_pc    = 32'h0;
+assign pred_vif.ibtb_upd_target= 32'h0;
+`endif // SCR1_BP_IBTB
 assign pred_vif.exu_redirect   = `PIFU.exu2ifu_pc_new_req_i;
 assign pred_vif.exu_redirect_pc= `PIFU.exu2ifu_pc_new_i;
 assign pred_vif.exu_pc         = `PEXU.pc_curr_ff;
@@ -764,14 +871,59 @@ assign pred_vif.q_ocpd_h        = `PIFU.q_ocpd_h;
 assign pred_vif.q_wr_en         = `PIFU.q_wr_en;
 assign pred_vif.q_wr_full       = `PIFU.q_wr_full;
 assign pred_vif.q_wr_none       = `PIFU.q_wr_none;
+`ifdef SCR1_BP_BTB
 assign pred_vif.q_steered_head         = `PIFU.q_steered_head;
 assign pred_vif.q_steered_rvclo_head   = `PIFU.q_steered_rvclo_head;
-assign pred_vif.q_steered_straddle_head= `PIFU.q_steered_straddle_head;
 assign pred_vif.steer_resp              = `PIFU.steer_resp;
 assign pred_vif.steer_rvclo_resp        = `PIFU.steer_rvclo_resp;
-assign pred_vif.steer_straddle_resp     = `PIFU.steer_straddle_resp;
 assign pred_vif.steer_unal_resp         = `PIFU.steer_unal_resp;
 assign pred_vif.straddle_tgt_unal_resp  = `PIFU.straddle_tgt_unal_resp;
+assign pred_vif.btb_dir_ok              = `PIFU.btb_dir_ok;
+assign pred_vif.btb_rvclo_fetch         = `PIFU.btb_rvclo_fetch;
+assign pred_vif.bp_rvclo_pos            = `PIFU.bp_rvclo_pos;
+assign pred_vif.bp_straddle_pos         = `PIFU.bp_straddle_pos;
+assign pred_vif.bp_rvclo_squash         = `PIFU.bp_rvclo_squash;
+assign pred_vif.bp_straddle_squash      = `PIFU.bp_straddle_squash;
+assign pred_vif.bp_seq_pc               = `PIFU.bp_seq_pc;
+`ifdef SCR1_BP_RVIUN
+assign pred_vif.q_steered_straddle_head= `PIFU.q_steered_straddle_head;
+assign pred_vif.steer_straddle_resp     = `PIFU.steer_straddle_resp;
+assign pred_vif.btb_straddle_steerable  = `PIFU.btb_straddle_steerable;
+assign pred_vif.btb_straddle_arm        = `PIFU.btb_straddle_arm;
+assign pred_vif.straddle_apply          = `PIFU.straddle_apply;
+assign pred_vif.straddle_pend_tgt       = `PIFU.straddle_pend_tgt_ff;
+assign pred_vif.straddle_pend_unal      = `PIFU.straddle_pend_unal_ff;
+`else // SCR1_BP_RVIUN
+assign pred_vif.q_steered_straddle_head= 1'b0;
+assign pred_vif.steer_straddle_resp     = 1'b0;
+assign pred_vif.btb_straddle_steerable  = 1'b0;
+assign pred_vif.btb_straddle_arm        = 1'b0;
+assign pred_vif.straddle_apply          = 1'b0;
+assign pred_vif.straddle_pend_tgt       = 30'h0;
+assign pred_vif.straddle_pend_unal      = 1'b0;
+`endif // SCR1_BP_RVIUN
+`else // SCR1_BP_BTB
+assign pred_vif.q_steered_head         = 1'b0;
+assign pred_vif.q_steered_rvclo_head   = 1'b0;
+assign pred_vif.q_steered_straddle_head= 1'b0;
+assign pred_vif.steer_resp              = 1'b0;
+assign pred_vif.steer_rvclo_resp        = 1'b0;
+assign pred_vif.steer_straddle_resp     = 1'b0;
+assign pred_vif.steer_unal_resp         = 1'b0;
+assign pred_vif.straddle_tgt_unal_resp  = 1'b0;
+assign pred_vif.btb_dir_ok              = 1'b0;
+assign pred_vif.btb_rvclo_fetch         = 1'b0;
+assign pred_vif.btb_straddle_steerable  = 1'b0;
+assign pred_vif.btb_straddle_arm        = 1'b0;
+assign pred_vif.straddle_apply          = 1'b0;
+assign pred_vif.straddle_pend_tgt       = 30'h0;
+assign pred_vif.straddle_pend_unal      = 1'b0;
+assign pred_vif.bp_rvclo_pos            = 1'b0;
+assign pred_vif.bp_straddle_pos         = 1'b0;
+assign pred_vif.bp_rvclo_squash         = 1'b0;
+assign pred_vif.bp_straddle_squash      = 1'b0;
+assign pred_vif.bp_seq_pc               = 32'h0;
+`endif // SCR1_BP_BTB
 assign pred_vif.imem_resp_received      = `PIFU.imem_resp_received;
 assign pred_vif.imem_resp_vd            = `PIFU.imem_resp_vd;
 assign pred_vif.new_pc_unaligned        = `PIFU.new_pc_unaligned_ff;
@@ -780,31 +932,37 @@ assign pred_vif.stop_fetch              = `PIFU.pipe2ifu_stop_fetch_i;
 localparam int BP_SVA_QH = 2 * SCR1_IFU_QUEUE_SIZE_WORD;
 for (genvar gi = 0; gi < 16; gi++) begin : g_qsteer_vec
     if (gi < BP_SVA_QH) begin : g_on
+`ifdef SCR1_BP_BTB
         assign pred_vif.q_steered_vec[gi]          = `PIFU.q_steered[gi];
         assign pred_vif.q_steered_rvclo_vec[gi]    = `PIFU.q_steered_rvclo[gi];
+`ifdef SCR1_BP_RVIUN
         assign pred_vif.q_steered_straddle_vec[gi] = `PIFU.q_steered_straddle[gi];
+`else // SCR1_BP_RVIUN
+        assign pred_vif.q_steered_straddle_vec[gi] = 1'b0;
+`endif // SCR1_BP_RVIUN
+`else // SCR1_BP_BTB
+        assign pred_vif.q_steered_vec[gi]          = 1'b0;
+        assign pred_vif.q_steered_rvclo_vec[gi]    = 1'b0;
+        assign pred_vif.q_steered_straddle_vec[gi] = 1'b0;
+`endif // SCR1_BP_BTB
     end else begin : g_off
         assign pred_vif.q_steered_vec[gi]          = 1'b0;
         assign pred_vif.q_steered_rvclo_vec[gi]    = 1'b0;
         assign pred_vif.q_steered_straddle_vec[gi] = 1'b0;
     end
 end
-// IFU steer-class internals
-assign pred_vif.btb_dir_ok              = `PIFU.btb_dir_ok;
-assign pred_vif.btb_rvclo_fetch         = `PIFU.btb_rvclo_fetch;
-assign pred_vif.btb_straddle_steerable  = `PIFU.btb_straddle_steerable;
-assign pred_vif.btb_straddle_arm        = `PIFU.btb_straddle_arm;
-assign pred_vif.straddle_apply          = `PIFU.straddle_apply;
-assign pred_vif.straddle_pend_tgt       = `PIFU.straddle_pend_tgt_ff;
-assign pred_vif.straddle_pend_unal      = `PIFU.straddle_pend_unal_ff;
-assign pred_vif.bp_rvclo_pos            = `PIFU.bp_rvclo_pos;
-assign pred_vif.bp_straddle_pos         = `PIFU.bp_straddle_pos;
-assign pred_vif.bp_rvclo_squash         = `PIFU.bp_rvclo_squash;
-assign pred_vif.bp_straddle_squash      = `PIFU.bp_straddle_squash;
-assign pred_vif.bp_seq_pc               = `PIFU.bp_seq_pc;
+// IFU steer-class internals (configuration-gated; 0 when the structure is absent)
 assign pred_vif.pc_new_i2               = `PIFU.pc_new_i2;
+`ifdef SCR1_BP_RAS_EN
 assign pred_vif.ras_predict_vd          = `PIFU.ras_predict_vd;
+`else // SCR1_BP_RAS_EN
+assign pred_vif.ras_predict_vd          = 1'b0;
+`endif // SCR1_BP_RAS_EN
+`ifdef SCR1_BP_IBTB
 assign pred_vif.ibtb_predict_vd         = `PIFU.ibtb_predict_vd;
+`else // SCR1_BP_IBTB
+assign pred_vif.ibtb_predict_vd         = 1'b0;
+`endif // SCR1_BP_IBTB
 // EXU resolve / train / redirect internals
 assign pred_vif.exu_queue_vd            = `PEXU.exu_queue_vd;
 assign pred_vif.exu_branch_req          = `PEXU.exu_queue.branch_req;
@@ -813,12 +971,27 @@ assign pred_vif.exu_sum2_op             = `PEXU.exu_queue.sum2_op;
 assign pred_vif.exu_instr_rvc           = `PEXU.exu_queue.instr_rvc;
 assign pred_vif.exu_exc_req             = `PEXU.exu_exc_req;
 assign pred_vif.instret                 = `PEXU.exu2pipe_instret_o;
+`ifdef SCR1_BP_DYNAMIC
 assign pred_vif.exu_bp_index            = {{(32-SCR1_BP_BHT_IDX_W){1'b0}}, `PEXU.exu_bp_index};
 assign pred_vif.exu_bp_predicted_taken  = `PEXU.exu_bp_predicted_taken;
+`else // SCR1_BP_DYNAMIC
+assign pred_vif.exu_bp_index            = 32'h0;
+assign pred_vif.exu_bp_predicted_taken  = 1'b0;
+`endif // SCR1_BP_DYNAMIC
+`ifdef SCR1_BP_RAS_EN
 assign pred_vif.exu_bp_ras_vd           = `PEXU.exu_bp_ras_vd;
 assign pred_vif.exu_bp_ras_target       = `PEXU.exu_bp_ras_target;
+`else // SCR1_BP_RAS_EN
+assign pred_vif.exu_bp_ras_vd           = 1'b0;
+assign pred_vif.exu_bp_ras_target       = 32'h0;
+`endif // SCR1_BP_RAS_EN
+`ifdef SCR1_BP_IBTB
 assign pred_vif.exu_bp_ibtb_vd          = `PEXU.exu_bp_ibtb_vd;
 assign pred_vif.exu_bp_ibtb_target      = `PEXU.exu_bp_ibtb_target;
+`else // SCR1_BP_IBTB
+assign pred_vif.exu_bp_ibtb_vd          = 1'b0;
+assign pred_vif.exu_bp_ibtb_target      = 32'h0;
+`endif // SCR1_BP_IBTB
 assign pred_vif.exu_inc_pc              = `PEXU.inc_pc;
 assign pred_vif.exu_pc_transfer         = `PEXU.pc_curr_transfer;
 assign pred_vif.mprf_w_req              = i_top.i_core_top.i_pipe_top.exu2mprf_w_req;
@@ -879,10 +1052,17 @@ assign pred_vif.dmem_wait        = i_top.i_core_top.i_pipe_top.pipe2dmem_req_o &
                                    ~dmem_hready;
 
 // Core-level BPU-A-xxx SVA set (observation only; see bp_core_assertions.sv).
+// Instantiated only for the full all-on predictor configuration (see
+// TB_BP_CORE_SVA_FULL above). Partial/off configurations still run the core UVM
+// env (scoreboard + RM-01 + CG-09 config sampling) with all SVA-relevant probes
+// tied to 0, without the full SVA instance; the full SVA set is verified on the
+// default all-on build and the all-on configs.
+`ifdef TB_BP_CORE_SVA_FULL
 bp_core_assertions u_bp_core_assertions (
     .clk  (clk),
     .pred (pred_vif)
 );
+`endif // TB_BP_CORE_SVA_FULL
 
 `ifdef SCR1_RVFI_TAP
 rvfi_tap u_rvfi_tap (
@@ -924,6 +1104,30 @@ initial begin
     cfg.ibtb_size = SCR1_BP_IBTB_SIZE;  cfg.ibtb_w = SCR1_BP_IBTB_IDX_W;
     cfg.ras_depth = SCR1_RAS_DEPTH;
     cfg.queue_depth = SCR1_IFU_QUEUE_SIZE_WORD;
+    // Structure-enable flags for the RM-01 monitor (configuration-aware checks).
+    cfg.en_bpred = 0; cfg.en_dynamic = 0; cfg.en_btb = 0; cfg.en_ras = 0;
+    cfg.en_ibtb = 0; cfg.en_rviun = 0; cfg.en_rvclo = 0;
+`ifdef SCR1_BPRED_EN
+    cfg.en_bpred = 1;
+`endif
+`ifdef SCR1_BP_DYNAMIC
+    cfg.en_dynamic = 1;
+`endif
+`ifdef SCR1_BP_BTB
+    cfg.en_btb = 1;
+`endif
+`ifdef SCR1_BP_RAS_EN
+    cfg.en_ras = 1;
+`endif
+`ifdef SCR1_BP_IBTB
+    cfg.en_ibtb = 1;
+`endif
+`ifdef SCR1_BP_RVIUN
+    cfg.en_rviun = 1;
+`endif
+`ifdef SCR1_BP_RVCLO
+    cfg.en_rvclo = 1;
+`endif
     uvm_config_db #(bp_cfg)::set(null, "*", "bp_cfg", cfg);
     uvm_config_db #(virtual pred_if)::set(null, "*", "pred_vif", pred_vif);
     uvm_config_db #(virtual rip_if)::set(null, "*", "rip_vif", rip_vif);

@@ -17,6 +17,18 @@ class bp_cfg;
     int unsigned ras_depth = 4;
     int unsigned queue_depth = 4;
 
+    // Compiled-in predictor structure enables (1 = structure present in this build).
+    // Filled in tb_top from the SCR1_BP* macros; default all 1 = all-on build, so
+    // the default RM-01 check set is unchanged. Config-matrix builds use these to
+    // skip RM checks for structures compiled out of the RTL.
+    bit en_bpred   = 1;
+    bit en_dynamic = 1;
+    bit en_btb     = 1;
+    bit en_ras     = 1;
+    bit en_ibtb    = 1;
+    bit en_rviun   = 1;
+    bit en_rvclo   = 1;
+
     function new();
     endfunction
 
