@@ -176,7 +176,10 @@ run_core_one() {
     local rd="$CORE_OUT/runs/$label"
     local log="$LOGDIR/core_$label.log"
     rm -rf "$rd"; mkdir -p "$rd"; cd "$rd"
-    ln -sfn "$CORE_OUT/xsim.dir" xsim.dir
+    # Per-run snapshot of xsim.dir: xsim rewrites xsim.dir/tb/xsim_script.tcl with the
+    # current command line; a shared symlink races under --jobs>1 and can run a test
+    # with another run's plusargs. 14 MB copy per run; libiss.so stays read-only shared.
+    cp -a "$CORE_OUT/xsim.dir" xsim.dir
     ln -sfn "$CORE_OUT/libiss.so" libiss.so
     cp "$TESTS_DIR/$test.hex" prog.hex
     local tp=(--testplusarg PROG=prog.hex --testplusarg PRELOAD
@@ -190,6 +193,31 @@ run_core_one() {
     local rc=$?
     local ok=1 why=""
     [ "$rc" = 0 ] || { ok=0; why="$why rc=$rc"; }
+    # Plusargs provenance gate: the actual xsim command line in run.log must contain
+    # every expected plusarg and no unexpected special plusarg (catches relaunch/race).
+    local cmdline
+    cmdline=$(grep -m1 '^# xsim ' run.log || true)
+    [ -n "$cmdline" ] || { ok=0; why="$why no_xsim_cmdline"; }
+    local want
+    for want in PROG=prog.hex PRELOAD UVM_TESTNAME=bpu_l2_test BPU_COV_VERBOSE; do
+        case "$cmdline" in *"-testplusarg $want"*) ;; *) ok=0; why="$why missing:$want" ;; esac
+    done
+    if [ "$INJECT" = 1 ]; then
+        case "$cmdline" in *"-testplusarg X_INJECT"*) ;; *) ok=0; why="$why missing:X_INJECT" ;; esac
+    else
+        case "$cmdline" in *"-testplusarg X_INJECT"*) ok=0; why="$why unexpected:X_INJECT" ;; esac
+    fi
+    if [ "$args" != "-" ]; then
+        for a in $args; do
+            case "$cmdline" in *"-testplusarg $a"*) ;; *) ok=0; why="$why missing_arg:$a" ;; esac
+        done
+    fi
+    local key
+    for key in MID_RESET_AT_CYCLE MID_RESET_LEN DMEM_STALL IMEM_STALL LATE_RESET_AT_END SB_ALLOW_DUT_TRAP; do
+        if printf '%s\n' "$cmdline" | grep -q -- "-testplusarg $key"; then
+            case " $args " in *" $key"*) ;; *) ok=0; why="$why unexpected:$key" ;; esac
+        fi
+    done
     grep -q '^X4_MONITOR ' run.log || { ok=0; why="$why no_X4_MONITOR"; }
     grep -Eq '^X4_MONITOR .*xfail=0( |$)' run.log || { ok=0; why="$why xfail"; }
     grep -q '^BPU_SVA_SUMMARY CORE failures=0' run.log || { ok=0; why="$why sva_fail"; }
