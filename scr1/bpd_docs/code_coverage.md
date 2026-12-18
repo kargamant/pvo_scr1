@@ -21,7 +21,11 @@ waivers (§6).
 
 No RTL (`scr1/src/**`), no existing tests/scripts/docs were modified. All numbers
 below are from real runs on the committed tree (`84a2577`; `src/` identical to
-`c32c8bf`, see `config_matrix.md`).
+`c32c8bf` and to current HEAD, see `config_matrix.md`). **Scope note:** the 97-test
+run is **41 BPU tests (pre-round2) + 56 ISA**; after coverage round 2 (48 BPU tests)
+the code-coverage flow was not re-run. `97/97` and the per-file line/branch/expr/
+toggle numbers are for the 41-test set; a final codecov run on the 48-test set is
+open (M6).
 
 ## 2. Method
 
@@ -37,7 +41,7 @@ below are from real runs on the committed tree (`84a2577`; `src/` identical to
   produces no `coverage.dat`. `run_codecov.sh` compiles the new
   `sim/scr1_ahb_wrapper_cov.c` (identical loop + coverage write at exit), leaving the
   committed wrapper untouched.
-* **Tests:** all **41 BPU tests** and all **56 ISA tests** (`--with-isa`), each run
+* **Tests (pre-round2):** all **41 BPU tests** and all **56 ISA tests** (`--with-isa`), each run
   through the unmodified strict `sim/bpu_l2/run_l2.sh` gate (full-trap ISS
   retire-stream compare, final 1 MiB memory compare, TB `OK PASS`, timeout):
   **97/97 L2 PASS** (logs in `build/codecov/work/logs/`). A separate coverage DB is

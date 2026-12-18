@@ -61,11 +61,13 @@ while [ $# -gt 0 ]; do
   esac
 done
 mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
-export SCR1 OUT VIVADO_SETTINGS
+CFG_SRC_ROOT=${CFG_SRC_ROOT:-$SCR1/build/cfg}
+BPU_TESTS_DIR=${BPU_TESTS_DIR:-$SCR1/build/bpu_tests}
+export SCR1 OUT VIVADO_SETTINGS CFG_SRC_ROOT BPU_TESTS_DIR
 
 run_one() {
   local id=$1
-  local src=$SCR1/build/cfg/$id/src
+  local src=$CFG_SRC_ROOT/$id/src
   [ -d "$src" ] || { echo "run_cfg_cg09: missing $src (run sim/run_cfg.sh -c $id first)" >&2; return 2; }
   local base=$OUT/$id
   if [ "$NOBUILD" = 1 ] && [ -f "$base/result.txt" ] && [ -d "$base/xsim.covdb" ]; then
@@ -83,7 +85,7 @@ run_one() {
   {
     echo "config_id=$id"
     echo "rtl_source=$src (build-local header-patched copy from sim/run_cfg.sh)"
-    echo "rtl_patch_sha256=$(sha256sum "$SCR1/build/cfg/$id/config.patch" 2>/dev/null | awk '{print $1}')"
+    echo "rtl_patch_sha256=$(sha256sum "$CFG_SRC_ROOT/$id/config.patch" 2>/dev/null | awk '{print $1}')"
     echo "tb=tb/uvm/core (copied unmodified into throw-away root)"
     echo "run=bpu_safe.hex PRELOAD BPU_COV_VERBOSE"
   } > "$base/manifest.txt"
@@ -91,18 +93,29 @@ run_one() {
     echo "run_cfg_cg09: build failed for $id"; tail -10 "$base/build.log" >&2; return 1
   fi
   ALLOW_COMMIT_MISMATCH=1 OUT="$uout" timeout 300 bash "$root/tb/uvm/core/run.sh" run \
-      "$SCR1/build/bpu_tests/bpu_safe.hex" PRELOAD BPU_COV_VERBOSE > "$base/run.log" 2>&1
+      "$BPU_TESTS_DIR/bpu_safe.hex" PRELOAD BPU_COV_VERBOSE > "$base/run.log" 2>&1
   local rc=$?
   local cg09 sum uerr sva
   cg09=$(grep -E '^BPU_COV_CG id=CG-09 ' "$base/run.log" | tail -1)
   sum=$(grep -E '^BPU_COV_SUMMARY ' "$base/run.log" | tail -1)
   uerr=$(grep -E '^UVM_ERROR *:' "$base/run.log" | tail -1)
   sva=$(grep -E '^BPU_SVA_SUMMARY ' "$base/run.log" | tail -1)
+  # Full core SVA is required for all-on configs (the checked-in full set).
+  # Off/partial configs do not instantiate bp_core_assertions (guards), so no
+  # summary is expected; if one is present it must be failures=0.
+  local all_on=0
+  case " CFG-01 CFG-09 CFG-10 CFG-11 CFG-12 CFG-RAS8 " in *" $id "*) all_on=1 ;; esac
   local sva_state=disabled
-  [ -n "$sva" ] && sva_state=full
+  if [ -n "$sva" ]; then
+    if echo "$sva" | grep -qE 'failures=0'; then sva_state=full; else sva_state=FAIL; fi
+  fi
   local pass=FAIL
-  if [ "$rc" = 0 ] && echo "$uerr" | grep -qE '^UVM_ERROR *: *0' && ! echo "$sva" | grep -qE 'failures=[1-9]' && [ -n "$cg09" ]; then
-    pass=PASS
+  if [ "$rc" = 0 ] && echo "$uerr" | grep -qE '^UVM_ERROR *: *0' && [ -n "$cg09" ]; then
+    if [ "$all_on" = 1 ]; then
+      [ "$sva_state" = full ] && pass=PASS
+    else
+      if [ "$sva_state" = disabled ] || [ "$sva_state" = full ]; then pass=PASS; fi
+    fi
   fi
   if [ "$pass" = PASS ] && [ -d "$uout/xsim.covdb" ]; then
     cp -a "$uout/xsim.covdb" "$base/xsim.covdb"

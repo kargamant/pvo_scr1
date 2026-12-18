@@ -83,7 +83,7 @@ scr1/sim/bpu_l2/run_l2.sh -t <tests_dir> -n <name>
   все поля каждой записи включая `trap`, **точное равенство длин** (никакого `min`).
   По умолчанию `FULL_TRAPS=1`: полный CSR/trap-режим ISS + `l2_compare.py --full-traps`
   сравнивает handler-инструкции, все trap-записи и memory image наравне со всем потоком
-  (41/41 BPU, включая `bpu_trap` и misaligned; 41/41 memory images идентичны).
+  (48/48 BPU, включая `bpu_trap` и misaligned; 48/48 memory images идентичны).
   `FULL_TRAPS=0` оставляет legacy envelope (trap-запись + trap tail `0x1C0` → `SIM_EXIT`
   без второго trap; memory compare для trap-теста пропускается) — только для отладки.
 - Гейт проходит только при `simrc==0` (timeout — ошибка), `issrc==0`, `cmp_rc==0`,
@@ -91,26 +91,26 @@ scr1/sim/bpu_l2/run_l2.sh -t <tests_dir> -n <name>
   После сравнения потоков сравнивается **финальный образ памяти 1 MiB** (`mem_compare.py`,
   `+mem_dump` из TB и `--dump-mem` из ISS; MMIO печати/таймера не зеркалируется в RAM);
   в full-trap режиме memory compare выполняется для всех тестов, включая trap/misaligned
-  (41/41 MEM PASS). Печатает baseline/commit; при расхождении `verification_commit.txt` с HEAD —
+  (48/48 MEM PASS). Печатает baseline/commit; при расхождении `verification_commit.txt` с HEAD —
   код 2 (обойти: `ALLOW_COMMIT_MISMATCH=1`).
 - Переменные: `VERILATOR`, `RISCV_OBJCOPY` (для `.elf`), `HOST_CC` (для `iss_main`),
   `ALLOW_COMMIT_MISMATCH`, `IMEM_PATTERN`/`DMEM_PATTERN` (32-битные AHB wait-state маски,
   по умолчанию `FFFFFFFF` = без задержек).
-- По умолчанию `BUILD=scr1/build/l2`, `TESTS=scr1/build/bpu_tests` (41 тест).
+- По умолчанию `BUILD=scr1/build/l2`, `TESTS=scr1/build/bpu_tests` (48 тестов).
 
 ### Wait-state sweep (T-C27 / TP-072)
 
 ```bash
-bash scr1/sim/bpu_l2/run_l2_sweep.sh                      # 6 dmem-паттернов × 41 тест
+bash scr1/sim/bpu_l2/run_l2_sweep.sh                      # 6 dmem-паттернов × 48 тестов
 bash scr1/sim/bpu_l2/run_l2_sweep.sh -n bpu_safe          # быстрый прогон одного теста
 SWEEP_IMEM=1 bash scr1/sim/bpu_l2/run_l2_sweep.sh         # дополнительно imem-паттерны
 ```
 
 `run_l2_sweep.sh` прогоняет 6 dmem-паттернов (`FFFFFFFF`, `55555555`, `AAAAAAAA`,
 `7FFFFFFF`, `FFFFFEFE`, `00000000` — immediate-ack, чередования, burst+stall, stall+burst,
-random-ack) по 41 тесту (6×41 = 246 прогонов) через тот же строгий full-trap lock-step-гейт; архитектурный retire-поток должен быть
+random-ack) по 48 тестам (6×48 = 288 прогонов) через тот же строгий full-trap lock-step-гейт; архитектурный retire-поток должен быть
 идентичен при любых wait states. `IMEM_PATTERN` по умолчанию `FFFFFFFF` (I-side sweep
-включается `SWEEP_IMEM=1`, см. план §4.1/T-C27). Полный 6×41 sweep (246 прогонов) — регрессионный
+включается `SWEEP_IMEM=1`, см. план §4.1/T-C27). Полный 6×48 sweep (288 прогонов) — регрессионный
 прогон (несколько минут).
 
 ## ISA pretests (T-C26): `build_isa_tests.sh`, `run_isa.sh`
@@ -128,16 +128,16 @@ bash scr1/sim/bpu_l2/run_isa.sh         # 56 ISA: DUT vs ISS в full-trap реж
 **всех** записей, включая handler-инструкции и все trap-записи), `mem_compare.py` для 1 MiB
 образа, TB PASS (`a0==0`) и commit-check. Результат: **56/56 PASS**, 14 592 инструкции,
 68 trap-записей, 0 mismatches, 56/56 memory images идентичны; детали и ограничения —
-[isa_tests.md](../../../../../bpd_docs/isa_tests.md). `run_l2.sh` для 41 BPU-теста (default `FULL_TRAPS=1`) — **41/41 PASS** full-trap + memory; `FULL_TRAPS=0` оставляет legacy envelope.
+[isa_tests.md](../../../../../bpd_docs/isa_tests.md). `run_l2.sh` для 48 BPU-тестов (default `FULL_TRAPS=1`) — **48/48 PASS** full-trap + memory; `FULL_TRAPS=0` оставляет legacy envelope.
 
 ## Тесты
 
 ```bash
 RISCV_GCC=riscv-none-elf-gcc RISCV_OBJCOPY=riscv-none-elf-objcopy \
-  bash scr1/sim/build_bpu_tests.sh          # -> scr1/build/bpu_tests (41 тест)
+  bash scr1/sim/build_bpu_tests.sh          # -> scr1/build/bpu_tests (48 тестов)
 ```
 
-`build_bpu_tests.sh` собирает 41 тест `sim/tests/bpu/*.S` (crt.S + link.ld, без libc); xpack-тулчейн
+`build_bpu_tests.sh` собирает 48 тестов `sim/tests/bpu/*.S` (crt.S + link.ld, без libc); xpack-тулчейн
 берётся из `ext/` (вне git). Условия тестов — в [test_conditions](../test_conditions.md).
 56 ISA pretests — см. `build_isa_tests.sh`/`run_isa.sh` выше и `scr1/bpd_docs/isa_tests.md`.
 
@@ -157,8 +157,9 @@ CG. Также поддержаны `SKIP_TESTS`, `COV_EXTRA_RUNS` и плюса
 `MID_RESET_AT_CYCLE/MID_RESET_LEN` (CG-11), `SB_ALLOW_DUT_TRAP` (misaligned core UVM),
 `DMEM_STALL` (CG-08/04 dmem wait-state), `BPU_WORKLOAD`/`BPU_BASE_CYCLES` (CG-10).
 Текущий итог и **proposed waivers** — [bp_coverage](./bp_coverage.md); baseline 533/962
-(55.41% бинов, score 65.28) → 642/962 (66.74% бинов, score 79.96; 41 запись = 40 уникальных
-hex, `bpu_safe` чистый POR заменён двумя reset-прогонами); M2 по бинам не закрыт.
+(55.41% бинов, score 65.28) → 660/962 (68.61% бинов, score 81.477; 54 записи = 47 уникальных
+hex, 44 обычных + 10 специальных); 137 proposed waivers + 165 remaining, adjusted 80.0%.
+M2 по бинам не закрыт.
 
 ## Что важно помнить
 

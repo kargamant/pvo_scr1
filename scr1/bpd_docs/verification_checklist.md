@@ -71,9 +71,9 @@ waivers не одобрены, остальные CG и общий remaining н�
 
 ## M6 — Coverage closure (PARTIAL)
 
-- [x] Config matrix **52/52 build+smoke PASS**: CFG-01/02/09/12 — 41/41, CFG-13 — 22/22, прочие — 10/10, 37 комбинаций — 6/6; CFG-RAS8/Q2OFF — 10/10; stream идентичен; CFG-16 excluded (F18) — §4.6.1; [`config_matrix.md`](config_matrix.md)
+- [x] Config matrix **52/52 build+smoke PASS** (41-test set, pre-round2; after round 2 spot checks CFG-02/06/09/10): CFG-01/02/09/12 — 41/41, CFG-13 — 22/22, прочие — 10/10, 37 комбинаций — 6/6; CFG-RAS8/Q2OFF — 10/10; stream идентичен; CFG-16 excluded (F18) — §4.6.1; [`config_matrix.md`](config_matrix.md)
 - [x] CFG-12 queue2 anomaly триажирована (queue-depth effect, не BPU-регрессия) — §4.6.1
-- [x] Code coverage flow: **97/97 L2 PASS** (41 BPU + 56 ISA) — §4.6.3; [`code_coverage.md`](code_coverage.md)
+- [x] Code coverage flow: **97/97 L2 PASS** (pre-round2: 41 BPU + 56 ISA; после round 2 не перезапускалась) — §4.6.3; [`code_coverage.md`](code_coverage.md)
 - [x] BPU line 95.35 / branch 95.12 / expr 92.45 handled (waiver candidates для unreachable); IFU/EXU/BPU+IFU+EXU числа зафиксированы — §4.6.3
 - [ ] **CG-09 31/34** config-matrix merged (13 конфигов: all-on + off CFG-02..08; закрыты 5 off-CP + 6 достижимых cross; 3 structural cross — proposed waivers, **не одобрены**; default-run 12/34) — §4.6.2, §3.6
 - [ ] **Code-coverage targets §5.3**: BPU toggle **48.45%** < 90%; IFU 94.57/93.79/90.35/73.66; EXU 91.21/88.00/79.43/75.66 — не met — §4.6.3
@@ -130,7 +130,8 @@ waivers не одобрены, остальные CG и общий remaining н�
 5. **M6:** закрыть toggle/IFU/EXU gaps или утвердить exclusions; измерить FSM (xsim `-cc`) и
    MC/DC; закрыть CG-09 (guarded taps) или waiver; запустить CFG-14.
 6. **M7:** owner sign-off CO-01; финальный clean-tree regression на release commit; review
-   отчёта/checklist; обновить OI-05 в плане; закоммитить и заbaseline-ить документы.
+   отчёта/checklist; OI-05/OI-10 обновлены, отчёт/checklist закоммичены (`eddb118`/`b15de4d`);
+   заbaseline-ить документы на release-хеше.
 
 **Итог: NOT SIGNED OFF.** Отчёт и checklist фиксируют фактическое состояние; sign-off
 рекомендуется отложить до выполнения условий (a)–(g) отчёта §7.4.

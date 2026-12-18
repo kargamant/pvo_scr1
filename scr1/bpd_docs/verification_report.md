@@ -6,7 +6,7 @@
 | **Plan** | [`verification_plan.md`](verification_plan.md) Rev. 1.1 (change order CO-01) |
 | **Design baseline** | `bpd@8b25359` (BTFN/BHT/BTB/IBTB/RAS + IFU/EXU integration) |
 | **Verification commit** | `0e6c52c` — последний коммит с кодом/данными до финальной синхронизации отчёта (2026-12-18; formal EXU-харнесс — `e733db5`); RTL `scr1/src/**` не изменён (`git diff 8b25359 -- scr1/src` пуст); отчёт/checklist добавлены/обновлены следующим коммитом |
-| **Result commits** | L2/ISA `484eee4`; coverage `84a2577`; M5 `17910f6`/`4d5a0a1`; config/codecov `84a2577`/`c32c8bf`; M6 fixes `45a8d88`; formal `fd739c4` (RTL identical во всех) |
+| **Result commits** | L2/ISA `484eee4`; coverage round1 `84a2577`; M5 `17910f6`/`4d5a0a1`; config/codecov `84a2577`/`c32c8bf`; M6 fixes `45a8d88`; formal retriage `fd739c4`; M7 report `eddb118`; CG-09 `a5a8128`; formal EXU `e733db5`; coverage round2/A-035 `0e6c52c`; formal sync `b15de4d` (RTL identical во всех) |
 | **Date / Status** | 2026-12-18 / **NOT READY FOR SIGN-OFF** |
 | **Prepared by** | Verification lead, SCR1 BPU |
 
@@ -29,7 +29,7 @@
 | SVA (L3) | 36/36 ID, **0 failures** в обязательных прогонах; A-016 hits=1; A-028 hold-ветка вакуумна; **A-035 directed gap закрыт** (`bpu_rvclo_odd`, `unaligned=1`) | PARTIAL (A-028) |
 | Formal (M4) | FV-001..006/013 **PROVEN unbounded** (малые конфигурации); FV-012 partial; IFU FV-007/008/009(IFU)/011/014 **bounded PASS depth 6..10** (covers 13/13 depth 10); **FV-010 bounded PASS** (EXU harness depth 4/5, covers 29/29, 5/5 mutations; не unbounded) + EXU-side FV-009/F-018/F-019; default sizes/4-state/FV-016 target-mismatch open | **OPEN** |
 | Performance (M5) | P01–P05 Δcycles **−20.32%**, +stress **−23.98%**; IPC 0.615→0.771; MPKI 61.8; dir accuracy 77.3% vs 29.6% always-NT; 7/7 быстрее; P08 идентичен | MET (in-scope) |
-| Config matrix (M6) | **52/52 build+smoke PASS**; CFG-01/02/09/12 41/41, CFG-13 22/22, прочие 10/10, 37 комбинаций 6/6; CFG-09 == CFG-01 | MET (оговорки) |
+| Config matrix (M6) | **52/52 build+smoke PASS** (41-test set, pre-round2); CFG-01/02/09/12 41/41, CFG-13 22/22, прочие 10/10, 37 комбинаций 6/6; CFG-09 == CFG-01 | MET (оговорки) |
 | CG-09 / code coverage | CG-09 **31/34** config-matrix merged (13 core-UVM конфигов; 3 structural cross — proposed waivers, не одобрены; default 54-run 12/34); 97/97 L2; BPU line 95.35 / branch 95.12 / expr 92.45 / toggle **48.45**; IFU 94.57/93.79/90.35/73.66; EXU 91.21/88.00/79.43/75.66; BPU+IFU+EXU 93.36/91.96/85.97/63.62; FSM и MC/DC не измерены | **OPEN** |
 | Дефекты RTL | Подтверждённых дефектов target baseline **нет** (§5.2) | — |
 
@@ -53,8 +53,10 @@ P2), I-side wait-state (`IMEM_STALL` дедлочит AHB-модель), A-028 (
 directed odd-target gap, 4-state X формально не доказан, RAS flush — A-05/OI-09.
 (5) **M5:** claims `bpd_docs/` (Embench −5.38/−6.32%, 87.9%, BHT4096 −2.9%, CoreMark/кремний)
 **не воспроизводились и не подтверждены**; P06/P07 out/deferred; P09 full deferred.
-(6) **M7:** CO-01 owner sign-off pending; отчёт/checklist не ревьюированы, не закоммичены;
-финальный clean-tree regression на release commit не выполнялся.
+(6) **M7:** CO-01 owner sign-off pending; отчёт/checklist подготовлены и закоммичены
+(`eddb118`, синхронизация `b15de4d`); независимый reviewer-7 подтвердил технические
+результаты, его замечания по stale-докам/гейту обработаны; финальный clean-tree
+regression на release commit и ревью/sign-off владельцем не выполнялись.
 
 ---
 
@@ -76,15 +78,14 @@ L4 formal, L5 performance, L6 config.
 
 ### 2.2 Baseline and hygiene
 
-- `git diff 8b25359 -- scr1/src` на `fd739c4` пуст; RTL не изменялся. Build-local копии RTL —
+- `git diff 8b25359 -- scr1/src` на `0e6c52c`/`b15de4d` пуст; RTL не изменялся. Build-local копии RTL —
   только BPU-off baseline (`src_off`, 7 enable-макросов, diff сохранён) и config matrix (патч
   только `scr1_arch_description.svh`); репозиторный RTL не тронут.
 - Существующие тесты/скрипты/доки не переписывались; новые артефакты — отдельные файлы. Автор
   один, соавторов нет.
-- На момент написания в рабочем дереве было одно незакоммиченное doc-only изменение —
-  `scr1/bpd_docs/config_matrix.md` (примечание о prerequisite для `run_cfg.sh`); RTL/тесты/
-  скрипты не затронуты. Отчёт и checklist не закоммичены по инструкции; release commit и
-  clean-tree прогон — условие (f) §7.4.
+- На момент финальной синхронизации рабочее дерево чистое; отчёт/checklist закоммичены
+  (`eddb118`, `b15de4d`; настоящая редакционная правка — следующим коммитом). RTL/тесты/
+  скрипты не затронуты; release commit и clean-tree прогон — условие (f) §7.4.
 - Результаты собраны на разных коммитах при неизменном RTL; привязка — `verification_commit.txt`,
   `cfg_manifest.txt`, логи. Однокоммитный регресс на release tree ещё не выполнялся.
 
@@ -114,7 +115,7 @@ RM-01↔RM-02 **не документированы** — открытый пу�
 | Core predictor harness (CO-01) | `tb/uvm/core/` + `pred_if.sv` + `bp_pred_pkg.sv` | observation-only пробы; RM-01 от retire/head; проверка запросов/head/steer/redirect; сэмплер CG-01..07,09,11..13 | [`bp_pred_harness.md`](../tb/uvm/bp/docs/tb/bp_pred_harness.md), [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md) |
 | Core UVM | `tb/uvm/core/` | полное ядро, DPI-ISS `sb_l2`, preload/`prog_if`; хуки `MID_RESET`, `DMEM_STALL`, `SB_ALLOW_DUT_TRAP` | `./scr1/tb/uvm/core/run.sh build`; `run <hex> PRELOAD`; [`scripts.md`](../tb/uvm/bp/docs/tb/scripts.md) |
 | L2 lock-step | `sim/bpu_l2/` | Verilator TB + RVFI tap + standalone ISS; strict full-trap compare, 1 MiB memory, TB PASS, commit check | `./scr1/sim/bpu_l2/build_l2.sh`; `./scr1/sim/bpu_l2/run_l2.sh` |
-| ISA + sweep | `sim/bpu_l2/run_isa.sh`, `run_l2_sweep.sh`, `sim/build_isa_tests.sh` | 56 ISA full-trap; 6 dmem × 41 | [`isa_tests.md`](isa_tests.md) |
+| ISA + sweep | `sim/bpu_l2/run_isa.sh`, `run_l2_sweep.sh`, `sim/build_isa_tests.sh` | 56 ISA full-trap; 6 dmem × 48 = 288 | [`isa_tests.md`](isa_tests.md) |
 | SVA (L3) | `bp_assertions.sv`, `bp_core_assertions.sv` | 36 ID, cover/procedural счётчики, `BPU_SVA_SUMMARY` | [`assertions.md`](../tb/uvm/bp/docs/assertions.md) |
 | Formal (L4) | `bpd_docs/formal/` | Yosys 0.71 + z3 5.4.1; miters BHT/BTB/IBTB/RAS/IFU; 2-state | [`formal/README.md`](formal/README.md), [`formal/REPORT.md`](formal/REPORT.md); `./run_formal.sh`, `./run_integration.sh` |
 | Coverage model/merge | `bp_cov_pkg.sv`, `core/run_cov.sh`, xcrg | 13 CG / 84 CP / 39 cross / 962 бина; событийное сэмплирование; bin-таблица отдельно от Score | `./scr1/tb/uvm/core/run_cov.sh -o /tmp/uvm_cov -w /tmp/cov_work`; [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md) |
@@ -149,9 +150,9 @@ Verilator 5.055 (L2/perf/config/codecov; 2-state, не эталон SVA/SFC); fo
 #### 4.2.1 Merged functional coverage (54 прогона)
 
 Источник: `scr1/build/uvm_cov/cov_work/` (`report/cov_summary.txt`,
-`report/xcrg_func_cov_report.txt`, `tests.list`, `logs/`); прогон на HEAD `e733db5`
-(RTL идентичен `a5a8128`/`bpd@8b25359`; `ALLOW_COMMIT_MISMATCH=1`, т.к. изменились
-только formal-файлы); детали и обоснования —
+`report/xcrg_func_cov_report.txt`, `tests.list`, `logs/`); 7 новых тестов и late-reset hook
+добавлены в `0e6c52c`; merged-прогон воспроизведён на HEAD `b15de4d` (`54/54 PASS`,
+`660/962`, score `81.477`; RTL идентичен `bpd@8b25359`); детали и обоснования —
 [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md).
 
 `Coverage Score` xcrg — среднее по CP/cross, **не доля бинов**; гейт — по бинам
@@ -297,7 +298,7 @@ F18/`SCR1_NO_DEC_STAGE` — отдельный counterexample (`ifu_head_pc=0xb0
 A-env-6. **Не сделано:** unbounded/k-induction (IFU и EXU: k-induction не индуктивен); bounds >10;
 default sizes BHT1024/BTB256/IBTB64; 4-state X; FV-014 safe-class; FV-016 target-mismatch
 direct-BTB и F-019 IRQ/retire-нюанс; F18 formal; утверждение assumptions A-env-1..7/A-exu-1..5;
-мутация IFU/EXU-харнесса.
+мутация IFU-харнесса (EXU 5/5 mutations уже выполнены и воспроизведены reviewer-7).
 
 ### 4.5 M5 — performance, in-scope (MET)
 
@@ -341,9 +342,16 @@ direct-BTB и F-019 IRQ/retire-нюанс; F18 formal; утверждение as
 по CSV: 52 конфигурации, `build_ok=1`/`smoke=PASS` у всех, `tests_pass == tests_run`,
 `repeat_match=yes` у всех, retire-stream идентичен CFG-01 для всех RVC-on.
 
+> **Scope note (после coverage round 2):** матрица 52 конфигураций и code coverage 97/97
+> выполнены на **41-тестовом наборе** до добавления 7 directed цикла 2 (сейчас 48 тестов);
+> после round 2 они не перезапускались (кроме точечных проверок CFG-02/06/09/10 и L2/sweep).
+> Поэтому `41/41`, `22/22`, `6/6`, `52/52`, `97/97` относятся к 41-тестовому срезу; текущие
+> L2/ISA/sweep — `48/48`, `56/56`, `288/288`. Финальный полный прогон на release-коммите —
+> условие (f).
+
 | Группа | Конфигурации | Тесты | Результат |
 |---|---|---|---|
-| Ключевые | CFG-01, 02, 09, 12 | 41 BPU + 7 micro | 41/41 каждый; PASS |
+| Ключевые | CFG-01, 02, 09, 12 | 41 BPU + 7 micro (41-test set) | 41/41 каждый; PASS |
 | No-RVC | CFG-13 | 22 RVC-free (`-march=rv32im_zicsr_zifencei`) | 22/22 PASS; `bpu_safe` 694 цикла; 18 RVC-зависимых + `bpu_misfetch` исключены по построению |
 | Прочие / RAS / triage | CFG-03..08, 10, 11, RAS8, Q2OFF | 10 directed | 10/10 каждый; PASS |
 | Enable-комбинации | CFG-15-00..36 (37 валидных) | 6 directed | 6/6 × 37 PASS |
@@ -393,7 +401,7 @@ default-config) CG-09 = 12/34; цифры не смешиваются (M2-цел
 
 Источник: [`code_coverage.md`](code_coverage.md); `scr1/build/codecov/work/` (`merged.dat`,
 `coverage.info`, `annotate/`, `coverage_summary.md`, `file_coverage.csv`, `uncovered*.txt`).
-41 BPU + 56 ISA = **97/97 L2 PASS** через `run_l2.sh`; per-test DB; `run_codecov.sh --with-isa`.
+41 BPU + 56 ISA = **97/97 L2 PASS** через `run_l2.sh`; per-test DB; `run_codecov.sh --with-isa`. Это **pre-round2** срез: после coverage round 2 (48 BPU тестов) code-coverage flow не перезапускался; `97/97` и per-file числа относятся к 41-тестовому набору.
 
 | Scope | Line | Branch | Expr | Toggle |
 |---|---|---|---|---|
@@ -538,7 +546,7 @@ OI-09 future; exit criteria §7.2 не выполнены; **sign-off не ре�
 | C32 mid-run reset | PASS | hooks `MID_RESET` + `LATE_RESET_AT_END`; `bpu_reset_trained/steered/early/midclean`, `bpu_late_trained/steered`; CG-11 `late` 4/5 закрыты, `late×clean` — proposed waiver |
 | P01–P05 / P06 / P07 | **PASS / OUT / DEFERRED** | −13.88…−31.36%; агрегат −20.32%; P06 out (A-10/OI-01), P07 не запускался; [`performance.md`](performance.md) |
 | P08 / P09 | **PASS / PARTIAL** | P08 build-local 7 макросов, RVFI/memory/ISS идентичны; P09 — M6 micro sweep, полный deferred |
-| CFG-01, 02, 09, 12 | **PASS** | 41/41 + 7 micro каждый; [`config_matrix.md`](config_matrix.md) |
+| CFG-01, 02, 09, 12 | **PASS** | 41/41 + 7 micro каждый (41-test set до round 2; после 48 тестов не перезапускалось); [`config_matrix.md`](config_matrix.md) |
 | CFG-03..08, 10, 11, RAS8, Q2OFF | **PASS** | 10/10 каждый; CFG-10/11 — micro sweep; RAS 2/4/8; triage baseline |
 | CFG-13 / CFG-15 / CFG-14 / CFG-16 | **PASS / PASS / NOT RUN / EXCLUDED** | CFG-13 22/22 RVC-free (694 цикла, stream = CFG-01 на rv32im); CFG-15 37×6/6 directed (не полный 41/ISA); CFG-14 4-state не запускался; CFG-16 F18 не собирался |
 
@@ -645,7 +653,7 @@ sign-off не рекомендуется.
 - `perf/{perf_runs.csv,perf_summary.md,build_info.txt,src_off.patch}` + `uvm_cg10/`; `l2/`, `bpu_tests/`, `isa_tests/`, `uvm_bp/`, `uvm_core/`.
 - Временные `/tmp/uvm_cov_final`, `/tmp/cov_final2`, `/tmp/bp_stress_1m.log` — не tracked; ключевые числа зафиксированы в отчётах/логах.
 
-**Коммиты:** `8b25359` baseline; `ee03f65`/`2a9dd7e`/`5921c5e`/`ae40691`/`c6a7cea` — M1/M2 env, RM-01, harness, SVA; `63d875c`/`02f6327`/`0b609a5` — coverage model, ISS CSR/trap, B12 1M; `5aef547`/`484eee4` — A-016, coverage closure, 13 directed, full-trap L2; `17910f6`/`4d5a0a1` — M5; `bd76e6b`/`c32c8bf`/`45a8d88` — M6, formal RAS/IFU; `84a2577`/`dc97c65` — clean coverage/41-test/246 sweep docs; `81947cd`/`a062fde`/`42b7820` — reviewer-5/links; `fd739c4` — formal retriage, HEAD.
+**Коммиты:** `8b25359` baseline; `ee03f65`/`2a9dd7e`/`5921c5e`/`ae40691`/`c6a7cea` — M1/M2 env, RM-01, harness, SVA; `63d875c`/`02f6327`/`0b609a5` — coverage model, ISS CSR/trap, B12 1M; `5aef547`/`484eee4` — A-016, coverage closure, 13 directed, full-trap L2; `17910f6`/`4d5a0a1` — M5; `bd76e6b`/`c32c8bf`/`45a8d88` — M6, formal RAS/IFU; `84a2577`/`dc97c65` — clean coverage/41-test/246 sweep docs; `81947cd`/`a062fde`/`42b7820` — reviewer-5/links; `fd739c4` — formal retriage; `eddb118` — M7 report/checklist; `a5a8128` — CG-09 config-aware; `e733db5` — formal EXU FV-010; `0e6c52c` — coverage round2/A-035; `b15de4d` — formal sync; настоящая правка — финальная doc-синхронизация после reviewer-7.
 
 **Команды воспроизведения** (из корня; детали — [`scripts.md`](../tb/uvm/bp/docs/tb/scripts.md)):
 
@@ -684,7 +692,7 @@ cd scr1/bpd_docs/formal && ./run_formal.sh
 | Formal engineer | — | — | **Pending** (M4 disposition) |
 
 **Заявление.** Отчёт подготовлен verification lead и фиксирует фактические результаты на
-baseline `bpd@8b25359` / verification commit `fd739c4` (2026-12-18). Он **не является
+baseline `bpd@8b25359` / verification data commit `0e6c52c` (formal EXU `e733db5`; M7 sync `b15de4d`, 2026-12-18). Он **не является
 sign-off** и не может использоваться как подтверждение готовности релиза: M2, M4, M6, M7
 открыты; M3 и M5 закрыты не полностью/с оговорками; CO-01 owner sign-off отсутствует;
 137 proposed waiver не одобрены; 165 бинов coverage не закрыты (default 54-прогон; CG-09

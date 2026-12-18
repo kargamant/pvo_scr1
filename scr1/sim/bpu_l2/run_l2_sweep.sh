@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # run_l2_sweep.sh - L2 wait-state environment sweep (plan T-C27 / TP-072):
-# 6 data-memory AHB wait-state patterns over the directed/random program set (41 tests).
+# 6 data-memory AHB wait-state patterns over the directed/random program set (48 tests).
 # Each pattern runs the full strict lock-step gate (exact stream, trap/tail, TB PASS,
 # timeout, commit check) via run_l2.sh; the architectural retire stream must be identical
 # regardless of wait states.

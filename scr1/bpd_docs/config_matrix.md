@@ -66,7 +66,7 @@ For every configuration:
    `p05_mix`, `p05_lfsr`, `bpu_stress`) through the same L2 gate and record metrics.
 
 Test sets:
-* **CFG-01, CFG-02, CFG-09, CFG-12:** all 41 BPU tests (`scr1/build/bpu_tests`).
+* **CFG-01, CFG-02, CFG-09, CFG-12:** all 41 BPU tests of the pre-round2 set (`scr1/build/bpu_tests` at M6 time; now 48 tests; matrix not fully re-run after round 2).
 * **CFG-13 (RVC off):** all 22 RVC-free BPU tests, rebuilt from source with
   `-march=rv32im_zicsr_zifencei -mabi=ilp32` into `<OUT>/CFG-13/tests_rv32im`
   (sources containing `c.*` instructions excluded; `bpu_misfetch.S` also excluded
@@ -108,6 +108,12 @@ CG-09: `scr1/build/cfg_uvm/cg09_summary.txt` and `report/xcrg_func_cov_report.tx
 ## 3. Results
 
 ### 3.1 Full config matrix
+
+> **Scope note:** the 52-config matrix below was executed on the **41-test set** before
+> coverage round 2 (7 new directed tests; total now 48). After round 2 the full matrix was
+> not re-run; only spot checks CFG-02/06/09/10 were repeated for CG-09. Thus `41/41`,
+> `22/22`, `6/6`, `52/52` here describe the 41-test set; current L2/sweep are `48/48` /
+> `288/288`. A final matrix run on the release commit remains open.
 
 All runs: RTL commit `84a2577` (CFG-01/02/13 rebuilt at `c32c8bf`; `git diff` for
 `src/` between these commits is empty; CFG-Q2OFF at `c32c8bf`); Verilator 5.055;
@@ -328,12 +334,14 @@ id=CG-09 … samples=1`.
   merged CP/cross rows), `scr1/build/cfg_uvm/<ID>/result.txt` + `run.log`, merged
   report `scr1/build/cfg_uvm/report/xcrg_func_cov_report.txt`; `run_cfg_cg09.sh`
   exit gate `failures=0` (returns nonzero if any requested config is not PASS).
-* **Default all-on regression after the guard changes (no regressions):** default
-  `run_cov.sh` 41-entry regression → **41/41 PASS** (0 UVM errors/fatals, 0 RM-01
-  mismatches, `BPU_SVA_SUMMARY CORE failures=0` in all 41 logs), merged **642/962 =
-  66.74%**, score 79.962, CG-09 **12/34** (default-run unchanged); key runs
-  `bpu_safe`/`bpu_misfetch`/`bpu_trap`/`bpu_reset_trained` PASS; L1 `bp_smoke` PASS
-  (`BPU_SVA_SUMMARY L1 failures=0`); L2 `bpu_safe` PASS (full-trap + 1 MiB memory).
+* **Default all-on regression after the guard changes (no regressions):** at the time
+  of the CG-09 change the 41-entry default `run_cov.sh` regression was **41/41 PASS**
+  (merged 642/962, score 79.962, CG-09 12/34). After coverage round 2 the default
+  run is **54/54 PASS** over 47 unique hex (48 tests except `bpu_stress`), merged
+  **660/962 = 68.61%**, score **81.477**, CG-09 default-run **12/34** (config-matrix
+  merged **31/34**). Key runs `bpu_safe`/`bpu_misfetch`/`bpu_trap`/`bpu_reset_trained`
+  PASS; L1 `bp_smoke` PASS (`BPU_SVA_SUMMARY L1 failures=0`); L2 `bpu_safe` PASS
+  (full-trap + 1 MiB memory).
 
 ## 4. Plan traceability and remaining work
 
@@ -342,7 +350,7 @@ id=CG-09 … samples=1`.
 | TP-055 (BPU off == baseline; BTFN; BHT; BTB; RAS; full) | **Closed** | CFG-02/03/04/05/06/01 + all 37 combos (incl. BTFN+RAS-only CFG-15-02, BHT-only, BTB+IBTB, etc.): all build+directed PASS, ISS full-trap + memory clean, stream identical; CFG-02 is architecturally identical and expectedly slower (1093 vs 696 cycles on bpu_safe; +26.8% on p05_lfsr for queue4) |
 | TP-056 (BHT 16/128/1024/4096, BTB 16/64/256, RAS 2/4/8, queue 2/4) | **Closed for build+smoke+directed+key micro** | CFG-10/09/01/11 (BHT), CFG-10/09/01 (BTB), CFG-10/01/RAS8 (RAS), CFG-12/01 (queue); RAS 2/4/8 also formal FV-006; not every value × 41-test suite (only key configs run full 41) |
 | TP-060 (sweet spot 128/64/64/4, gshare off) | **Closed** | CFG-09 cycles identical to CFG-01 on all 7 workloads; −20.32% p0 agg vs CFG-02 |
-| CG-09 | **31/34 config-matrix merged** (all size/queue/RAS + 5 off CP + 6 reachable crosses; 3 structural crosses remain as proposed waivers, not approved) | §3.6; 13 configs PASS (6 all-on + CFG-02..08), RM-01 0 mismatches; default 41-run stays 12/34 |
+| CG-09 | **31/34 config-matrix merged** (all size/queue/RAS + 5 off CP + 6 reachable crosses; 3 structural crosses remain as proposed waivers, not approved) | §3.6; 13 configs PASS (6 all-on + CFG-02..08), RM-01 0 mismatches; default 54-run stays 12/34 |
 | CFG-14 (4-state xsim) | **Not run** | outside this task (xsim 2023.2 4-state run); M6 remaining |
 | CFG-16 (no-decode, F18) | **Excluded** | known incompatibility F18; not built |
 | CFG-15 (37 combos) | **Closed for build + 6-test directed** | all 37 combos build+smoke+directed PASS; full 41-test/ISA regression per combo not run (plan requires build+smoke+directed) |

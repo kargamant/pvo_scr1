@@ -281,11 +281,13 @@ FV-007/008/009/011/014 — **bounded PASS до depth 10 включительно
 5. Целевая конфигурация с A-env-1..7: depth 6,7,8,9,10 PASS bounded (depth 10 — 215.8 с);
    covers 13/13 на depth 10 (~301 с). Unbounded-доказательство интеграции не выполнялось.
 
-**Не сделано:** FV-010 (EXU/training — `scr1_pipe_exu.sv` читается Yosys 0.71 в RTLIL, но
-harness/окружение не строились); EXU-сторона FV-009; FV-014 безопасность safe-класса
-частично; unbounded-доказательство интеграции (k-induction не запускался); 4-state X-checks;
-cover straddle-commit под A-env-7 (см. выше); проверка FV-011/FV-014 в excluded F18
-конфигурации формально не завершена (только наблюдение по контрпримеру).
+**Не сделано / остаётся:** unbounded/k-induction для IFU и EXU (k-induction не индуктивен);
+FV-010 и EXU-сторона FV-009/F-018/F-019 **выполнены bounded** (depth 4/5, covers 29/29,
+5/5 мутаций — см. §5b); временная сшивка liveness EXU↔IFU не формализована; FV-016
+target-mismatch direct-BTB и F-019 IRQ/retire-нюанс — открытые наблюдения; FV-014
+безопасность safe-класса частично; default sizes BHT1024/BTB256/IBTB64 не доказаны; 4-state
+X-checks не выполнялись; F18 formal не завершён (только наблюдение по контрпримеру); IFU-
+мутация харнесса не выполнялась.
 
 ## 5b. EXU training harness — FV-010 (и EXU-сторона FV-009/F-016/F-018/F-019)
 
