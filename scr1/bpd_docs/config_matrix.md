@@ -73,6 +73,10 @@ Test sets:
 
 ```bash
 # full matrix (52 configs, ~4 min with -p4 -j5)
+# prerequisite for the KEY configs (CFG-01/02/09/10/11/12/Q2OFF):
+# build the 7 microbenchmark images once (run_perf.sh builds scr1/build/perf/tests;
+# run_cfg.sh now fails with a clear message if PERF_TESTS_DIR is missing):
+bash scr1/sim/run_perf.sh        # full M5 run once (builds scr1/build/perf/tests)
 bash scr1/sim/run_cfg.sh -p 4 -j 5
 # subsets / single config
 bash scr1/sim/run_cfg.sh -c "CFG-01 CFG-09 CFG-12" -p 3 -j 6

@@ -158,10 +158,12 @@ HISTORY (superseded traces):
   (d) Target config with A-env-1..6: DEPTH 8 FAIL -> depth-8 triage above
       (incoherent training); fixed by A-env-7.
 
-Reproduce:
-  ./run_integration.sh          # target config, DEPTH=7 -> PASSED (bounded)
-  DEPTH=8 ./run_integration.sh  # -> FAIL/counterexample (open triage)
+Reproduce (current, after A-env-7):
+  ./run_integration.sh          # target config, default DEPTH=8 -> PASSED (bounded); covers 13/13 at COV_DEPTH=10 (~301 s)
   DEPTH=6 ./run_integration.sh  # -> PASSED (bounded)
+  DEPTH=9 ./run_integration.sh  # -> PASSED (bounded), ~96 s
+  DEPTH=10 ./run_integration.sh # -> PASSED (bounded), ~216 s
+  # historical: before A-env-7 DEPTH=8 FAILED (incoherent BTB training); see DEPTH-8 TRIAGE above
 
 ================================================================================
 4. Notes / limits
