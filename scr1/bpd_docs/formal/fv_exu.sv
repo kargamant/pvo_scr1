@@ -482,6 +482,18 @@ module fv_exu;
     wire is_indirect_jump = q_jump && (probe_queue.sum2_op == SCR1_SUM2_OP_REG_IMM);
     wire is_ind_nonret    = is_indirect_jump && !is_ret_cmd;
 
+    // FV-016: resolved direct jump/branch target = PC + imm, masked to
+    // halfword alignment (RTL SCR1_JUMP_MASK = 32'hFFFF_FFFE).  Independent of
+    // the RTL sum2/ialu path (uses the instruction PC and immediate directly).
+    wire [XLEN-1:0] direct_target_ref = (probe_pc_curr_ff + q_imm) & 32'hFFFF_FFFE;
+    // Valid queue entries only (queue payload is stale when !queue_vd).
+    wire direct_jump_vd   = probe_queue_vd && is_direct_jump;
+    wire branch_taken_vd  = probe_queue_vd && q_branch && branch_taken_ref;
+    // Direct taken control transfers: direct jump or taken conditional branch.
+    // These are exactly the instructions for which BTB training stores a
+    // resolved PC+imm target and for which the EXU has no BTB target input.
+    wire direct_taken_vd  = direct_jump_vd || branch_taken_vd;
+
     // Training reference expressions.
     wire bht_train_ref  = q_branch;
     wire btb_train_ref  = branch_taken_ref || is_direct_jump;
@@ -501,6 +513,7 @@ module fv_exu;
     logic                      prev_btb_upd, prev_ibtb_upd;
     logic [XLEN-1:0]           prev_btb_pc, prev_btb_target, prev_ibtb_pc, prev_ibtb_target;
     logic                      prev_btb_safe, prev_btb_cond, prev_btb_rvclo;
+    logic [XLEN-1:0]           prev_jb_new_pc;   // FV-016: resolved target at training
     logic [BTB_P-1:0]          prev_btb_valid;
     logic [BTB_P-1:0][BTB_TAG_W-1:0]  prev_btb_tag;
     logic [BTB_P-1:0][XLEN-1:0]       prev_btb_target_q;
@@ -518,6 +531,7 @@ module fv_exu;
         prev_btb_safe   <= exu_btb_upd_safe;
         prev_btb_cond   <= exu_btb_upd_is_cond;
         prev_btb_rvclo  <= exu_btb_upd_rvclo;
+        prev_jb_new_pc  <= jb_new_pc_ref;
         prev_btb_valid  <= probe_btb_valid_q;
         prev_btb_tag    <= probe_btb_tag_q;
         prev_btb_target_q <= probe_btb_target_q;
@@ -664,6 +678,33 @@ module fv_exu;
             if (exu_btb_upd_vd)
                 assert (!exu_btb_upd_target[0]);
 
+            // --- FV-016: target coherence of direct jump/branch BTB training ---
+            // The target stored on a BTB update is the architecturally resolved
+            // target jb_new_pc = PC + imm & SCR1_JUMP_MASK.  For direct jumps and
+            // conditional branches this is exactly the predictor target that
+            // IFU steered to (same PC+imm), so coherent training keeps the BTB
+            // entry's target equal to the real target of that instruction.
+            // This is asserted against the probe of jb_new_pc and against an
+            // independent PC+imm expression (no BTB target is carried to EXU).
+            if (exu_btb_upd_vd) begin
+                assert (exu_btb_upd_target == probe_jb_new_pc);
+                assert (exu_btb_upd_target == jb_new_pc_ref);
+            end
+            // Direct jump: always trains on retirement, target = PC+imm.
+            if (direct_jump_vd) begin
+                assert (exu_btb_upd_vd == retire);
+                if (retire) begin
+                    assert (exu_btb_upd_target == direct_target_ref);
+                    assert (exu_btb_upd_target == probe_jb_new_pc);
+                end
+            end
+            // Taken conditional branch: same PCIMM target formula.
+            if (branch_taken_vd) begin
+                assert (exu_btb_upd_vd == retire);
+                if (retire)
+                    assert (exu_btb_upd_target == direct_target_ref);
+            end
+
             // --- IBTB training channel: retired indirect jump (REG_IMM).
             // NOTE: RTL scr1_pipe_exu.sv:949-954 trains IBTB on *all* retired
             // indirect jumps (jalr / c.jr / c.jalr), including returns; RAS
@@ -704,6 +745,9 @@ module fv_exu;
                 assert (probe_btb_valid_q[prev_btb_idx] == 1'b1);
                 assert (probe_btb_tag_q[prev_btb_idx] == prev_btb_pc[XLEN-1:BTB_IDX_W+2]);
                 assert (probe_btb_target_q[prev_btb_idx] == prev_btb_target);
+                // FV-016: the stored target equals the resolved target of the
+                // retired direct jump/branch that trained it (coherent learning).
+                assert (probe_btb_target_q[prev_btb_idx] == prev_jb_new_pc);
                 assert (probe_btb_safe_q[prev_btb_idx] == prev_btb_safe);
                 assert (probe_btb_is_cond_q[prev_btb_idx] == prev_btb_cond);
                 assert (probe_btb_rvclo_q[prev_btb_idx] == prev_btb_rvclo);
@@ -813,6 +857,49 @@ module fv_exu;
                     assert (!probe_bp_mispredict);
                 end
             end
+
+            // -----------------------------------------------------------------
+            // FV-016: direct jump/branch target coherence and the direct-BTB
+            // target-mismatch limitation (BPU-A-025 / F-016).
+            // -----------------------------------------------------------------
+            // Coherent BTB hit for a direct taken transfer: the BTB target
+            // equals the resolved target.  For a direct jump the carried
+            // prediction is taken (A-exu-3), so bp_mispredict == 0 and no
+            // redirect is raised.  For a taken conditional branch the BTB target
+            // matching does not remove a direction error: mispredict is
+            // direction-only (predicted not-taken) as usual.
+            if (direct_taken_vd && btb_hit && (btb_target == jb_new_pc_ref)) begin
+                assert (probe_jb_taken);
+                if (is_direct_jump) begin
+                    assert (!probe_bp_mispredict);
+                    assert (!redirect_mispred);
+                end else begin
+                    assert (probe_bp_mispredict == !probe_exu_bp_predicted_taken);
+                end
+            end
+            // Design limitation: EXU carries no BTB target and compares none for
+            // direct jumps / conditional branches.  If a BTB hit's target
+            // disagrees with the resolved target (corrupt / stale / self-modified
+            // entry), there is still no target-mismatch detection:
+            //   * direct jump: direction is correctly taken -> mispredict stays 0;
+            //   * taken conditional branch: mispredict is exactly the direction
+            //     error (!predicted_taken), independent of the BTB target.
+            // This documents the baseline behaviour (waiver candidate BPU-A-025 /
+            // F-016); detection relies on coherent training above.
+            if (direct_taken_vd && btb_hit && (btb_target != jb_new_pc_ref)) begin
+                if (is_direct_jump) begin
+                    assert (!probe_bp_mispredict);
+                    assert (!redirect_mispred);
+                end else begin
+                    assert (probe_bp_mispredict == !probe_exu_bp_predicted_taken);
+                end
+            end
+            // Direct taken jump: direction mismatch is the only mispredict
+            // source; with carried predicted_taken (A-exu-3) it is always 0.
+            if (direct_jump_vd) begin
+                assert (probe_jb_taken);
+                assert (!probe_bp_mispredict);
+            end
         end
     end
 
@@ -875,6 +962,13 @@ module fv_exu;
             cover (exu_csr_take_irq && exu_pc_new_req);
             cover (exu_pc_new_req && exu_csr_mret_instr);
             cover (exu_pc_new_req && redirect_fencei);
+            // FV-016: coherent direct-jump BTB training; coherent BTB hit vs
+            // target-mismatch witness for direct taken transfers.
+            cover (exu_btb_upd_vd && is_direct_jump && (exu_btb_upd_target == jb_new_pc_ref));
+            cover (direct_jump_vd && probe_exu_rdy && btb_hit
+                   && (btb_target == jb_new_pc_ref) && !probe_bp_mispredict);
+            cover (direct_taken_vd && probe_exu_rdy && btb_hit
+                   && (btb_target != jb_new_pc_ref) && !probe_bp_mispredict);
             // stored predictor entries
             cover (probe_btb_valid_q[prev_btb_idx] && prev_btb_upd);
             cover (probe_ibtb_valid_q[prev_ibtb_idx] && prev_ibtb_upd);

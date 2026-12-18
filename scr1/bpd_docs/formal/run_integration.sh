@@ -16,18 +16,23 @@
 #
 # Current result in target config (A-env-1..7, see fv_ifu.sv / REPORT.md §5):
 #   BMC: DEPTH=6,7,8,9,10 all PASS (bounded); depth 10 takes ~216 s.
-#   Covers: 13/13 reached at COV_DEPTH=10 (straddle-commit cover reached at
-#   step 9, ~300 s for the cover pass).
+#   Covers: 17/17 reached at COV_DEPTH=10 (straddle-commit cover reached at
+#   step 9, ~300 s for the cover pass; FV-014 extended covers: SAFE commit,
+#   RVCLO commit +2, STRADDLE commit +3, EXU redirect priority over commit).
+#   Mutations: 2/2 caught (rvclo_nosteer, safe_ends_position) at MUT_DEPTH=4.
 #   (Before A-env-7, DEPTH=8 failed due to incoherent EXU->IFU training; see
 #    RESULTS_extra.log DEPTH-8 TRIAGE.)
-# The script exits 1 when an assertion fails or a cover is not reached.
+# The script exits 1 when an assertion fails, a cover is not reached, or a
+# mutation is missed.
 #
 # Usage:
-#   ./run_integration.sh                # BMC depth 8 + covers depth 10 (~6 min) -> PASSED
+#   ./run_integration.sh                # BMC depth 8 + covers depth 10 + 2 mutations (~7 min) -> PASSED
 #   DEPTH=6 ./run_integration.sh        # BMC depth 6 + covers depth 10
 #   DEPTH=10 ./run_integration.sh       # BMC depth 10 (~216 s) + covers
 #   COV_DEPTH=8 ./run_integration.sh    # faster cover pass (straddle-commit cover may be unreached)
 #   WITH_IND=1 ./run_integration.sh     # additionally try k-induction (-i -t 2)
+#   WITH_MUT=0 ./run_integration.sh     # skip the IFU mutation checks
+#   WITH_COV=0 ./run_integration.sh     # BMC-only run (e.g. depth sweep 6..10)
 #   KEEP_WORK=1 ./run_integration.sh    # keep the temporary work dir
 set -u
 export PATH="$HOME/.local/bin:$PATH"
@@ -37,9 +42,14 @@ REPO="$(cd "$FORMAL/../../.." && pwd)"
 RTL="$REPO/scr1/src"
 DEPTH="${DEPTH:-8}"
 COV_DEPTH="${COV_DEPTH:-10}"
-BMC_TIMEOUT="${BMC_TIMEOUT:-180}"
-COV_TIMEOUT="${COV_TIMEOUT:-420}"
+BMC_TIMEOUT="${BMC_TIMEOUT:-300}"
+COV_TIMEOUT="${COV_TIMEOUT:-600}"
 IND_TIMEOUT="${IND_TIMEOUT:-120}"
+MUT_DEPTH="${MUT_DEPTH:-4}"
+MUT_TIMEOUT="${MUT_TIMEOUT:-90}"
+WITH_MUT="${WITH_MUT:-1}"
+WITH_COV="${WITH_COV:-1}"
+COV_EXPECT=$(grep -cE '^[[:space:]]*cover \(' "$FORMAL/fv_ifu.sv")
 
 command -v yosys >/dev/null || { echo "ERROR: yosys not found"; exit 2; }
 command -v yosys-smtbmc >/dev/null || { echo "ERROR: yosys-smtbmc not found"; exit 2; }
@@ -185,17 +195,21 @@ else
 fi
 if [ "${KEEP_WORK:-0}" = "1" ] || [ "$FAIL" = "1" ]; then cp "$WORK/ifu.bmc.log" /tmp/fv_ifu_bmc.log; fi
 
-t0=$(date +%s%3N)
-timeout "$COV_TIMEOUT" yosys-smtbmc -s z3 -c -t "$COV_DEPTH" "$WORK/ifu.smt2" > "$WORK/ifu.cov.log" 2>&1
-RC=$?
-t1=$(date +%s%3N)
-HITS=$(grep -c "Reached cover statement" "$WORK/ifu.cov.log" || true)
-if grep -q "Status: PASSED" "$WORK/ifu.cov.log"; then
-  echo "ifu.COV  HIT $HITS cover(s) reached depth $COV_DEPTH; $((t1-t0))ms"
+if [ "$WITH_COV" = "1" ]; then
+  t0=$(date +%s%3N)
+  timeout "$COV_TIMEOUT" yosys-smtbmc -s z3 -c -t "$COV_DEPTH" "$WORK/ifu.smt2" > "$WORK/ifu.cov.log" 2>&1
+  RC=$?
+  t1=$(date +%s%3N)
+  HITS=$(grep -c "Reached cover statement" "$WORK/ifu.cov.log" || true)
+  if grep -q "Status: PASSED" "$WORK/ifu.cov.log" && [ "$HITS" = "$COV_EXPECT" ]; then
+    echo "ifu.COV  HIT $HITS/$COV_EXPECT cover(s) reached depth $COV_DEPTH; $((t1-t0))ms"
+  else
+    echo "ifu.COV  FAIL/INCOMPLETE hits=$HITS/$COV_EXPECT rc=$RC; $((t1-t0))ms"
+    cp "$WORK/ifu.cov.log" /tmp/fv_ifu_cov.log
+    FAIL=1
+  fi
 else
-  echo "ifu.COV  FAIL/INCOMPLETE hits=$HITS rc=$RC; $((t1-t0))ms"
-  cp "$WORK/ifu.cov.log" /tmp/fv_ifu_cov.log
-  FAIL=1
+  echo "ifu.COV  skipped (WITH_COV=0; BMC-only run)"
 fi
 
 if [ "${WITH_IND:-0}" = "1" ]; then
@@ -210,10 +224,53 @@ if [ "${WITH_IND:-0}" = "1" ]; then
   fi
 fi
 
+# --- IFU mutations ("teeth") for FV-014 safe/rvclo class gating ------------
+if [ "$WITH_MUT" = "1" ]; then
+  echo "== IFU mutation checks (expected: FAIL / counterexample) =="
+  python3 - "$WORK" <<'PY'
+import sys, os
+w = sys.argv[1]
+src = open(os.path.join(w, "rtl/ifu.sv")).read()
+muts = [
+ # rvc_low squash ignores that THIS word was steered for an rvc_low branch
+ # -> any RVC branch in the low half commits/squashes (safe-class gating teeth).
+ ("rvclo_nosteer",
+  "assign bp_rvclo_pos       = q_steered_rvclo_head & q_head_is_rvc & ~ifu_head_pc[1];",
+  "assign bp_rvclo_pos       = q_head_is_rvc & ~ifu_head_pc[1];"),
+ # ends-on-word classification wrong for RVC at the odd half (safe class teeth).
+ ("safe_ends_position",
+  "assign bp_ends_on_word    = ~(ifu_head_pc[1] ^ q_head_is_rvc);",
+  "assign bp_ends_on_word    = ~(ifu_head_pc[1] | q_head_is_rvc);"),
+]
+for name, old, new in muts:
+    if src.count(old) != 1:
+        raise SystemExit(f"mutation {name}: pattern matched {src.count(old)} times")
+    open(os.path.join(w, f"rtl/ifu_{name}.sv"), "w").write(src.replace(old, new))
+PY
+  for m in rvclo_nosteer safe_ends_position; do
+    ( cd "$WORK" && yosys -p "read_verilog -formal -sv -DSCR1_CFG_RV32IMC_MAX -Iinc_ifu rtl/bht.sv rtl/btb.sv rtl/ibtb.sv rtl/ras.sv rtl/bpred.sv rtl/ifu_${m}.sv harness/fv_ifu.sv; hierarchy -top fv_ifu; proc; flatten$CONNECT; prep -top fv_ifu; async2sync; dffunmap; write_smt2 -wires mut_${m}.smt2" > "mut_${m}.build.log" 2>&1 )
+    if [ ! -s "$WORK/mut_${m}.smt2" ]; then
+      echo "mut.$m  BUILD_FAIL  see mut_${m}.build.log"; FAIL=1; continue
+    fi
+    timeout "$MUT_TIMEOUT" yosys-smtbmc -s z3 -t "$MUT_DEPTH" "$WORK/mut_${m}.smt2" > "$WORK/mut_${m}.log" 2>&1
+    RC=$?
+    if grep -q "Status: FAILED" "$WORK/mut_${m}.log"; then
+      line=$(grep -m1 "Assert failed" "$WORK/mut_${m}.log" | sed 's/^##[[:space:]]*//')
+      echo "mut.$m  CAUGHT  $line"
+    else
+      echo "mut.$m  MISSED  rc=$RC; see log"
+      cp "$WORK/mut_${m}.log" /tmp/fv_ifu_mut_${m}.log
+      FAIL=1
+    fi
+  done
+else
+  echo "== IFU mutation checks skipped (WITH_MUT=0) =="
+fi
+
 echo "== Provenance =="
 grep -E "^(date_utc|repo_head|yosys_version|z3_version|config)=" "$WORK/provenance.txt"
 if [ "$FAIL" = "0" ]; then
-  echo "FORMAL_INTEGRATION: PASSED (bounded BMC depth $DEPTH + covers; NOT unbounded)"
+  echo "FORMAL_INTEGRATION: PASSED (bounded BMC depth $DEPTH; covers=$WITH_COV mutations=$WITH_MUT; NOT unbounded)"
   exit 0
 else
   echo "FORMAL_INTEGRATION: FAILURES PRESENT"

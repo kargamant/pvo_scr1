@@ -1,6 +1,8 @@
-# EXU training harness run — BPU-FV-010 (bounded BMC, covers, mutations)
-# command: DEPTH=5 COV_DEPTH=5 ./run_exu_formal.sh
-# host: toaster  date_local=2026-12-18T04:10:19+03:00
+# EXU training harness run — BPU-FV-010 + FV-016 (bounded BMC, covers, mutations)
+# NOTE: evidence logs — lead commits them separately (git add -f if ignored).
+# worktree: /home/toast/pvo_verif_bpd/scr1/bpd_docs/formal ; committed RTL scr1/src/** unchanged
+# host: toaster   run1 date_local=2026-12-18T08:57:26+03:00 (date_utc in log below)
+# HEAD at run time: 20dada3a38bf1e472dc9210b41555ddb6d9335b1 (detached)
 # committed RTL sha256 at run time:
 872f4bb4c56cf3ac46ffd61c65f52e1b03ea2f6d00a017a69a56e451ac414e47  scr1/src/core/pipeline/scr1_pipe_exu.sv
 ceac5f232972e909d2fe63f33b2fce2d8826455c51b47a27926a0dbb44ef681b  scr1/src/core/pipeline/scr1_pipe_idu.sv
@@ -11,24 +13,33 @@ ceac5f232972e909d2fe63f33b2fce2d8826455c51b47a27926a0dbb44ef681b  scr1/src/core/
 84b72366fb5d8626ecaf3a78d2fa2998c0dd039c275774a80e42d16fbc6517a1  scr1/src/includes/scr1_arch_description.svh
 dd3b9a13ddf8fcdd4cacbd5954063b7198151e91d9806f774a23f1d92ef46ef1  scr1/src/includes/scr1_search_ms1.svh
 #
+# Changes vs the previous a5a8128 log: FV-016 assertions/covers added (coherent direct
+# jump/branch BTB training, coherent BTB hit, target-mismatch limitation witness);
+# mutations extended 5 -> 7 (btb_target_direct, direct_mispredict); covers 29 -> 32.
+# All results below are from the FINAL harness of this pass.
+#
+# run 1: DEPTH=5 COV_DEPTH=5 ./run_exu_formal.sh — BMC depth 5 + 32 covers depth 5 + 7 mutations
+
 == Building EXU training harness (BHT idx width 10; BTB8/IBTB8) ==
-build ok: 931327 bytes smt2; 2144ms
+build ok: 974034 bytes smt2; 2681ms
 yosys warnings: 605
 == BMC (bounded, depth 5; NOT unbounded) ==
-exu.BMC            PROVEN(B)  bounded BMC depth 5; 90806ms
+exu.BMC            PROVEN(B)  bounded BMC depth 5; 160328ms
 == Covers (depth 5) ==
-exu.COV            HIT        29/29 cover(s) reached depth 5; 10706ms
+exu.COV            HIT        32/32 cover(s) reached depth 5; 52772ms
 == k-induction not attempted (WITH_IND=1 to try; -i -t 2) ==
 == Mutation checks (expected: FAIL / counterexample) ==
-mut.bht_index      CAUGHT     0:00:00  Assert failed in fv_exu: harness/fv_exu.sv:633.13-633.60 ($harness/fv_exu.sv:633$assert$975)
-mut.bht_taken      CAUGHT     0:00:00  Assert failed in fv_exu: harness/fv_exu.sv:634.13-634.59 ($harness/fv_exu.sv:634$assert$977)
-mut.btb_nt         CAUGHT     0:00:02  Assert failed in fv_exu: harness/fv_exu.sv:648.13-648.65 ($harness/fv_exu.sv:648$assert$999)
-mut.ibtb_direct    CAUGHT     0:00:02  Assert failed in fv_exu: harness/fv_exu.sv:673.13-673.67 ($harness/fv_exu.sv:673$assert$1047)
-mut.bht_nonctrl    CAUGHT     0:00:02  Assert failed in fv_exu: harness/fv_exu.sv:631.13-631.60 ($harness/fv_exu.sv:631$assert$966)
+mut.bht_index      CAUGHT     0:00:01  Assert failed in fv_exu: harness/fv_exu.sv:647.13-647.60 ($harness/fv_exu.sv:647$assert$981)
+mut.bht_taken      CAUGHT     0:00:00  Assert failed in fv_exu: harness/fv_exu.sv:648.13-648.59 ($harness/fv_exu.sv:648$assert$983)
+mut.btb_nt         CAUGHT     0:00:05  Assert failed in fv_exu: harness/fv_exu.sv:662.13-662.65 ($harness/fv_exu.sv:662$assert$1005)
+mut.ibtb_direct    CAUGHT     0:00:05  Assert failed in fv_exu: harness/fv_exu.sv:714.13-714.67 ($harness/fv_exu.sv:714$assert$1067)
+mut.bht_nonctrl    CAUGHT     0:00:03  Assert failed in fv_exu: harness/fv_exu.sv:645.13-645.60 ($harness/fv_exu.sv:645$assert$972)
+mut.btb_target_direct CAUGHT     0:00:00  Assert failed in fv_exu: harness/fv_exu.sv:673.13-673.57 ($harness/fv_exu.sv:673$assert$1039)
+mut.direct_mispredict CAUGHT     0:00:00  Assert failed in fv_exu: harness/fv_exu.sv:622.13-622.59 ($harness/fv_exu.sv:622$assert$949)
 
 == Provenance ==
-date_utc=2026-12-18T01:07:16Z
-repo_head=a5a81282f5c68a4b9fa65d3c98e6f6a8f115ab61
+date_utc=2026-12-18T05:57:26Z
+repo_head=20dada3a38bf1e472dc9210b41555ddb6d9335b1
 yosys_version=Yosys 0.71 (git sha1 b4c586fd3, Release, Clang /workspace/YoWASP/yosys/wasi-sdk-33.0-x86_64-linux/share/cmake/../..//bin/clang++ 22.1.0)
 z3_version=Z3 version 5.4.1 - 64 bit
 python3_version=Python 3.12.3
@@ -37,24 +48,27 @@ config=-DSCR1_CFG_RV32IMC_MAX; default include BHT=1024 (IDX_W=10), gshare off; 
 RUN_EXU_FORMAL: PASSED (bounded BMC, covers, mutations; NOT unbounded)
 
 # --- addendum: default run (DEPTH=4) — command: ./run_exu_formal.sh ---
+
 == Building EXU training harness (BHT idx width 10; BTB8/IBTB8) ==
-build ok: 931327 bytes smt2; 2341ms
+build ok: 974034 bytes smt2; 2479ms
 yosys warnings: 605
 == BMC (bounded, depth 4; NOT unbounded) ==
-exu.BMC            PROVEN(B)  bounded BMC depth 4; 3919ms
+exu.BMC            PROVEN(B)  bounded BMC depth 4; 4304ms
 == Covers (depth 5) ==
-exu.COV            HIT        29/29 cover(s) reached depth 5; 9540ms
+exu.COV            HIT        32/32 cover(s) reached depth 5; 51553ms
 == k-induction not attempted (WITH_IND=1 to try; -i -t 2) ==
 == Mutation checks (expected: FAIL / counterexample) ==
-mut.bht_index      CAUGHT     0:00:00  Assert failed in fv_exu: harness/fv_exu.sv:633.13-633.60 ($harness/fv_exu.sv:633$assert$975)
-mut.bht_taken      CAUGHT     0:00:00  Assert failed in fv_exu: harness/fv_exu.sv:634.13-634.59 ($harness/fv_exu.sv:634$assert$977)
-mut.btb_nt         CAUGHT     0:00:02  Assert failed in fv_exu: harness/fv_exu.sv:648.13-648.65 ($harness/fv_exu.sv:648$assert$999)
-mut.ibtb_direct    CAUGHT     0:00:01  Assert failed in fv_exu: harness/fv_exu.sv:673.13-673.67 ($harness/fv_exu.sv:673$assert$1047)
-mut.bht_nonctrl    CAUGHT     0:00:02  Assert failed in fv_exu: harness/fv_exu.sv:631.13-631.60 ($harness/fv_exu.sv:631$assert$966)
+mut.bht_index      CAUGHT     0:00:00  Assert failed in fv_exu: harness/fv_exu.sv:647.13-647.60 ($harness/fv_exu.sv:647$assert$981)
+mut.bht_taken      CAUGHT     0:00:00  Assert failed in fv_exu: harness/fv_exu.sv:648.13-648.59 ($harness/fv_exu.sv:648$assert$983)
+mut.btb_nt         CAUGHT     0:00:05  Assert failed in fv_exu: harness/fv_exu.sv:662.13-662.65 ($harness/fv_exu.sv:662$assert$1005)
+mut.ibtb_direct    CAUGHT     0:00:04  Assert failed in fv_exu: harness/fv_exu.sv:714.13-714.67 ($harness/fv_exu.sv:714$assert$1067)
+mut.bht_nonctrl    CAUGHT     0:00:02  Assert failed in fv_exu: harness/fv_exu.sv:645.13-645.60 ($harness/fv_exu.sv:645$assert$972)
+mut.btb_target_direct CAUGHT     0:00:00  Assert failed in fv_exu: harness/fv_exu.sv:673.13-673.57 ($harness/fv_exu.sv:673$assert$1039)
+mut.direct_mispredict CAUGHT     0:00:00  Assert failed in fv_exu: harness/fv_exu.sv:622.13-622.59 ($harness/fv_exu.sv:622$assert$949)
 
 == Provenance ==
-date_utc=2026-12-18T01:12:21Z
-repo_head=a5a81282f5c68a4b9fa65d3c98e6f6a8f115ab61
+date_utc=2026-12-18T06:06:27Z
+repo_head=20dada3a38bf1e472dc9210b41555ddb6d9335b1
 yosys_version=Yosys 0.71 (git sha1 b4c586fd3, Release, Clang /workspace/YoWASP/yosys/wasi-sdk-33.0-x86_64-linux/share/cmake/../..//bin/clang++ 22.1.0)
 z3_version=Z3 version 5.4.1 - 64 bit
 python3_version=Python 3.12.3
@@ -62,6 +76,17 @@ config=-DSCR1_CFG_RV32IMC_MAX; default include BHT=1024 (IDX_W=10), gshare off; 
 == Result ==
 RUN_EXU_FORMAL: PASSED (bounded BMC, covers, mutations; NOT unbounded)
 
-# --- addendum: k-induction attempt (same smt2, manual) ---
-# command: yosys-smtbmc -s z3 -i -t 2 exu.smt2
-# result: rc=1, 16.9s, 'Temporal induction failed!'; assert failed fv_exu.sv:649-650 (induction step from arbitrary state; not an unbounded proof)
+# --- notes on this pass (honest history; not part of the PASS above) ---
+# 1. First DEPTH=5 attempt with BMC_TIMEOUT=90 timed out at 91.8 s (BMC itself was ~150 s
+#    with the FV-016 assertions; the 90 s default from the previous pass was too tight).
+#    Default BMC_TIMEOUT raised to 300 s, COV_TIMEOUT to 180 s; DEPTH=5 then PASSED
+#    (160.3 s) under concurrent load.
+# 2. First DEPTH=5 run with the initial FV-016 limitation property failed at
+#    fv_exu.sv:882-883: for a taken conditional branch a mismatching BTB target can still
+#    have a direction mispredict.  The property was corrected to the exact semantics:
+#    direct jump -> bp_mispredict == 0; taken branch -> bp_mispredict == !predicted_taken
+#    (direction-only, independent of BTB target).  The BUILD used for both PASS runs above
+#    is 974034 bytes (final harness); old failing log is superseded, not a baseline defect.
+# 3. k-induction (-i -t 2) was not re-run in this pass; the previous attempt (a5a8128)
+#    failed the induction step, so no unbounded claim is made.  WITH_IND=1 reproduces.
+# 4. Bounded only: BMC depth 5 (and depth 4) does NOT prove unbounded correctness.

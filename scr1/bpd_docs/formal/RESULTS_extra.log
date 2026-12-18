@@ -177,3 +177,81 @@ Reproduce (current, after A-env-7):
 - Yosys 0.71 immediate-assert parser does not accept "->" (implications written as !A || B).
 - All integration results are BOUNDED (BMC); no unbounded claim for IFU.
 - FV-010 (EXU/training) not attempted.
+
+
+================================================================================
+5. Rerun on HEAD 20dada3 (FV-014 extension: SAFE/RVCLO/STRADDLE commit + prio;
+   17/17 covers; 2 IFU mutations; depth 8 + depth 10 BMC)
+================================================================================
+worktree: /home/toast/pvo_verif_bpd/scr1/bpd_docs/formal ; committed RTL scr1/src/** unchanged
+HEAD at run time: 20dada3a38bf1e472dc9210b41555ddb6d9335b1 (detached)
+date_local of runs: 2026-12-18 09:02..09:12 +03:00 (date_utc in raw logs below)
+committed RTL sha256 at run time:
+3efa356db4ee5033bb57833f0d3d3183e1762d5e8d7ee5a922eba63714dabf4c  scr1/src/core/pipeline/scr1_pipe_ifu.sv
+27744878b11d9a15e491682fb217fe0bdbf0914b06d6c17030a7ef34765a2150  scr1/src/core/pipeline/scr1_pipe_bpred.sv
+260ee8dc7d1e4d4191e77923dbadf3bd425bffbd4b1e313e9b33a8bb22009dbf  scr1/src/core/pipeline/scr1_pipe_bht.sv
+839a2b90d3995b1f4293fb29dd21380e9b024fe3bb3288cb06241bbaf380732b  scr1/src/core/pipeline/scr1_pipe_btb.sv
+82c7e36a7ee0f5cfbfc5027d89d2391f88b6c3c89a017f6f1fa8dcd0f113995e  scr1/src/core/pipeline/scr1_pipe_ibtb.sv
+52f973edcc42a6baf9b85d1936cafb8535a1742ad13c3b8ce32a6e9b09fd6dae  scr1/src/core/pipeline/scr1_pipe_ras.sv
+84b72366fb5d8626ecaf3a78d2fa2998c0dd039c275774a80e42d16fbc6517a1  scr1/src/includes/scr1_arch_description.svh
+
+Changes vs the earlier runs (HEAD a5a8128): fv_ifu.sv extended for FV-014
+(SAFE-class commit, one-hot class flags, commit/misfetch partition, class-exhaustive
+commit, SAFE advance RVI+2/RVC+1, RVCLO +2, STRADDLE +3, misfetch redirect to
+bp_seq_pc, EXU priority over steer commit); covers 13 -> 17; IFU mutations added
+(2: rvclo_nosteer, safe_ends_position); run_integration.sh: COV_TIMEOUT 420 -> 600,
+BMC_TIMEOUT 180 -> 300, WITH_COV/WITH_MUT switches.  All results below are from the
+final harness.  Note: the previous 13/13 cover claims were on the old harness; the
+old IFU BMC depth runs 6/7/9 were NOT repeated in this pass (only depth 8 and 10).
+NOTE: evidence logs — lead commits them separately (git add -f if ignored).
+
+--- 5.1 Final default integration run: ./run_integration.sh (DEPTH=8, COV_DEPTH=10, 2 mutations) ---
+== Building IFU integration miter (BHT16/BTB8/IBTB8/RAS4) ==
+build ok: 664212 bytes smt2; rc=0
+yosys warnings: 493
+config check: instr_bypass_hits=0 (expect 0) ifu2pipe_imem_txns_pnd_hits=0 (expect 0)
+ifu.BMC  PROVEN(bounded) depth 8; 52457ms
+ifu.COV  HIT 17/17 cover(s) reached depth 10; 497910ms
+== IFU mutation checks (expected: FAIL / counterexample) ==
+mut.rvclo_nosteer  CAUGHT  0:00:00  Assert failed in fv_ifu: harness/fv_ifu.sv:541.13-542.70 ($harness/fv_ifu.sv:541$assert$1312)
+mut.safe_ends_position  CAUGHT  0:00:02  Assert failed in fv_ifu: harness/fv_ifu.sv:540.13-540.92 ($harness/fv_ifu.sv:540$assert$1309)
+== Provenance ==
+date_utc=2026-12-18T06:02:12Z
+repo_head=20dada3a38bf1e472dc9210b41555ddb6d9335b1
+yosys_version=Yosys 0.71 (git sha1 b4c586fd3, Release, Clang /workspace/YoWASP/yosys/wasi-sdk-33.0-x86_64-linux/share/cmake/../..//bin/clang++ 22.1.0)
+z3_version=Z3 version 5.4.1 - 64 bit
+config=BHT16/BTB8/IBTB8/RAS4; DEPTH=8 COV_DEPTH=10
+FORMAL_INTEGRATION: PASSED (bounded BMC depth 8; covers=1 mutations=1; NOT unbounded)
+
+--- 5.2 Depth-10 BMC-only run: DEPTH=10 WITH_COV=0 WITH_MUT=0 ./run_integration.sh (BMC_TIMEOUT=600) ---
+== Building IFU integration miter (BHT16/BTB8/IBTB8/RAS4) ==
+build ok: 664212 bytes smt2; rc=0
+yosys warnings: 493
+config check: instr_bypass_hits=0 (expect 0) ifu2pipe_imem_txns_pnd_hits=0 (expect 0)
+ifu.BMC  PROVEN(bounded) depth 10; 327354ms
+ifu.COV  skipped (WITH_COV=0; BMC-only run)
+== IFU mutation checks skipped (WITH_MUT=0) ==
+== Provenance ==
+date_utc=2026-12-18T06:02:12Z
+repo_head=20dada3a38bf1e472dc9210b41555ddb6d9335b1
+yosys_version=Yosys 0.71 (git sha1 b4c586fd3, Release, Clang /workspace/YoWASP/yosys/wasi-sdk-33.0-x86_64-linux/share/cmake/../..//bin/clang++ 22.1.0)
+z3_version=Z3 version 5.4.1 - 64 bit
+config=BHT16/BTB8/IBTB8/RAS4; DEPTH=10 COV_DEPTH=10
+FORMAL_INTEGRATION: PASSED (bounded BMC depth 10; covers=0 mutations=0; NOT unbounded)
+
+--- 5.3 Honest notes on failed/timeout attempts in this pass (not property failures) ---
+(a) First default attempt (concurrent with depth-10 BMC and EXU regression): BMC depth 8
+    PASSED 86.9 s, mutations 2/2 CAUGHT, but covers hit only 15/17 before COV_TIMEOUT=420 s
+    (the two unreached covers were the straddle-commit pair: line 673
+    bp_steer_commit && bp_straddle_squash and line 686-687 straddle_squash && +3; the
+    solver was still checking step 9/10 when the timeout fired).  Re-run as the final
+    default run above (17/17 at 497.9 s, COV_TIMEOUT=600) — timeout of solver, not a
+    property failure.  At 420 s under concurrent load, the straddle-commit trace needs
+    ~300-500 s.
+(b) First depth-10 attempt with BMC_TIMEOUT=300 (concurrent with the cover pass) timed out
+    at 300.1 s (rc=124); re-run with BMC_TIMEOUT=600 PASSED in 327.4 s.
+(c) First smoke test (DEPTH=4, COV_DEPTH=2) verified build + BMC depth 4 PASS (0.65 s) +
+    both IFU mutations CAUGHT at BMC depth 4; covers 0/17 only because COV_DEPTH=2 is
+    below cover depth.
+(d) The new FV-014 SAFE/RVCLO/EXU-priority covers were reached at step 7 in the failed
+    cover log (15/17); straddle covers are reached on depth 10 (previous pass: step 9).

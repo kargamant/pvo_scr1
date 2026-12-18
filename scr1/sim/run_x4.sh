@@ -4,7 +4,7 @@
 # Scope: xsim 2023.2 (4-state by default) runs for
 #   * L1 : standalone leaf-block X-injection bench tb_bp_x_leaf
 #          (scr1/tb/uvm/bp/bp_x_leaf_tb.sv + existing bp_assertions BPU-A-001..011,019,031,032)
-#   * core ALL-ON (CFG-01/CFG-14 all-on): the 54-run core UVM set (44 plain + 10 special runs,
+#   * core ALL-ON (CFG-01/CFG-14 all-on): the 59-run core UVM set (49 plain + 10 special runs,
 #          every scr1/build/bpu_tests/*.hex except bpu_stress, which does not fit the core UVM
 #          500 us timeout and is excluded by run_cov.sh as well).  The core build is made from
 #          a /tmp copy of tb_top.sv with scr1/tb/uvm/bp/x4_core_hook.svh inserted before the
@@ -29,7 +29,7 @@
 #   Default: all, build only if missing (use --build to force), --inject on, jobs=4,
 #            out-base=/tmp/x4 -> core build /tmp/x4/uvm, L1 build /tmp/x4/l1,
 #            logs /tmp/x4/logs, summary /tmp/x4/summary.txt.
-#   --tests : explicit core test list (overrides the 54-run default; "name:ARG,ARG" runs
+#   --tests : explicit core test list (overrides the 59-run default; "name:ARG,ARG" runs
 #             that hex with extra plusargs; bpu_stress is only allowed explicitly/--include-stress).
 #   --reuse : reuse an existing core build in <out-base>/uvm without rebuilding (build
 #             stamp must match the current verification commit or ALLOW_COMMIT_MISMATCH=1).
@@ -247,7 +247,8 @@ run_core_one() {
     cp run.log "$log" 2>/dev/null || true
 }
 
-# Default core run list: same 54-run set as scr1/tb/uvm/core/run_cov.sh (44 plain + 10 special).
+# Default core run list: 59 runs = 49 plain + 10 special (all scr1/build/bpu_tests/*.hex
+# except bpu_stress; no benchmark/imem-wait coverage specials).
 build_default_list() {
     local specials=(
         "bpu_ras_dmemwait bpu_ras DMEM_STALL=1"

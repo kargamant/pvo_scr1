@@ -14,12 +14,18 @@
 # packed for probes) and search_ms1 (Yosys-0.71 syntax rewrite of a dead
 # include).  Committed RTL is never modified.
 #
-# Results (see REPORT.md): bounded BMC PASS at DEPTH=4; covers 29/29 at
-# COV_DEPTH=5; 5/5 mutations caught.  These are BOUNDED results, NOT
+# Results (see REPORT.md): bounded BMC PASS at DEPTH=4; covers 32/32 at
+# COV_DEPTH=5; 7/7 mutations caught.  These are BOUNDED results, NOT
 # unbounded proofs.  k-induction is attempted only with WITH_IND=1.
 #
+# FV-016 (direct-BTB target coherence + limitation) is checked in the same
+# harness: coherent training stores target == resolved jb_new_pc; a direct
+# taken jump/branch with a matching BTB target has bp_mispredict == 0; and a
+# corrupt/mismatching BTB target is NOT detected by the EXU (no target
+# comparison is carried) — documented as design limitation BPU-A-025/F-016.
+#
 # Usage:
-#   ./run_exu_formal.sh              # BMC depth 4 + covers depth 5 + 5 mutations (~1 min)
+#   ./run_exu_formal.sh              # BMC depth 4 + covers depth 5 + 7 mutations (~1 min)
 #   DEPTH=5 ./run_exu_formal.sh      # deeper BMC (may time out; see REPORT)
 #   WITH_IND=1 ./run_exu_formal.sh   # additionally attempt k-induction (-i -t 2)
 #   KEEP_WORK=1 ./run_exu_formal.sh  # keep the temporary work directory
@@ -32,10 +38,10 @@ RTL="$REPO/scr1/src"
 
 DEPTH="${DEPTH:-4}"
 COV_DEPTH="${COV_DEPTH:-5}"
-BMC_TIMEOUT="${BMC_TIMEOUT:-90}"
-COV_TIMEOUT="${COV_TIMEOUT:-90}"
+BMC_TIMEOUT="${BMC_TIMEOUT:-300}"
+COV_TIMEOUT="${COV_TIMEOUT:-180}"
 MUT_DEPTH="${MUT_DEPTH:-5}"
-MUT_TIMEOUT="${MUT_TIMEOUT:-45}"
+MUT_TIMEOUT="${MUT_TIMEOUT:-60}"
 IND_TIMEOUT="${IND_TIMEOUT:-90}"
 
 command -v yosys >/dev/null || { echo "ERROR: yosys not found"; exit 2; }
@@ -57,6 +63,8 @@ cp "$RTL/core/pipeline/scr1_pipe_lsu.sv"  "$WORK/rtl/lsu.sv"
 # Representation-only copies (committed RTL is never modified).
 python3 "$FORMAL/rtl_prepare.py" search_ms1 "$WORK/inc/scr1_search_ms1.svh" "$WORK/inc/scr1_search_ms1.svh.new"
 mv "$WORK/inc/scr1_search_ms1.svh.new" "$WORK/inc/scr1_search_ms1.svh"
+# Expected cover count is read from the harness (kept in sync automatically).
+COV_EXPECT=$(grep -cE '^[[:space:]]*cover \(' "$FORMAL/fv_exu.sv")
 python3 "$FORMAL/rtl_prepare.py" btb  "$RTL/core/pipeline/scr1_pipe_btb.sv"  "$WORK/rtl/btb.sv"
 python3 "$FORMAL/rtl_prepare.py" ibtb "$RTL/core/pipeline/scr1_pipe_ibtb.sv" "$WORK/rtl/ibtb.sv"
 
@@ -186,10 +194,10 @@ t0=$(now_ms)
 timeout "$COV_TIMEOUT" yosys-smtbmc -s z3 -c -t "$COV_DEPTH" "$WORK/exu.smt2" > "$WORK/exu.cov.log" 2>&1
 RC=$?; t1=$(now_ms)
 HITS=$(grep -c "Reached cover statement" "$WORK/exu.cov.log" || true)
-if grep -q "Status: PASSED" "$WORK/exu.cov.log"; then
-  record "exu.COV" "HIT" "$HITS/29 cover(s) reached depth $COV_DEPTH; $(elapsed "$t0" "$t1")"
+if grep -q "Status: PASSED" "$WORK/exu.cov.log" && [ "$HITS" = "$COV_EXPECT" ]; then
+  record "exu.COV" "HIT" "$HITS/$COV_EXPECT cover(s) reached depth $COV_DEPTH; $(elapsed "$t0" "$t1")"
 else
-  record "exu.COV" "FAIL" "hits=$HITS/29 rc=$RC; $(elapsed "$t0" "$t1"); see log"
+  record "exu.COV" "FAIL" "hits=$HITS/$COV_EXPECT rc=$RC; $(elapsed "$t0" "$t1"); see log"
   cp "$WORK/exu.cov.log" /tmp/fv_exu_cov.log
 fi
 
@@ -225,13 +233,20 @@ muts = [
   "                                    & exu_queue.jump_req\n                                    & 1'b1;"),
  ("bht_nonctrl", "assign exu2ifu_bp_upd_vd_o    = exu_queue_vd & exu_queue.branch_req & exu_rdy;",
   "assign exu2ifu_bp_upd_vd_o    = exu_queue_vd & exu_rdy;"),
+ # FV-016 negative controls: corrupt the direct-jump BTB training target, and
+ # force a spurious mispredict on direct jumps (target/direction teeth).
+ ("btb_target_direct", "assign exu2ifu_bp_btb_upd_target_o = jb_new_pc;",
+  "assign exu2ifu_bp_btb_upd_target_o = jb_new_pc ^ (exu_queue.jump_req ? 32'h0000_0004 : 32'h0000_0000);"),
+ ("direct_mispredict", "assign bp_mispredict  = (jb_taken ^ bp_dir_pred) & ~ras_hit & ~ibtb_hit;",
+  "assign bp_mispredict  = ((jb_taken ^ bp_dir_pred) | (exu_queue.jump_req & (exu_queue.sum2_op == SCR1_SUM2_OP_PC_IMM))) & ~ras_hit & ~ibtb_hit;"),
 ]
 for name, old, new in muts:
     if src.count(old) != 1:
         raise SystemExit(f"mutation {name}: pattern matched {src.count(old)} times")
+    # target mutation is on the rtl/exu.sv copy; pbtb is unchanged
     open(os.path.join(w, f"rtl/exu_{name}.sv"), "w").write(src.replace(old, new))
 PY
-for m in bht_index bht_taken btb_nt ibtb_direct bht_nonctrl; do
+for m in bht_index bht_taken btb_nt ibtb_direct bht_nonctrl btb_target_direct direct_mispredict; do
   build_exu "exu_${m}.sv" "mut_${m}.smt2"
   if [ ! -s "$WORK/mut_${m}.smt2" ]; then record "mut.$m" "BUILD_FAIL" "see mut_${m}.smt2.build.log"; continue; fi
   timeout "$MUT_TIMEOUT" yosys-smtbmc -s z3 -t "$MUT_DEPTH" "$WORK/mut_${m}.smt2" > "$WORK/mut_${m}.log" 2>&1

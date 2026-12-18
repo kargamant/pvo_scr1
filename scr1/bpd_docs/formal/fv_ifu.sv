@@ -528,6 +528,59 @@ module fv_ifu;
             assert (!(probe_bp_straddle_squash && !probe_q_flush_req)
                     || (probe_q_rptr_next == PTR_W'(probe_q_rptr + 4'd3)));
             assert (!probe_bp_steer_hit || (probe_bp_instr_consumed && probe_bp_is_branch));
+
+            // --- FV-014 (extended): safe-class steer commit, class flags and
+            // priority/abort gating on the real IFU RTL equations. ---
+            // Class flags stored per queue halfword are one-hot: a word was
+            // steered for at most one of SAFE (main flag), RVCLO or STRADDLE.
+            assert (!(probe_q_steered_head && probe_q_steered_rvclo_head));
+            assert (!(probe_q_steered_head && probe_q_steered_straddle_head));
+            assert (!(probe_q_steered_rvclo_head && probe_q_steered_straddle_head));
+            // Independent expressions for the RTL classification helpers.
+            assert (probe_bp_ends_on_word == ~(probe_ifu_head_pc[1] ^ probe_q_head_is_rvc));
+            assert (probe_bp_rvclo_pos == (probe_q_steered_rvclo_head
+                    && probe_q_head_is_rvc && !probe_ifu_head_pc[1]));
+            assert (probe_bp_straddle_pos == (probe_q_steered_straddle_head
+                    && probe_q_head_is_rvi && probe_ifu_head_pc[1]));
+            // bp_steer_hit is exactly a steered class position at a consumed
+            // branch; commit (predictor taken) and misfetch (not taken) partition
+            // it.  SAFE commit requires the main flag AND ends-on-word position;
+            // RVCLO/STRADDLE require their own flag AND matching head position.
+            assert (probe_bp_steer_hit == (((probe_q_steered_head && probe_bp_ends_on_word)
+                    || (probe_q_steered_rvclo_head && probe_q_head_is_rvc && !probe_ifu_head_pc[1])
+                    || (probe_q_steered_straddle_head && probe_q_head_is_rvi && probe_ifu_head_pc[1]))
+                    && probe_bp_is_branch && probe_bp_instr_consumed));
+            assert (probe_bp_steer_commit == (probe_bp_steer_hit && probe_bp_predict_taken));
+            assert (probe_bp_steer_misfetch == (probe_bp_steer_hit && !probe_bp_predict_taken));
+            assert (probe_bp_rvclo_squash == (probe_bp_steer_commit
+                    && probe_q_steered_rvclo_head && probe_q_head_is_rvc && !probe_ifu_head_pc[1]));
+            assert (probe_bp_straddle_squash == (probe_bp_steer_commit
+                    && probe_q_steered_straddle_head && probe_q_head_is_rvi && probe_ifu_head_pc[1]));
+            // SAFE-class commit: a commit on the main (safe) flag always ends on
+            // a word boundary (never at the rvclo/straddle position) and never
+            // co-fires with an rvclo/straddle squash.
+            assert (!(probe_bp_steer_commit && probe_q_steered_head)
+                    || (probe_bp_ends_on_word && !probe_bp_rvclo_squash
+                        && !probe_bp_straddle_squash));
+            // Commit class selection is exhaustive: SAFE, RVCLO or STRADDLE.
+            assert (!probe_bp_steer_commit || (probe_q_steered_head
+                    || probe_bp_rvclo_squash || probe_bp_straddle_squash));
+            // Commit advance semantics: SAFE commit consumes the normal instruction
+            // size (RVI at the even half +2, RVC at the odd half +1); RVCLO commit
+            // squashes the co-resident upper half and advances +2; STRADDLE commit
+            // advances +3.  A flush in the same cycle wins (q_rptr_next = 0).
+            assert (!(probe_bp_steer_commit && !probe_bp_rvclo_squash
+                      && !probe_bp_straddle_squash && !probe_q_flush_req)
+                    || (probe_q_rptr_next == PTR_W'(probe_q_rptr
+                            + (probe_q_rd_hword ? 4'd1 : 4'd2))));
+            // Steer-misfetch is a predictor redirect to the sequential fall-
+            // through unless an EXU redirect wins in the same cycle; a commit
+            // never flushes on its own.
+            assert (!probe_bp_steer_misfetch || exu2ifu_pc_new_req_i || probe_bp_redirect_req);
+            assert (!(probe_bp_steer_misfetch && !exu2ifu_pc_new_req_i)
+                    || (probe_bp_redirect_req && (probe_pc_new_i2 == probe_bp_seq_pc)));
+            assert (!(probe_bp_redirect_req && probe_bp_steer_commit));
+            assert (!probe_bp_redirect_req || (probe_bp_instr_consumed && !exu2ifu_pc_new_req_i));
         end
     end
 
@@ -624,6 +677,15 @@ module fv_ifu;
             cover (probe_q_ocpd_h == Q_HALF);
             cover (probe_straddle_pend_ff && probe_imem_handshake_done && !probe_pc_new_req_i2);
             cover (probe_ifu_head_pc[1] && !probe_ifu_head_pc[0]);  // legal odd-half PC reachable
+            // FV-014 extended: SAFE commit, RVCLO commit (+2), STRADDLE commit
+            // (+3), and EXU-redirect priority over a steer commit.
+            cover (probe_bp_steer_commit && probe_q_steered_head && probe_bp_ends_on_word
+                   && !probe_bp_rvclo_squash && !probe_bp_straddle_squash);
+            cover (probe_bp_rvclo_squash && !probe_q_flush_req
+                   && (probe_q_rptr_next == PTR_W'(probe_q_rptr + 4'd2)));
+            cover (probe_bp_straddle_squash && !probe_q_flush_req
+                   && (probe_q_rptr_next == PTR_W'(probe_q_rptr + 4'd3)));
+            cover (exu2ifu_pc_new_req_i && probe_bp_steer_commit);
         end
     end
 endmodule
