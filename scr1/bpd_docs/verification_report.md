@@ -59,7 +59,7 @@ imem 288/288 (+24/24 subset); `req_no_ack>0`), A-035 directed gap снят; ос
 B10 (trace replay, P2), формальный 4-state (FV-012) и RAS flush — A-05/OI-09.
 (5) **M5:** claims `bpd_docs/` (Embench −5.38/−6.32%, 87.9%, BHT4096 −2.9%, CoreMark/кремний)
 **не воспроизводились и не подтверждены**; P06/P07 out/deferred; P09 full deferred; CG-10
-41/136 в default 67-прогоне (`-a` stress → 44/136; отдельный off-merge → 59/136; 24 бина
+41/136 в default 67-прогоне (`-a` stress → 44/136; off-union 59/136 = `-a` 68 on + 8 off, off-only 25/136, default 67 on + 8 off = 57/136; 24 бина
 CoreMark/Embench out-of-scope, 51 per-workload cross — другой CFG/P09).
 (6) **M7:** CO-01 owner sign-off pending; отчёт/checklist подготовлены и закоммичены
 (`eddb118`, синхронизация `b15de4d`); независимый reviewer-7 подтвердил технические
@@ -180,7 +180,7 @@ CG-04 W1 `imem_wait×yes` + W2 `{rviun_straddle,rvclo_low}×misfetch` (2)); rema
 `wl_loops..wl_mix` + реальные base для 3 plain-прогонов), 666→704 бинов: CG-02 +3 (model fix
 `f2_high = head_pc[1]`; 74→77/92, remaining 0), CG-03 +3 (`bpu_overlap_rvi`;
 119→122/181, remaining 0), CG-04 +1 (`bpu_overlap_rvi`: `rvi×p1×btb_safe`; 63→64/74),
-CG-06 +7 (цикл 4), CG-10 +24 (17→41/136; `-a` stress → 44/136; off-merge 59/136).
+CG-06 +7 (цикл 4), CG-10 +24 (17→41/136; `-a` stress → 44/136; off-union 59/136 = `-a` 68 on + 8 off; off-only 25/136; default 67 on + 8 off = 57/136).
 Итог: 137→138 proposed waivers, remaining 159→120.
 
 | CG | Covered/Total (bin%) | Score base→итог | Waivers* | Reach. | Rem. | Adjusted | M2-цель ≥95% |
@@ -194,7 +194,7 @@ CG-06 +7 (цикл 4), CG-10 +24 (17→41/136; `-a` stress → 44/136; off-merge
 | 07 `cg_alias` | 34/40 (85.0%) | 63.39→94.64 | 6 | 34 | 0 | **34/34 = 100%** | ≥95% при 6 waivers |
 | 08 `cg_ifu_if` | 36/39 (92.3%) | 82.50→94.17 | 2 | 37 | 1 | 36/37 = **97.3%** | вне M2 (M3) |
 | 09 `cg_config` | 12/34 (35.3%) | 38.89→38.89 | 3 | 31 | 19 | 12/31 = **38.7%** (default-run; M6 config-matrix merged **31/34** = 91.2%, adjusted 31/31 = 100% при 3 waivers) | нет (default-run); 100% при 3 waivers в matrix |
-| 10 `cg_perf` | 41/136 (30.1%) | 26.94→58.00 | 0 | 136 | 95 | 41/136 = **30.1%** (`-a` 44/136; off-merge 59/136) | вне M2 (M5) |
+| 10 `cg_perf` | 41/136 (30.1%) | 26.94→58.00 | 0 | 136 | 95 | 41/136 = **30.1%** (`-a` 44/136; off-union 59/136 = `-a` 68 on + 8 off; off-only 25/136; default 67 on + 8 off = 57/136) | вне M2 (M5) |
 | 11 `cg_reset_init` | 20/25 (80.0%) | 40.74→88.89 | 5 | 20 | 0 | **20/20 = 100%** | ≥95% при 5 waivers |
 | 12 `cg_err_neg` | 13/13 (100.0%) | 14.58→100.00 | 0 | 13 | 0 | **13/13 = 100%** | MET |
 | 13 `cg_ibtb` | 35/38 (92.1%) | 82.50→95.62 | 3 | 35 | 0 | **35/35 = 100%** | при 3 waivers |
@@ -211,8 +211,9 @@ CG-06 +7 (цикл 4), CG-10 +24 (17→41/136; `-a` stress → 44/136; off-merge
 5-бин обоснование `x_rvc_pc1_class` отозвано counterexample). (3) CG-09 здесь 12/34
 (default-run, одна сборка); отдельный M6 config-matrix merged (13 сборок) даёт 31/34
 (3 structural proposed waivers; §4.6.2). (4) CG-10 41/136 в default 67-прогоне (6 on-бенчмарков
-`wl_loops..wl_mix` + 3 isa-base прогона; `-a` добавляет `wl_stress` → 44/136; отдельный BPU-off
-merge → 59/136; 24 бина CoreMark/Embench out-of-scope, 2 structural, 51 per-workload cross —
+`wl_loops..wl_mix` + 3 isa-base прогона; `-a` добавляет `wl_stress` → 44/136; off-baseline:
+off-only 25/136; union с default 67 on + 8 off = 57/136; union с `-a` 68 on + 8 off = 59/136
+(S3 integrated, 71 covdbs, базовая линия до циклов 4–5); 24 бина CoreMark/Embench out-of-scope, 2 structural, 51 per-workload cross —
 другой CFG/P09). (5) Модель содержит 962 бина против ≈957 в
 Appendix B (CG-02 +3, CG-03 +2); задокументировано, план не обновлялся. (6) **Неоднозначность
 M2-метрики:** §12.1 требует «≥95%» без указания Score/бинов; по Score ≥95% только CG-13
@@ -353,7 +354,7 @@ direct-BTB и F-019 IRQ/retire-нюанс; F18 formal; утверждение as
   и равны ISS, 1 MiB memory идентичен, self-check PASS; repo RTL не тронут.
 - **Gate §8.5:** все 7 workload'ов быстрее (−13.88…−31.36%), регрессий > +0.5% нет, агрегат
   положительный, два прогона идентичны, self-check/ISS/memory PASS.
-- **CG-10:** 7/136 на прогон; merged **41/136** в default 67-прогоне (8 workload — без stress; `-a` → 44/136), отдельный BPU-off merge → **59/136**; 24 бина CoreMark/Embench out-of-scope, 2 structural, 51 per-workload cross — другой CFG/P09.
+- **CG-10:** 7/136 на прогон; merged **41/136** в default 67-прогоне (`cp_workload` 7/10 — isa+6 бенчмарков без stress, `cp_mpki` 6/6, `cp_delta` 3/5, `cp_ipc` 4/5, `x_delta` 9/50, `x_mpki` 12/60), `-a` → 44/136 (8/10, 10/50, 13/60); off-baseline: off-only 25/136, union с default 67 on + 8 off = 57/136, union с `-a` 68 on + 8 off = **59/136** (S3 integrated, 71 covdbs, базовая линия до циклов 4–5); 24 бина CoreMark/Embench out-of-scope, 2 structural, 51 per-workload cross — другой CFG/P09.
 - **P06** out of scope; **P07** deferred; **P09** частично (M6 micro sweep CFG-01/02/09/10/11/12;
   CFG-09 == CFG-01; полный P09 deferred). M5-прогон `17910f6`/`4d5a0a1`; чистый повтор
   `run_perf.sh -n loops` на `c32c8bf` и сборка с нуля в `/tmp/perf_scratch` совпали.
@@ -502,7 +503,7 @@ OI-09 future; exit criteria §7.2 не выполнены; **sign-off не ре�
 | RAS | Нет flush/restore на EXU redirect (`ras_flush=0`), wrong-path push/pop не откатываются (A-05/OI-09) | Архитектурная корректность подтверждена; качество возвратов не восстанавливается; future release |
 | 4-state X | C29/CFG-14 закрыты на уровне 4-state симуляции (`run_x4.sh`: X-injection + X-монитор, 54/54, 1 399 905 X-check, xfail=0; L1 130/0); формальный 4-state (FV-012) открыт | X-устойчивость не доказана формально; X на гейтированных внутренних полях benign продемонстрирован и посчитан |
 | Formal | FV-010 bounded PASS (EXU d4/5, covers 29/29, 5/5 mutations; не unbounded); EXU-side FV-009/F-018/F-019 bounded; default sizes не доказаны; IFU только bounded d10; FV-016 target-mismatch/IRQ-нюанс; FV-014 safe-class; 4-state; A-env-1..7/A-exu-1..5 не утверждены | Уверенность в training/EXU повышена (bounded), но параметрическая/неограниченная корректность, 4-state и FV-016 остаются ограничены |
-| Functional / code coverage | 704/962 (73.18%), adjusted 85.4%; 138 proposed, 120 remaining; CG-09 config-matrix merged 31/34 (3 structural proposed waivers, default-run 12/34); CG-10 41/136 (`-a` 44/136; off 59/136); toggle BPU 49.10%, IFU/EXU ниже целей; FSM/MC-DC не измерены; exclusions не утверждены | Полнота сценариев и структурная полнота не подтверждены; M2/M6 не закрыты |
+| Functional / code coverage | 704/962 (73.18%), adjusted 85.4%; 138 proposed, 120 remaining; CG-09 config-matrix merged 31/34 (3 structural proposed waivers, default-run 12/34); CG-10 41/136 (`-a` 44/136; off-union 59/136 = `-a` 68 on + 8 off, off-only 25/136, default 67 on + 8 off = 57/136); toggle BPU 49.10%, IFU/EXU ниже целей; FSM/MC-DC не измерены; exclusions не утверждены | Полнота сценариев и структурная полнота не подтверждены; M2/M6 не закрыты |
 | I-side wait-state / A-028 / A-035 | TB `imem_hready` fix (`1d5d84d`); L2 imem 288/288 + dmem 288/288; core `+IMEM_STALL` PASS, A-028 `req_no_ack>0` (`bpu_safe` 473, `bpu_ras` 136/124, burst 14604), fails=0; **A-028 hold-ветка exercised**; **A-035 directed gap закрыт** (`bpu_rvclo_odd`, `A035[unaligned]=1`) | Закрыто (TB-фикс, default FFFFFFFF бит-эквивалентен); остаётся formal 4-state |
 | Trace replay / models / interrupts | B10 (P2) не реализован; TP-063/TP-064 не закрыты; RM-02 offline не перезапускалась; C31/OI-03 — окружение не генерирует прерывания | Нет trace-driven подтверждения RM-01; IRQ-редирект не проверен (P2) |
 | Performance | Claims `bpd_docs/` не воспроизводились; P06/P07 out/deferred; P09 full deferred; CFG-12 queue2 (waiver pending); `bpu_stress` не влезает в core UVM 500 µs | Числа M5 — только in-scope micro/synthetic |
@@ -584,7 +585,7 @@ OI-09 future; exit criteria §7.2 не выполнены; **sign-off не ре�
 
 ### 6.4 CG, SVA, FV → evidence
 
-- **CG-01..13:** покрытие/adjusted/remaining — таблица §4.2.1. Статусы: CG-01/05/07/11/13 — 100% только при waivers (5/8/6/5/3); **CG-12 — 13/13 = 100% без waivers**; **CG-02 100% (77/77, 15 waivers)**, **CG-03 100% (122/122, 59)**, **CG-04 95.5% (64/67, 7)**, **CG-06 97.9% (95/97, 25)**, CG-08 97.3% (2, вне M2) — ≥95% при waivers; CG-10 30.1% (`-a` 44/136; off-merge 59/136) — M5 partial; CG-09 default-run 38.7%, M6 config-matrix merged 31/34 (91.2%, 31/31 при 3 structural proposed waivers); default-run 12/34. Первичные тесты и обоснования — [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md).
+- **CG-01..13:** покрытие/adjusted/remaining — таблица §4.2.1. Статусы: CG-01/05/07/11/13 — 100% только при waivers (5/8/6/5/3); **CG-12 — 13/13 = 100% без waivers**; **CG-02 100% (77/77, 15 waivers)**, **CG-03 100% (122/122, 59)**, **CG-04 95.5% (64/67, 7)**, **CG-06 97.9% (95/97, 25)**, CG-08 97.3% (2, вне M2) — ≥95% при waivers; CG-10 30.1% (`-a` 44/136; off-union 59/136 = `-a` 68 on + 8 off, off-only 25/136, default 67 on + 8 off = 57/136) — M5 partial; CG-09 default-run 38.7%, M6 config-matrix merged 31/34 (91.2%, 31/31 при 3 structural proposed waivers); default-run 12/34. Первичные тесты и обоснования — [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md).
 - **SVA BPU-A-001..036:** 36/36 ID, 0 failures; L1 A-001..011/019/031/032 (`bp_assertions.sv`), core A-012..018/020..030/032..036 (`bp_core_assertions.sv`); A-016 hits=1; A-028 hold-ветка exercised (`req_no_ack>0`, fails=0; свойство исправлено: next-cycle redirect/stop легален); A-035 directed gap закрыт (`bpu_rvclo_odd`, `unaligned=1`); L1 `bp_smoke` PASS; cover fallback; мутации — [`assertions.md`](../tb/uvm/bp/docs/assertions.md).
 - **FV-001..014:** FV-001/002 BHT, FV-003/004/005 BTB, FV-006 RAS, FV-013 IBTB — PROVEN unbounded; FV-007/008/009(IFU)/011/014 IFU — BOUNDED PASS d6..10; FV-010 + EXU-side FV-009/F-018/F-019 — BOUNDED PASS d4/5; FV-012 partial (leaf + IFU/EXU reset); covers 39/39 + 13/13 + 29/29, мутации 4/4 + 5/5; default sizes/4-state/FV-016/F-014 safe-class open — §4.4 и [`formal/REPORT.md`](formal/REPORT.md).
 
@@ -599,10 +600,10 @@ OI-09 future; exit criteria §7.2 не выполнены; **sign-off не ре�
 | Milestone | Статус | Комментарий |
 |---|---|---|
 | M1 Plan & environment | **MET** | L1/L2/core UVM, RM-01/ISS, SVA, coverage model, formal harness |
-| M2 Block-level closure | **OPEN** | coverage 704/962 (73.18%), adjusted 85.4%; 138 proposed waivers не одобрены; 120 remaining; CG-01..07/11..13 ≥95% при waivers (CG-02/03 100%, CG-04 95.5%, CG-06 97.9%); <95%: CG-09 default-run 38.7% (config-matrix 31/34, 31/31 при 3 waivers); CG-10 30.1% (вне M2/M5; `-a` 44/136; off 59/136) |
+| M2 Block-level closure | **OPEN** | coverage 704/962 (73.18%), adjusted 85.4%; 138 proposed waivers не одобрены; 120 remaining; CG-01..07/11..13 ≥95% при waivers (CG-02/03 100%, CG-04 95.5%, CG-06 97.9%); <95%: CG-09 default-run 38.7% (config-matrix 31/34, 31/31 при 3 waivers); CG-10 30.1% (вне M2/M5; `-a` 44/136; off-union 59/136 = `-a` 68 on + 8 off, off-only 25/136, default 67 on + 8 off = 57/136) |
 | M3 Core-level functional closure | **PARTIAL** | 53/53 + 56/56 + dmem 318/318 + imem 288/288 (+24/24 subset) + 41+12 + A-016 + A-035 + A-028 + B12 1M + C29/CFG-14 (4-state sim); остаются C31/B10/формальный 4-state/RAS |
 | M4 Formal closure | **OPEN** | leaf FV proven; IFU bounded d6..10; FV-010 bounded d4/5 (not unbounded); EXU-side FV-009/F-018/F-019 bounded; default sizes/4-state/FV-016/F-014 safe-class/assumptions open |
-| M5 Performance closure | **MET (in-scope)** | P01–P05/P08/stress; CG-10 41/136 (`-a` 44/136; off-merge 59/136); CFG-12 waiver pending; claims unconfirmed; P06/P07 out, P09 partial |
+| M5 Performance closure | **MET (in-scope)** | P01–P05/P08/stress; CG-10 41/136 (`-a` 44/136; off-union 59/136 = `-a` 68 on + 8 off, off-only 25/136, default 67 on + 8 off = 57/136); CFG-12 waiver pending; claims unconfirmed; P06/P07 out, P09 partial |
 | M6 Coverage closure | **PARTIAL** | 53/53 (48-test matrix re-run `9232b25`; циклы 4–5: +5 тестов, matrix не перезапускался); CG-09 31/34 config-matrix (3 structural proposed waivers, not approved; default-run 12/34); codecov 104/104 (48 BPU-срез; сейчас 53 теста), targets not met (toggle BPU 49.10); waivers not approved; CFG-14 4-state sim executed |
 | M7 Release sign-off | **OPEN** | CO-01 owner pending; exit criteria not met |
 

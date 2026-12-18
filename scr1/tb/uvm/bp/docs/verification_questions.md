@@ -153,7 +153,7 @@ CG-06 `x_reason_occ (pred_head_taken, steer_misfetch)×q0` — head-redirect т�
 `bp_instr_consumed ⇒ q_ocpd_h≥1`) + **120 remaining**;
 M2-цель ≥95% по CG-01..07/09/11..13 достигнута при принятии waivers для CG-01..07/11..13
 (CG-02/03 100%, CG-04 95.5%, CG-06 97.9%), кроме CG-09 default-run (38.7%; config-matrix
-31/34 = 100% при 3 waivers); CG-10 41/136 (`-a` 44/136; off 59/136) — M5; B10 trace replay; CG-09 config-matrix merged
+31/34 = 100% при 3 waivers); CG-10 41/136 (`-a` 44/136; off-union 59/136 = `-a` 68 on + 8 off, off-only 25/136, default 67 on + 8 off = 57/136) — M5; B10 trace replay; CG-09 config-matrix merged
 (13 сборок) = 31/34 (3 structural — proposed waivers).
 Закрыто в цикле 2: CG-07 все 5 remaining (`bpu_alias_mix`), CG-03 `jalr×none`
 (`bpu_jalr_static`), CG-02 `cond_rvi×steer_misfetch` + CG-06 `steer_misfetch×p0`
@@ -169,12 +169,12 @@ CG-06 95/122, score 89.09, **95/97 = 97.9%**; CG-08 36/39, 36/37 = 97.3% (remain
 16/16); `bpu_overlap_rvi` закрыл CG-03 `x_btb_action_class update×{cond_rvi,jal,call}`
 (119→122/181, remaining 0) и CG-04 `rvi×p1×btb_safe` (63→64/74); 6 on-бенчмарков
 (`wl_loops..wl_mix`) + реальные base для 3 plain-прогонов закрыли CG-10 17→41/136
-(`-a` stress → 44/136; отдельный off-merge → 59/136). Итог: **704/962 = 73.18%**, score
+(`-a` stress → 44/136; off-union → 59/136 = `-a` 68 on + 8 off, off-only 25/136, default 67 on + 8 off = 57/136). Итог: **704/962 = 73.18%**, score
 **85.799**, 138 proposed waivers, 120 remaining (CG-02 0, 03 0, 04 3, 06 2, 08 1, 09 19, 10 95),
 adjusted 704/824 = 85.4%; 67 прогонов, 53 теста, 58 уникальных hex. Прежнее 5-бин
 обоснование `x_rvc_pc1_class` отозвано (per-word BTB counterexample), валидный waiver —
 `rvi×p0×rvclo_low`; W1/W2 — proposed waivers (см. `bp_coverage.md`).
-M5 in-scope: P01–P05/P08, cycles −20.32% vs BPU-off, **CG-10 41/136** (`-a` 44/136; off 59/136); M6:
+M5 in-scope: P01–P05/P08, cycles −20.32% vs BPU-off, **CG-10 41/136** (`cp_workload` 7/10, `x_delta` 9/50, `x_mpki` 12/60; `-a` 44/136; off-union 59/136 = `-a` 68 on + 8 off, off-only 25/136, default 67 on + 8 off = 57/136); M6:
 config matrix 52/52 PASS (48-test re-run; сейчас 53 теста), code coverage 104/104 (48 BPU-срез, не перезапускался), BPU line 95.35/branch 95.12/expr 92.45/toggle 49.10,
 FSM не измерен; targets §5.3 не полностью достигнуты. Formal M4: листовые
 FV-001..006/013 доказаны unbounded на малых конфигурациях (RAS 2/4/8; `P_DEPTH=2` — артефакт

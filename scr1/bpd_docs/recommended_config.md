@@ -2,7 +2,7 @@
 
 Основано на замерах verilator (CFG=RV32IMC_MAX, 16 Embench +
 CoreMark/qsort, все CRC/verify-проверены). Полные данные —
-[optimization_study.md](optimization_study.md), [embench_suite.md](embench_suite.md),
+`optimization_study.md` (reference doc not present), [embench_suite.md](embench_suite.md),
 [trace_accuracy.md](trace_accuracy.md).
 
 ## 1. рекомендация по умолчанию

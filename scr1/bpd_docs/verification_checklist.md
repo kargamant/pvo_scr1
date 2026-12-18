@@ -20,7 +20,7 @@
 - [x] Core predictor harness: 0 mismatches на обязательных программах; RM-01 сверяет BHT/BTB/IBTB/RAS, head, steer, redirect — §4.1; [`bp_pred_harness.md`](../tb/uvm/bp/docs/tb/bp_pred_harness.md)
 - [x] SVA 36/36 ID реализованы, 0 failures в обязательных прогонах; A-016 `bpu_misfetch` hits=1 — §4.2.2; [`assertions.md`](../tb/uvm/bp/docs/assertions.md)
 - [ ] **Functional coverage 100% бинов или одобренные waivers**: 704/962 = 73.18% (adjusted 704/824 = 85.4%); 138 proposed waivers **не одобрены** (130 цикла 1 — вкл. 1 валидный `x_rvc_pc1_class` после отзыва 5-бин обоснования; 3 structural CG-09 cross; 2 CG-06 q0 head-redirect; 3 CG-04 W1/W2); 120 remaining (default 67-прогон) — §4.2.1; [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md)
-- [ ] **M2-цель ≥95% (CG-01..07, 09, 11..13)**: CG-01/CG-13 = 100% при принятии 5+3 waivers; CG-05 100% (8 waivers), CG-07 100% (6 waivers), CG-11 100% (5 waivers, 20/25), **CG-12 13/13 = 100%**; **CG-02 100% (77/77, 15 waivers)**, **CG-03 100% (122/122, 59 waivers)**, **CG-04 95.5% (64/67, 7 waivers)**, **CG-06 97.9% (95/97, 25 waivers)**, CG-08 97.3% (вне M2), CG-10 30.1% (вне M2; `-a` 44/136; off 59/136), CG-09 38.7% default-run / **31/34 = 91.2% config-matrix merged** (31/31 = 100% при 3 structural waivers) — ниже 95% только CG-09 default-run — §4.2.1, §4.6.2
+- [ ] **M2-цель ≥95% (CG-01..07, 09, 11..13)**: CG-01/CG-13 = 100% при принятии 5+3 waivers; CG-05 100% (8 waivers), CG-07 100% (6 waivers), CG-11 100% (5 waivers, 20/25), **CG-12 13/13 = 100%**; **CG-02 100% (77/77, 15 waivers)**, **CG-03 100% (122/122, 59 waivers)**, **CG-04 95.5% (64/67, 7 waivers)**, **CG-06 97.9% (95/97, 25 waivers)**, CG-08 97.3% (вне M2), CG-10 30.1% (вне M2; `-a` 44/136; off-union 59/136 = `-a` 68 on + 8 off, off-only 25/136, default 67 on + 8 off = 57/136), CG-09 38.7% default-run / **31/34 = 91.2% config-matrix merged** (31/31 = 100% при 3 structural waivers) — ниже 95% только CG-09 default-run — §4.2.1, §4.6.2
 - [ ] **Определить метрику M2** (Score vs бины): по xcrg Score ≥95% только CG-13 (95.62; CG-07 94.64); по бинам adjusted ≥95% при принятии waivers — CG-01/02/03/04/05/07/11/12/13 (CG-12 без waivers); нужно решение lead/owner — §4.2.1, §5.5
 
 **Итог M2: OPEN.** Закрыть 120 remaining и/или approve 138 waivers, либо change order по цели.
@@ -66,7 +66,7 @@ waivers не одобрены, остальные CG и общий remaining н�
 - [x] CFG-09 (128/64/64/4) == CFG-01 на 7 microbenchmark (sweet spot) — §4.6.1
 - [x] Claims `bpd_docs/` честно помечены как не воспроизведённые/не подтверждённые (Embench −5.38/−6.32%, 87.9%, BHT4096 −2.9%) — §4.5
 - [ ] **CFG-12 queue-2** (+14.61% vs CFG-02 на p05_lfsr; против CFG-Q2OFF all agg −16.38%) — waiver/decision не одобрены — §4.6.1, §5.3
-- [ ] **P06/P07** out/deferred; **P09 full** deferred (M6 micro sweep — partial); **CG-10** 41/136 в default 67-прогоне (`-a` stress 44/136; отдельный BPU-off merge 59/136; 24 бина CoreMark/Embench out-of-scope, 51 per-workload cross — другой CFG/P09) — §4.5
+- [ ] **P06/P07** out/deferred; **P09 full** deferred (M6 micro sweep — partial); **CG-10** 41/136 в default 67-прогоне (`-a` stress 44/136; off-union 59/136 = `-a` 68 on + 8 off, off-only 25/136, default 67 on + 8 off = 57/136; 24 бина CoreMark/Embench out-of-scope, 51 per-workload cross — другой CFG/P09) — §4.5
 
 **Итог M5: MET (in-scope).** CFG-12 decision и P09-оговорка — открыты.
 

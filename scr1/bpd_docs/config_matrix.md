@@ -378,12 +378,12 @@ config), `BPU_COV_CG id=CG-09 … samples=1`.
     (bins are invalid enable combinations: dynamic/BTB/RAS require `SCR1_BPRED_EN`).
     Reachable maximum is 31/34; proposed waiver recorded in
     [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md) (not yet approved).
-* **Default-run vs config-matrix merged (not mixed):** the default all-on functional
-  run (`core/run_cov.sh`) samples only the current build config; after coverage round
-  2 it is **56/56 PASS** over 47 unique hex (48 tests except `bpu_stress`), merged
-  **666/962 = 69.23%**, score **83.556**, CG-09 default-run **12/34** (I-side wait specials
-  added in `1d5d84d`). That default
-  run is unchanged by this M6 re-run (no RTL/test changes); the M6 config-matrix
+* **Default-run vs config-matrix merged (not mixed):** the M6 re-run (`9232b25`) left the
+  then-current default 56-run result unchanged (`666/962`, score `83.556`, CG-09 `12/34`);
+  cycles 4–5 later extended the default to **67 runs / 53 tests** — `67/67 PASS`, 58 unique
+  hex, merged **704/962 = 73.18%**, score **85.799**, CG-09 default-run **12/34**, CG-10
+  **41/136** (`-a` 44/136; off-union 59/136 = `-a` 68 on + 8 off, off-only 25/136, default
+  67 on + 8 off = 57/136) — see `bp_coverage.md`/`verification_report.md`. The M6 config-matrix
   merged value for the M2 CG-09 goal is **31/34** (0 reachable remaining; 3 structural
   proposed waivers).
 * **Evidence:** `scr1/build/cfg_uvm/cg09_summary.txt` (per-config bins + sva_state,
@@ -392,12 +392,12 @@ config), `BPU_COV_CG id=CG-09 … samples=1`.
   exit gate `failures=0` (returns nonzero if any requested config is not PASS).
 * **Default all-on regression after the guard changes (no regressions):** at the time
   of the CG-09 closure the default `run_cov.sh` regression was 41/41 PASS (merged
-  642/962, score 79.962, CG-09 12/34). After coverage round 2 the default run is
-  **56/56 PASS** over 47 unique hex (48 tests except `bpu_stress`), merged
-  **666/962 = 69.23%**, score **83.556**, CG-09 default-run **12/34** (config-matrix
-  merged **31/34**). Key runs `bpu_safe`/`bpu_misfetch`/`bpu_trap`/`bpu_reset_trained`
-  PASS; L1 `bp_smoke` PASS (`BPU_SVA_SUMMARY L1 failures=0`); L2 `bpu_safe` PASS
-  (full-trap + 1 MiB memory).
+  642/962, score 79.962, CG-09 12/34); after coverage round 2 it was 56/56 PASS
+  (666/962, score 83.556, CG-09 12/34, `1d5d84d`). Current default (cycles 4–5): **67/67
+  PASS**, 53 tests / 58 unique hex, merged **704/962 = 73.18%**, score **85.799**, CG-09
+  **12/34**, CG-10 **41/136**; see `bp_coverage.md`. Key runs
+  `bpu_safe`/`bpu_misfetch`/`bpu_trap`/`bpu_reset_trained` PASS; L1 `bp_smoke` PASS
+  (`BPU_SVA_SUMMARY L1 failures=0`); L2 `bpu_safe` PASS (full-trap + 1 MiB memory).
 
 ## 4. Plan traceability and remaining work
 

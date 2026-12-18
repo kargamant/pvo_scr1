@@ -114,8 +114,7 @@ Overlap-слово содержит два RVI-перехода по `base` и `
 (`pair_cond_rvi`, `pair_jal`, `pair_call`) дают BTB update `update×{cond_rvi,jal,call}` и
 `x_rvc_pc1_class: rvi×p1×btb_safe`; завершение через `SIM_EXIT` (`a0=0` из `_start`), проверка —
 строгий ISS lock-step / core UVM scoreboard.
-Результат: L2 full-trap **PASS** (91 инструкция, 0 mismatches, 0 trap, memory image 1 MiB identical),
-core UVM **PASS** (91 инструкция, SVA failures=0, 0 mismatches). L2 полный: **53/53 PASS**;
+Результат: L2 full-trap **PASS** (92 инструкции на xpack 15.2.0 / 91 на system gcc 13.2; 0 mismatches, 0 trap, memory image 1 MiB identical), core UVM **PASS** (93 инструкции, SVA failures=0, 0 mismatches). Self-check = `a0==0`/`SIM_EXIT` + строгий ISS lock-step; исполнение всех трёх пар подтверждено trace/coverage. L2 полный: **53/53 PASS**;
 sweep 6×53 = **318/318 PASS** (dmem; 6 паттернов).
 
 Хуки core UVM (по умолчанию выключены, существующие прогоны не меняются):

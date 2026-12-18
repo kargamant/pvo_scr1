@@ -84,5 +84,5 @@
 
 *Инструменты: tb `-DSCR1_BP_TRACE`, `tools/bpsim.c`, `tools/bpsize.c` (свип
 размера), `tools/extract_trace.cpp` (см. tools/README.md).
-См. также [optimization_study.md](optimization_study.md),
+См. также `optimization_study.md` (reference doc not present),
 [embench_suite.md](embench_suite.md), [recommended_config.md](recommended_config.md).*

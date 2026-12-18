@@ -17,8 +17,8 @@
   benchmark'ах) — deferred. Они не выдаются за проверенные.
 
 Дополнительно: `bpu_stress` (`scr1/sim/tests/bpu/bpu_stress.S`, ~302k инструкций) включён
-в тот же прогон как synthetic workload; существующие 41 BPU L2 и 56 ISA тестов
-перепроверены на том же BPU-on билде.
+в тот же прогон как synthetic workload; существующие на момент M5 41 BPU L2 и 56 ISA тестов
+перепроверены на том же BPU-on билде (текущий BPU-набор — 53 теста; 53/53 L2 PASS).
 
 ## 2. Workload'ы
 
@@ -163,10 +163,14 @@ avg_cg_cov=<X>% cycles=<...> instret=<...> mispred=<...>`; `BPU_COV_CG id=CG-10`
 `wl_pattern`, `wl_callret`, `wl_sort`, `wl_lfsr`, `wl_mix`) с реальными `BPU_BASE_CYCLES` из §4
 + `ISA_BENCH_BASE` для 3 plain-прогонов (`bpu_rvc_loop` 48107, `bpu_alias_loop` 354,
 `bpu_misfetch` 121 — plain-прогон заменяется тем же с base, без роста числа записей) дают в
-default 67-прогоне **CG-10 41/136** (`cp_workload` 8/10, `cp_mpki` 6/6, `cp_delta_cycles` 3/5,
-`cp_ipc` 4/5, `x_workload_delta` 10/50, `x_workload_mpki` 13/60); `-a` добавляет `wl_stress`
-(`TEST_TIMEOUT_NS=4000000`, 68 прогонов/59 hex) → **44/136**. Отдельный **BPU-off baseline
-merge** (7 off-бенчмарков + 1 off-default, не смешивается с all-on default) → **59/136**.
+default 67-прогоне **CG-10 41/136** (`cp_workload` **7/10** — isa + 6 бенчмарков без stress;
+`cp_mpki` 6/6, `cp_delta_cycles` 3/5, `cp_ipc` 4/5, `x_workload_delta` **9/50**,
+`x_workload_mpki` **12/60**; 7+6+3+4+9+12=41); `-a` добавляет `wl_stress`
+(`TEST_TIMEOUT_NS=4000000`, 68 прогонов/59 hex) → **44/136** (`cp_workload` 8/10,
+`x_workload_delta` 10/50, `x_workload_mpki` 13/60). Отдельный BPU-off baseline: 8 off-covdbs
+(7 off-бенчмарков + 1 off-default) дают **off-only 25/136**; **union с default 67 on + 8 off =
+57/136**; **union с `-a` 68 on + 8 off = 59/136** (S3 integrated, 71 covdbs, базовая линия до
+циклов 4–5; на финальном дереве не перезапускался; не смешивается с default all-on).
 Остаток CG-10: 24 out-of-scope (`coremark`/`embench`, P06/P07), 2 structural (`cp_ipc.gt_1p0`
 — single-issue IPC≤1; `cp_delta.gt_p5` — регрессия, запрещена §8.5), 51 per-workload
 delta/mpki cross (честно только другим CFG/P09-sweep), 15 off-baseline и 3 stress-бина.
@@ -261,7 +265,7 @@ bash sim/bpu_l2/run_isa.sh -b build/perf/l2_on -t build/isa_tests
 BPU-on/off архитектурно идентичны (ISS + память), self-check'и PASS, существующие
 41 BPU L2 и 56 ISA тестов PASS на момент M5 (текущий BPU-набор — 53 теста; 53/53 L2 PASS).
 CG-10 подключается штатными плюсаргами и сэмплирует `cg_perf` на каждом workload
-(7/136 бинов на прогон; merged 41/136 в default 67-прогоне, `-a` 44/136, off 59/136). Claims из
+(7/136 бинов на прогон; merged 41/136 в default 67-прогоне, `-a` 44/136, off-union 59/136 = `-a` 68 on + 8 off, off-only 25/136, default 67 on + 8 off = 57/136). Claims из
 `bpd_docs/` по Embench/CoreMark/точности offline-модели/рекомендованным размерам в этом
 релизе не перепроверялись и остаются reference targets; числа M5 получены только из
 реальных прогонов, зафиксированных в `scr1/build/perf/perf_runs.csv`.
