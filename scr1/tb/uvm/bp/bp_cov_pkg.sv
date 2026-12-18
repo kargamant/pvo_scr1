@@ -760,7 +760,10 @@ package bp_cov_pkg;
             // capture instruction history for trap/illegal classification
             if (vif.head_consumed === 1'b1)
                 pc2instr[vif.head_pc] = vif.head_instr;
-            // prog_done stays 0: this flow has no in-test reset/end marker
+            // program-completion marker: the architectural SIM_EXIT self-loop at PC 0xF8
+            // retires as a jump.  Used only to classify a following reset as CG-11 `late`.
+            if (vif.instret === 1'b1 && vif.exu_pc === 32'h0000_00F8)
+                prog_done = 1'b1;
 
             // ---------------- CG-01 fetch prediction / steer decision
             // (a fetch handshake without a simultaneous architectural/predictor redirect;

@@ -129,6 +129,11 @@ bit                                     prog_done = 1'b0;
 logic                                   mid_rst_n = 1'b1;
 int unsigned                            mid_reset_at = 0;
 int unsigned                            mid_reset_len = 4;
+// Late reset injection (CG-11 T-C32 late, opt-in via +LATE_RESET_AT_END): after the
+// program reaches the SIM_EXIT self-loop (PC 0xF8), wait a few cycles, assert reset
+// for +MID_RESET_LEN cycles and release; the program re-runs from the reset vector.
+// Default 1'b1: no effect on existing runs.
+logic                                   late_rst_n = 1'b1;
 
 
 `ifdef VERILATOR
@@ -282,7 +287,7 @@ always #500 rtc_clk = ~rtc_clk;     // 1 MHz
 // reset is held low until prog_driver has written the whole image through prog_if and
 // pulsed boot (F8: the sequencer load path is real, not masked by an unconditional
 // readmemh).
-assign rst_n = (&rst_cnt) & (preload_mode | prog_done) & mid_rst_n;
+assign rst_n = (&rst_cnt) & (preload_mode | prog_done) & mid_rst_n & late_rst_n;
 
 always_ff @(posedge clk) begin
     if (~&rst_cnt) rst_cnt <= rst_cnt + 1'b1;
@@ -421,6 +426,31 @@ initial begin
         mid_rst_n = 1'b0;
         repeat (mid_reset_len) @(posedge clk);
         mid_rst_n = 1'b1;
+    end
+end
+
+//-------------------------------------------------------------------------------
+// Late reset driver (CG-11 / T-C32 `late`): opt-in via +LATE_RESET_AT_END.
+// Detects the architectural SIM_EXIT retire (RVFI tap at PC 0xF8, sampled at negedge
+// like the coverage monitor), waits +LATE_RESET_DELAY cycles (default 8), then
+// asserts the core reset for +MID_RESET_LEN cycles.  The program restarts from the
+// reset vector and completes again; the UVM test keeps the objection until then.
+//-------------------------------------------------------------------------------
+initial begin
+    int unsigned late_delay = 8;
+    int unsigned late_len = 4;
+    if ($test$plusargs("LATE_RESET_AT_END")) begin
+        void'($value$plusargs("LATE_RESET_DELAY=%d", late_delay));
+        void'($value$plusargs("MID_RESET_LEN=%d", late_len));
+        wait (rst_n === 1'b1);
+        forever begin
+            @(negedge clk);
+            if (rip_vif.valid === 1'b1 && rip_vif.pc === 32'h0000_00F8) break;
+        end
+        repeat (late_delay) @(posedge clk);
+        late_rst_n = 1'b0;
+        repeat (late_len) @(posedge clk);
+        late_rst_n = 1'b1;
     end
 end
 

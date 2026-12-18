@@ -788,11 +788,11 @@ report, not in this baseline.
 | (extra) | `bpu_alias_loop.S`, `bpu_misfetch.S`, `bpu_trap.S`; 13 coverage-directed (`bpu_callret_kinds`, `bpu_alias_deep`, `bpu_trap_ebreak/illegal_*`, `bpu_trap_misalign_*`, `bpu_fencei`, `bpu_reset_trained/steered`) | runtime alias loop; A-016 steer-misfetch; trap/illegal/misaligned; RAS kinds/deep alias; mid-run reset | F-012/019/020/022 | ISS full-trap + SVA | P1 | Implemented (verified) |
 | BPU-T-C26 | ISA pre-tests (56) | standard RISC-V ISA incl. traps/illegal/misaligned | F-019/024 | ISS lock-step | P1 | Implemented (56/56 verified) |
 | BPU-T-C27 | data wait-state sweep | 41 programs × 6 dmem patterns | F-021/024 | ISS lock-step | P1 | Implemented (41×6 full-trap + memory; imem sweep open) |
-| BPU-T-C28 | UVM core env | directed/random programs through UVM env | all | ISS scoreboard | P1 | Implemented: 41 programs (29 directed + 12 random) verified in core UVM/coverage + L2 full-trap; C29/C31 still open |
+| BPU-T-C28 | UVM core env | directed/random programs through UVM env | all | ISS scoreboard | P1 | Implemented: **48 programs (36 directed + 12 random)** verified in core UVM/coverage (54 прогона: 44 обычных + 10 специальных) + L2 full-trap (48/48); cycle 2 added `bpu_alias_mix`, `bpu_jalr_static`, `bpu_wrong_path_ras`, `bpu_rvclo_odd`, `bpu_misfetch_rvi`, `bpu_redirect_prio`, `bpu_trap_p2`; C29/C31 still open |
 | BPU-T-C29 | 4-state X run | programs in xsim (4-state), X monitor | F-022 | X monitor | P1 | Open (4-state xsim runs used; dedicated X-injection sweep not formalized) |
 | BPU-T-C30 | trap/exception directed | branch+trap/ecall sequences, epc/cause, no training | F-019 | ISS lock-step | P1 | Implemented (bpu_trap + 56 ISA traps + ebreak/illegal/misaligned directed) |
 | BPU-T-C31 | interrupt tests | timer/external interrupt during prediction | F-019 | ISS lock-step | P2 | Open issue OI-03 (P2) |
-| BPU-T-C32 | mid-run reset test | reset injected during active loop | F-022 | ISS/PASS | P2 | Implemented core hook (`+MID_RESET_AT_CYCLE/LEN`), `bpu_reset_early/trained/steered`; CG-11 warm/mid covered, `late` remains |
+| BPU-T-C32 | mid-run / late reset test | reset injected during active loop or after program completion | F-022 | ISS/PASS | P2 | Implemented hooks `+MID_RESET_AT_CYCLE/LEN` (`bpu_reset_early/trained/steered/midclean`) и **`+LATE_RESET_AT_END`** (`bpu_late_trained=bpu_fencei`, `bpu_late_steered=bpu_safe`); CG-11: `late`, `warm×late`, `late×trained`, `late×steered` закрыты; `late×clean` — proposed waiver (20/25 covered, 0 remaining) |
 | BPU-T-P01 | `loops` benchmark | 3 nested loops | F-025 | cycles/MPKI | P2 | Implemented (M5, performance.md) |
 | BPU-T-P02 | `pattern` benchmark | periodic outcomes | F-025 | cycles/MPKI | P2 | Implemented (M5, performance.md) |
 | BPU-T-P03 | `callret`/`fib` benchmark | call/return-heavy | F-025 | cycles/MPKI | P2 | Implemented (M5, performance.md) |
@@ -820,7 +820,7 @@ report, not in this baseline.
 | Suite | Trigger | Content | Runtime budget | Pass criterion |
 |---|---|---|---|---|
 | **Smoke** | Every change / PR | 4 directed programs + 2 random seeds + block smoke + build of one matrix config | ≤ 5 min | 100% pass, 0 UVM errors |
-| **Nightly** | Nightly | All directed (29), 12 random seeds, ISA (56), wait-state sweep, L1 directed + block random (≥5 seeds), 4-state subset, microbenchmark/synthetic performance baseline, coverage merge | ≤ 2 h | 100% pass, no new holes |
+| **Nightly** | Nightly | All directed (36), 12 random seeds, ISA (56), wait-state sweep (6×48=288), L1 directed + block random (≥5 seeds), 4-state subset, microbenchmark/synthetic performance baseline, coverage merge | ≤ 2 h | 100% pass, no new holes |
 | **Weekly** | Weekly | Nightly + formal regression (all FV), full config/enable matrix (selected tests per config), microbenchmark/synthetic performance suite, additional random seeds (e.g., 100 core seeds, 20 block seeds) | ≤ 8 h | 100% pass, coverage targets on track |
 | **Release/Sign-off** | Milestone | Full matrix × full tests, microbenchmark/synthetic performance suite, full formal, coverage closure report, bug backlog review | planned in schedule | All §12 criteria met |
 
@@ -1051,7 +1051,7 @@ assumptions approved; all covers hit; no unresolved counterexample.
 | Microbenchmarks | loops, pattern, call/return (`fib`), sort, mix, lfsr | Exercise each branch class; isolate predictor effects |
 | Synthetic stress | `bpu_stress` (~300k instructions, LFSR-driven) | Long-run branch-heavy regression guard |
 | Standard benchmarks | Not part of this release: CoreMark is unsuitable for this design; Embench-IoT (16) is deferred | Reference only; not in the current gate |
-| Directed tests | 29 programs (≥25 required) | Correctness-focused; cycles reported as secondary |
+| Directed tests | 36 programs (≥25 required) | Correctness-focused; cycles reported as secondary |
 
 Build rules: `CFG=RV32IMC_MAX` with default predictor parameters unless the config matrix says
 otherwise; compiler and flags fixed per workload set; any later benchmark run must pass its
@@ -1196,7 +1196,7 @@ links and explicit list of what was not verified.
 |---|---|---|
 | **M1 — Plan & environment ready** | Plan released; baseline commit buildable | L1 block env compiles and passes `bp_smoke`; L2 lock-step and UVM core env run a directed test; coverage skeleton present |
 | **M2 — Block-level closure** | M1 | L1 leaf directed + random suites pass and the integrated predictor-harness tests (CO-01) pass; RM-01 scoreboard/table compare clean; CG-01..CG-07, CG-09, CG-11..CG-13 ≥ 95% (target 100%) sampled by the core predictor monitor; assertions no failures |
-| **M3 — Core-level functional closure** | M1 | 25 directed (29 delivered) + 12 random + 56 ISA + sweep pass with 0 mismatches; CG-08, CG-10 partial; RVC/alignment/trap/alias/IBTB/steer-class tests pass |
+| **M3 — Core-level functional closure** | M1 | 25 directed (36 delivered) + 12 random + 56 ISA + sweep pass with 0 mismatches; CG-08, CG-10 partial; RVC/alignment/trap/alias/IBTB/steer-class tests pass |
 | **M4 — Formal closure** | M1 | All P1 formal properties proven/bounded with justification; covers hit; assumptions approved |
 | **M5 — Performance closure** | M2/M3 | Microbenchmark/synthetic performance suite runs and validates; targets §8.5 met or deviations waived (benchmark-based verification out of scope for this release) |
 | **M6 — Coverage closure** | M2–M5 | 100% functional bins (or waivers), code coverage targets, assertion/formal coverage; all P1 testpoints closed |
@@ -1263,8 +1263,8 @@ must not be used to bypass an S1/S2 defect.
 | `OI-04` | Block-level UVM environment (`tb/uvm/bp`), RM-01 and tests B01–B16 to be implemented | Verification | Implemented (M1/M2) |
 | `OI-05` | Formal properties/miters (BHT, BTB, IBTB, RAS, steer classes, arbiter, IFU) to be implemented | Verification | Partial (M4): leaf FV-001..006/013 proven (RAS 2/4/8); target IFU FV-007/008/009(IFU)/011/014 bounded PASS depth 6..10 (covers 13/13 depth 10; depth-8 early counterexample = incoherent-training artifact, A-env-7); FV-010/default sizes/4-state open |
 | `OI-06` | SVA suite (BPU-A-001..036) to be implemented | Verification | Implemented (36 IDs, 0 failures) |
-| `OI-07` | Final memory image compare and end-of-test memory compare to be implemented | Verification | Implemented (full-trap L2: 41/41 + 56/56 memory images identical) |
-| `OI-10` | M2 exit metric ambiguity: plan §12.1 says ≥95% for CG-01..07/09/11..13 without specifying xcrg `Coverage Score` (CP/cross average) vs explicit bin coverage; under approved waivers. Needs lead/owner decision and plan clarification (change order if needed) | Verification lead / owner | Open (decision); current evidence reports both metrics (642/962 bins = 66.74%; adjusted 642/828 = 77.5% with 134 proposed waivers / 186 remaining; xcrg Score 79.96; CG-09 config-matrix merged 31/34 with 3 structural proposed waivers) |
+| `OI-07` | Final memory image compare and end-of-test memory compare to be implemented | Verification | Implemented (full-trap L2: 48/48 + 56/56 memory images identical) |
+| `OI-10` | M2 exit metric ambiguity: plan §12.1 says ≥95% for CG-01..07/09/11..13 without specifying xcrg `Coverage Score` (CP/cross average) vs explicit bin coverage; under approved waivers. Needs lead/owner decision and plan clarification (change order if needed) | Verification lead / owner | Open (decision); current evidence reports both metrics (**660/962 bins = 68.61%**; adjusted **660/825 = 80.0%** with **137 proposed waivers / 165 remaining**; xcrg Score **81.477**; CG-09 config-matrix merged 31/34 with 3 structural proposed waivers; A-035 directed gap закрыт, A-028 hold-ветка вакуумна) |
 | `OI-08` | Coverage implementation tooling: native SFC where available; procedural bin counters otherwise | Verification | Open |
 | `OI-09` | RAS flush/restore improvement candidate for a future release (flush or snapshot/restore on EXU redirect) | Design owner | Candidate (future release) |
 

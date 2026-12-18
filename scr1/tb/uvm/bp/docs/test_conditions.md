@@ -3,7 +3,7 @@
 [Обзор окружения](./environment.md) · [План верификации](../../../../bpd_docs/verification_plan.md) ·
 [Исходники тестов](../../../../sim/tests/bpu/)
 
-Короткая сводка конкретных условий **41 теста** (29 рукописных + 12 случайных программ,
+Короткая сводка конкретных условий **48 тестов** (36 рукописных + 12 случайных программ,
 `scr1/sim/tests/bpu/`). Все тесты завершаются через `a0` (0 — PASS), без libc; сборка —
 `sim/build_bpu_tests.sh`. Архитектурная проверка — строгий lock-step против независимой
 ISS: по умолчанию full-trap режим (все записи, handler-поток, trap-записи, точная длина,
@@ -49,8 +49,8 @@ memory image 1 MiB; legacy envelope — `FULL_TRAPS=0`); см. [scripts](./tb/sc
 
 ## Directed-тесты закрытия покрытия M2/M6 (добавлены в этом цикле)
 
-13 новых программ (`scr1/sim/tests/bpu/`, сборка тем же `build_bpu_tests.sh`; всего 41
-тест с учётом `bpu_stress`). Все 13 PASS в core UVM (`UVM_ERROR/UVM_FATAL=0`,
+13 новых программ (`scr1/sim/tests/bpu/`, сборка тем же `build_bpu_tests.sh`; на тот момент
+всего 41 тест с учётом `bpu_stress`). Все 13 PASS в core UVM (`UVM_ERROR/UVM_FATAL=0`,
 `BPU_SVA_SUMMARY CORE failures=0`, `sb_l2 0 mismatches`) и **все 13/13 PASS в L2 full-trap**
 (включая три misaligned: по 1 trap-record, handler-поток и memory image сравниваются).
 В core UVM misaligned запускаются с opt-in `+SB_ALLOW_DUT_TRAP` (компактный DPI-ISS
@@ -69,11 +69,36 @@ memory image 1 MiB; legacy envelope — `FULL_TRAPS=0`); см. [scripts](./tb/sc
 | `bpu_trap_misalign_other` | `lw t0,1(sp)`; `mcause==4`, `mtval[1:0]!=2`; `+SB_ALLOW_DUT_TRAP`; L2 full-trap PASS | CG-12 `misaligned.other` |
 | `bpu_trap_store_misalign` | `sw t0,1(sp)`; `mcause==6`, `mtval[1:0]!=2`; `+SB_ALLOW_DUT_TRAP` | CG-12 `misaligned.other` (store-путь) |
 | `bpu_fencei` | `fence.i` без исключения; `a0=0` | CG-12 `trap_kind.fence_i`, CG-06 `reason=flush` |
-| `bpu_reset_trained` | один взятый `beqz`, затем 480 NOP; TB-хук `+MID_RESET_AT_CYCLE=100 +MID_RESET_LEN=4` сбрасывает ядро в mid-run; self-check `a0=0` (2 прохода) | CG-11 warm × mid, `state_before=trained`, `after=clean/x_free`, `x_free` |
-| `bpu_reset_steered` | цикл `bnez` 120 итераций (BTB/BHT-обучение + early steer); `+MID_RESET_AT_CYCLE=80 +MID_RESET_LEN=4`; self-check `a0=0` | CG-11 warm × mid, `state_before=steered`, `after=clean/x_free`; 299 инструкций, 530 циклов |
+| `bpu_reset_trained` (special-прогон `bpu_reset_trained_mid`) | один взятый `beqz`, затем 480 NOP; TB-хук `+MID_RESET_AT_CYCLE=100 +MID_RESET_LEN=4` сбрасывает ядро в mid-run; plain-прогон также входит в default; self-check `a0=0` (2 прохода) | CG-11 warm × mid, `state_before=trained`, `after=clean/x_free`, `x_free` |
+| `bpu_reset_steered` (special-прогон `bpu_reset_steered_mid`) | цикл `bnez` 120 итераций (BTB/BHT-обучение + early steer); `+MID_RESET_AT_CYCLE=80 +MID_RESET_LEN=4`; plain-прогон также входит в default; self-check `a0=0` | CG-11 warm × mid, `state_before=steered`, `after=clean/x_free`; 299 инструкций, 530 циклов |
+
+## Directed-тесты второго цикла закрытия покрытия (7 новых; всего 48 тестов)
+
+7 новых программ (`scr1/sim/tests/bpu/`; всего 48 hex = 36 рукописных + 12 random).
+Все 7 PASS в core UVM (`UVM_ERROR/UVM_FATAL=0`, `BPU_SVA_SUMMARY CORE failures=0`,
+`sb_l2 0 mismatches`) и **7/7 PASS в L2 full-trap** (0 mismatches, memory image 1 MiB
+идентичен; включая `bpu_redirect_prio` и `bpu_trap_p2` — по 1 trap-record).
+L2 полный: **48/48 PASS**; sweep 6×48 = **288/288 PASS**; ISA 56/56 PASS.
+
+| Тест | Конкретные условия | Профиль / что проверяется |
+|---|---|---|
+| `bpu_alias_mix` (+`.ld`) | 5 взятых условных ветвей на `0x8000/0x8400/0x8800/0x8C00/0x9000`: общий BTB-индекс `pc[9:2]=0`, но BHT-индексы `0` (bit10=0: A,B,C) и `0x200` (bit10=1: X,D); порядок исполнения X,A,B,X,C,X,D (X трижды — модель сэмплирует *retiring* сайт, поэтому уникальный BHT-сайт должен ретириться после роста BTB-счётчика); self-check `s0=7, a0=0` | CG-07 `x_bht_n_btb_n`: закрыты все 5 remaining (`n1×{n3,n4plus}`, `n2×{n3,n4plus}`, `n3_4×n4plus`); 96 инструкций, 147 циклов; инкрементально закрыто 10/16 бинов cross (6 structural — proposed waivers) |
+| `bpu_jalr_static` | `jalr x0, t1, 0` (класс `jalr`, rd=x0, rs1=t1, не return) с одной статической целью, один и тот же PC исполнен дважды; 1-й раз IBTB miss → indirect mispredict, 2-й — IBTB hit с верной целью → mispredict none; self-check `s0=2, a0=0` | CG-03 `x_class_mispred: jalr×none`; 71 инструкция, 109 циклов; IBTB hit=1 |
+| `bpu_wrong_path_ras` | одно слово: low-half `c.beqz s0, after` (s0=0 → taken; BTFN forward NT → direction mispredict) + high-half `c.jal wrong_fn` (call на неверном пути); c.jal head-consume в такте redirect'а; self-check `s0=1, a0=0` (wrong_fn не исполняется); negative/наблюдательный тест | CG-05 `cp_wrong_path_update`: **не достижим** в этой интеграции — см. proposed waiver; тест подтверждает гейтирование `ras_push & ~exu_redirect` (RAS-событий 1 = только `crt call main`) |
+| `bpu_rvclo_odd` | low-half `c.bnez s1, odd_tgt` (слово `pre_w` — RVI nop, затем `w` word-aligned RVC low half) с целью `odd_tgt = word+2` (target[1]=1); первый проход обучает BTB (rvclo=1, target odd) и BHT; возврат на `pre_w` делает выборку `w` последовательной (pc_new_req=0) → BTB steer с `btb_target[1]=1`, целевое слово входит с high half (`entered_high=1`); self-check `s0=2, a0=0` | **BPU-A-035 directed gap закрыт**: `A035[unaligned]=1`, `A035` hits=4/fails=0; CG-04 rvclo steer/commit; 79 инструкций, 112 циклов |
+| `bpu_misfetch_rvi` (+`.ld`) | overlapping-слово `0x2000` (то же `0xE00900E3`): low half — RVI `beq s2,x0,-512` (T), high half — RVC `c.bnez s0,+2` (A, taken при s0=1); фаза 1 вход на `0x2002` (entered_high=1) обучает BTB safe=1, `bht_index=(0x2002>>1)` (bit1=1, BHT[1]=taken), target=0x2004; NT-ветвь на `0x3000` (BHT index 0) выставляет BHT[0]=valid-NT; фаза 2 через `pre_w=0x1FFC` (NOP) → последовательная выборка `0x2000`, BTB hit + fetch-side BHT[1]=taken → safe steer; head T (RVI, `pc[1]=0`) с head-side BHT[0]=NT → `bp_steer_misfetch`, redirect на seq `0x2004`; `s2=1` делает T архитектурно not-taken (DUT и ISS согласны); self-check `s1=2, a0=0` | CG-02 `cond_rvi×steer_misfetch`; CG-06 `steer_misfetch×p0`; BPU-A-016 hits=1; 82 инструкции, 116 циклов |
+| `bpu_redirect_prio` | (1) `fence.i` + сразу `j` (predicted-taken head) → `flush×exu_and_bpu`; (2) `jalr x0,x1,0` (ret, осушает RAS) затем `c.jr x1` при **пустом RAS** (predicted NT, actual taken → mispredict `return_m`) + `c.j` в старшей половине того же слова (predicted-taken head в такте redirect'а) → `exu_ret×exu_and_bpu`; (3) aligned `ecall` + сразу `j` → `trap×exu_and_bpu`; `handle_trap` проверяет `mcause==11`/`mepc`, ставит `mepc=trap1_cont`, возвращает `ret` → `trap_entry` делает `mret`; self-check `s0=3, a0=0` | CG-06 `x_reason_prio`: `exu_ret/trap/flush × exu_and_bpu`; CG-12 trap; 68 инструкций, 258 циклов, 1 trap-record |
+| `bpu_trap_p2` | `ecall` в старшей половине слова (после `c.nop`; `pc[1]=1`), `handle_trap` проверяет `mcause==11` и `mepc==trap_site`, ставит `mepc=trap_cont` (aligned), `ret` → `mret`; self-check `s0=1, a0=0` | CG-06 `x_reason_pcoff: trap×p2` (источник trap на PC+2, вектор `0x1C0` word-aligned); 58 инструкций core (144 L2), 238 циклов, 1 trap-record |
 
 Хуки core UVM (по умолчанию выключены, существующие прогоны не меняются):
 `+MID_RESET_AT_CYCLE=<n>` / `+MID_RESET_LEN=<n>` (mid-run reset, `tb_top`, sb_l2 уже
-перезапускает ISS-окно на каждом reset), `+IMEM_STALL=<hex>` / `+DMEM_STALL=<hex>`
+перезапускает ISS-окно на каждом reset), **`+LATE_RESET_AT_END`** (новый, CG-11 `late`:
+`tb_top` ждёт архитектурный retire `SIM_EXIT` (PC `0xF8`), через `+LATE_RESET_DELAY`
+(8) тактов сбрасывает ядро на `+MID_RESET_LEN` (4) такта и отпускает; `bpu_uvm_pkg`
+удерживает objection до завершения повторного прогона; `bp_cov_pkg` выставляет
+`prog_done` по retire с PC `0xF8`; специальные прогоны default-run:
+`bpu_late_trained=bpu_fencei:LATE_RESET_AT_END` (state_before=trained) и
+`bpu_late_steered=bpu_safe:LATE_RESET_AT_END` (steered) — оба PASS, 0 mismatches, SVA 0;
+`late×clean` структурно недостижим — см. proposed waiver), `+IMEM_STALL=<hex>` / `+DMEM_STALL=<hex>`
 (паттерны wait-state AHB-модели), `+SB_ALLOW_DUT_TRAP` (negative-тесты, где упрощённый
 ISS не моделирует исключение; проверяется trap tail до `SIM_EXIT` и `a0==0`).

@@ -338,7 +338,17 @@ package bpu_uvm_pkg;
                 `uvm_info("TEST", $sformatf("program words driven: %0d", e.prog.drv.n_written), UVM_LOW)
             end
             fork
-                begin wait (e.sb.done); end
+                begin
+                    wait (e.sb.done);
+                    // +LATE_RESET_AT_END (CG-11 late): tb_top asserts a reset after the
+                    // first SIM_EXIT and the program re-runs; keep the objection until
+                    // the post-reset run completes so the reset event is sampled.
+                    if ($test$plusargs("LATE_RESET_AT_END")) begin
+                        wait (e.sb.vif.rst_n === 1'b0);
+                        wait (e.sb.vif.rst_n === 1'b1);
+                        wait (e.sb.done === 1'b1);
+                    end
+                end
                 begin #(timeout_ns * 1ns); end
             join_any
             if (e.sb.n_err == 0 && e.sb.done)

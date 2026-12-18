@@ -110,7 +110,7 @@ hits/fails).
 | BPU-A-032 | L1 `bp_assertions.sv`: `bp.ibtb_upd_*`, `state.ibtb_*`; ядро: `ibtb_upd_*`, `instret`, `jump_req`, `sum2_op`, `exu_exc_req`, `exu_pc`, `jb_new_pc` | L1: обновление только по импульсу train; ровно одна запись с индексом/тегом/целью. Ядро: источник — завершённый косвенный переход (jalr/c.jr/c.jalr, без trap), PC call-site и разрешённая цель | SVA (L1 2 свойства; ядро 3 свойства) | `cp_bpu_a_032` + `cov_l1[32]`/`cov_c[32]`, ind_upd | L1 1/0, 2/0; ядро 2/0; 2/0; 2/0; 14/0 |
 | BPU-A-033 | Ядро: независимый декод `head_instr` (return/indirect/direct), `ras_predict_vd`, `ibtb_predict_vd`, `ras_valid/top`, `ibtb_hit/target`, `bp_any_taken/target`, `bp_redirect_req`, `btf_taken/pc` | Приоритет источников: RAS для return (бьёт IBTB даже при его попадании); IBTB только для не-return indirect hit; direct — BTFN/BHT; для не-управляющих инструкций нет предсказания/редиректа | SVA (7 свойств) | `cp_bpu_a_033` + `cov_c[33]`, ras/ibtb/direct/nonctrl | 670/0; 670/0; 870/0; 126/0 (ibtb=5 в ibtb) |
 | BPU-A-034 | Ядро: `btb_straddle_arm`, `btb_hit/safe/rvclo/is_cond`, `bht_valid2/taken2`, `handshake`, `fsm_fetch`, `pc_new_req_i2`, `straddle_pend/tgt/unal`, `straddle_apply`, `fetch_pc`, `entered_high`, `straddle_tgt_unal_resp`, `new_pc_unaligned` | Arm только для класса rvi_unaligned (`~safe & ~rvclo`) с dir gate/handshake/no redirect; pending применяется на следующем handshake к сохранённой цели; флаг выравнивания (target[1]) попадает в `entered_high`/`new_pc_unaligned` | SVA (8 свойств) | `cp_bpu_a_034` + `cov_c[34]`, unaligned | safe 0; rvclo 0; straddle 398/0; ibtb 20/0 (unaligned=10) |
-| BPU-A-035 | Ядро: `btb_steer_req`, `btb_rvclo_fetch`, `btb_hit`, `entered_high`, `handshake`, `fsm_fetch`, `pc_new_req_i2`, `bp_rvclo_pos/squash`, `q_steered_rvclo_head`, `head_rvc/pc`, `new_pc_unaligned`, `steer_unal_resp` | RVC-low steer только при `~entered_high` и отсутствии EXU-редиректа; маркировка по половинам корректна (high-half не коммитится); флаг выравнивания цели попадает в `entered_high`/`new_pc_unaligned` | SVA (5 свойств) | `cp_bpu_a_035` + `cov_c[35]`, unaligned/squash | rvclo 200/0; в rand1/3/4/5/6 `unaligned>0`; rand2 = 0 |
+| BPU-A-035 | Ядро: `btb_steer_req`, `btb_rvclo_fetch`, `btb_hit`, `entered_high`, `handshake`, `fsm_fetch`, `pc_new_req_i2`, `bp_rvclo_pos/squash`, `q_steered_rvclo_head`, `head_rvc/pc`, `new_pc_unaligned`, `steer_unal_resp` | RVC-low steer только при `~entered_high` и отсутствии EXU-редиректа; маркировка по половинам корректна (high-half не коммитится); флаг выравнивания цели попадает в `entered_high`/`new_pc_unaligned` | SVA (5 свойств) | `cp_bpu_a_035` + `cov_c[35]`, unaligned/squash | rvclo 200/0; **`bpu_rvclo_odd` 4/0 (`A035[unaligned]=1`, squash=3, target[1]=1)**; rand1/3/4/5/6 `unaligned>0`; rand2 = 0 |
 | BPU-A-036 | Ядро: `bp_rvclo_squash`, `bp_straddle_squash`, `bp_steer_commit`, `bp_rvclo_pos`, `bp_straddle_pos`, `q_rd_vd`, `q_rd_squash*`, `q_rptr/next`, `q_flush_req`, `head_pc/rvc`, `btf_pc` | rvc_low commit сдвигает rptr на +2 полуслова, straddle — на +3; squash только для взятой ветви нужного класса/половины; следующий head = цель ветви (не пропущенная половина); нет одновременных squash | SVA (7 свойств; при совпадении EXU-редиректа flush имеет приоритет, squash-сигналы игнорируются) | `cp_bpu_a_036` + `cov_c[36]`, rvclo/straddle | rvclo 198/0; straddle 198/0; ibtb 5/0 |
 
 ## Результаты обязательных прогонов (xsim 2023.2)
@@ -180,6 +180,9 @@ done
 Дополнительные прогоны (не входят в обязательный набор, использованы для покрытия
 редких сценариев): `bpu_entered_high`, `bpu_bht_weak`, `bpu_btb_alias`, `bpu_ras`,
 `bpu_indirect`, `bpu_rvc_loop`, `bpu_midword`, `bpu_rand1..6` — все PASS, SVA failures=0.
+Directed `bpu_rvclo_odd` (нечётная цель rvc_low): PASS, SVA failures=0,
+`BPU_SVA_DETAIL CORE ... A035[unaligned=1 squash=3] ... A036[rvclo=3 ...]` — **A-035
+directed gap закрыт** (ранее `A035[unaligned]=0` во всех directed).
 Из деталей: `A017.conflict` (EXU-редирект одновременно с предсказательным событием)
 наблюдался в `bpu_bht_weak` (2), `bpu_btb_alias` (1), `bpu_indirect` (1), `bpu_rand1/3/6` (1);
 `A029.conflict` — в `bpu_indirect` (22), `bpu_rvc_loop` (3999); `A034.unaligned` —
@@ -230,8 +233,11 @@ RTL в `<repo-root>/pvo_verif_bpd` не менялся; мутации внос�
 8. `bpu_stress` не завершается за отведённый core-окружением таймаут (500 µs по умолчанию;
    см. выше) — не связано с SVA; в L2 stress проходит (302 576 инструкций). Для core UVM
    нужен увеличенный `TEST_TIMEOUT_NS`; coverage-регрессия `run_cov.sh` исключает stress.
-9. **BPU-A-035 (target[1]=1 / unaligned)**: в directed `bpu_rvclo`/`bpu_safe`/`bpu_misfetch`
-   `A035[unaligned=0]`; нечётная цель наблюдается в random (`bpu_rand1/3/4/5/6`, включая
-   `bpu_misfetch` с target 0x2002 — см. `A035[unaligned=0]` в его логе, т.к. rvclo-класс
-   там не активен). Отдельный directed rvclo с нечётной целью — остаток (низкий приоритет;
-   random-покрытие есть, `rand2=0` в доке исправлено).
+9. **BPU-A-035 (target[1]=1 / unaligned)**: directed gap **закрыт** тестом
+   `bpu_rvclo_odd`: low-half `c.bnez` → цель `word+2` (target[1]=1), BTB-entry rvclo=1;
+   на последовательной выборке слова steer срабатывает с `btb_target[1]=1`, цель входит
+   в high half (`entered_high=1`), `A035[unaligned]=1`, `fails=0` (5 SVA-свойств A-035
+   активны, `A036[rvclo]`=3). Ранее было `A035[unaligned]=0` в `bpu_rvclo`/`bpu_safe`/
+   `bpu_misfetch`; random (`bpu_rand1/3/4/5/6`) также даёт `unaligned>0` (rand2=0).
+   Остаётся только **A-028 hold-ветка** (`req_no_ack=0`, вакуумна: core TB всегда
+   отвечает ack; `+IMEM_STALL` в xsim дедлочит AHB-модель).

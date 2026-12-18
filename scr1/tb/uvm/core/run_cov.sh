@@ -56,17 +56,24 @@ fi
 # Tests that need extra plusargs (replacing their plain run).
 SPECIALS=(
   "bpu_ras_dmemwait=bpu_ras:DMEM_STALL=1"
-  "bpu_reset_trained=bpu_reset_trained:MID_RESET_AT_CYCLE=100,MID_RESET_LEN=4"
-  "bpu_reset_steered=bpu_reset_steered:MID_RESET_AT_CYCLE=80,MID_RESET_LEN=4"
+  "bpu_reset_trained_mid=bpu_reset_trained:MID_RESET_AT_CYCLE=100,MID_RESET_LEN=4"
+  "bpu_reset_steered_mid=bpu_reset_steered:MID_RESET_AT_CYCLE=80,MID_RESET_LEN=4"
   "bpu_reset_early=bpu_safe:MID_RESET_AT_CYCLE=8,MID_RESET_LEN=4"
   "bpu_reset_midclean=bpu_safe:MID_RESET_AT_CYCLE=20,MID_RESET_LEN=4"
   "bpu_trap_misalign_t2=bpu_trap_misalign_t2:SB_ALLOW_DUT_TRAP"
   "bpu_trap_misalign_other=bpu_trap_misalign_other:SB_ALLOW_DUT_TRAP"
   "bpu_trap_store_misalign=bpu_trap_store_misalign:SB_ALLOW_DUT_TRAP"
+  "bpu_late_trained=bpu_fencei:LATE_RESET_AT_END"
+  "bpu_late_steered=bpu_safe:LATE_RESET_AT_END"
 )
+# Tests whose hex is also run in the plain loop (the special entry is an ADDITIONAL
+# run, not a replacement).  Negative misaligned tests need +SB_ALLOW_DUT_TRAP and so
+# are special-only.
+PLAIN_ALSO=" bpu_safe bpu_ras bpu_reset_trained bpu_reset_steered bpu_fencei "
 SPECIAL_TESTS=""
 for s in "${SPECIALS[@]}"; do
   t=${s#*=}; t=${t%%:*}
+  case "$PLAIN_ALSO" in *" $t "*) continue ;; esac
   [ -f "$TESTS_DIR/$t.hex" ] && SPECIAL_TESTS="$SPECIAL_TESTS $t"
 done
 for s in ${COV_EXTRA_RUNS:-}; do SPECIALS+=("$s"); done
