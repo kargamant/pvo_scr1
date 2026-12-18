@@ -162,7 +162,7 @@ gated benign, в core на нормальном исполнении `head_instr
 ## 3. Результаты
 
 Все прогоны — xsim 2023.2, 4-state, all-on default build (CFG-01/CFG-14 params).
-Сборка core финального sweep привязана к commit `9232b25` (см. §6.5).
+Сборка core финального sweep привязана к commit `5312897` (см. §6.5).
 
 ### 3.1 L1 X-injection bench (`tb_bp_x_leaf`)
 
@@ -204,7 +204,7 @@ per-run `xsim.dir` snapshot + plusarg-гейт по `# xsim` command line, commi
   gated-benign X наблюдён на BTB 105 168 и IBTB 131 377 тактах, BTFN в core — 0
   (в нормальном исполнении `head_instr` известен; gated BTFN-X проверен в L1).
 
-Выборочно (полные строки — в `/tmp/x4/summary.txt`):
+Выборочно (полные строки — в `/tmp/x4_fix/summary.txt`):
 
 | Прогон | Инстр. | Такты | X-проверок | xfail | inj_cycles | inj BHT/BTB/IBTB/RAS | gated BTB/IBTB |
 |---|---|---|---|---|---|---|
@@ -224,9 +224,9 @@ per-run `xsim.dir` snapshot + plusarg-гейт по `# xsim` command line, commi
 | `bpu_trap_misalign_t2` (50 trap-tail) | 55 | 161 | 1 355 | 0 | 163 | 159/156/163/161 | 161/161 |
 | `bpu_wrong_path_ras` | 65 | 90 | 753 | 0 | 92 | 89/85/92/91 | 90/90 |
 
-Во всех строках `inject=1`, SVA failures=0, 0 mismatches. Все остальные 44 прогона
-(включая `bpu_rand1..12`, `bpu_rvclo*`, `bpu_straddle`, `bpu_ibtb`, `bpu_trap_*`,
-`bpu_reset_steered*`, reset/late-reset специальные) — PASS с теми же гейтами.
+Во всех строках `inject=1`, SVA failures=0, 0 mismatches. Все остальные 39 прогонов
+(54 − 15 строк таблицы; включая `bpu_rand1..12`, `bpu_rvclo*`, `bpu_straddle`, `bpu_ibtb`,
+`bpu_trap_*`, `bpu_reset_steered*`, reset/late-reset специальные) — PASS с теми же гейтами.
 
 ### 3.3 Baseline без инъекции (X-монитор активен)
 
@@ -305,8 +305,8 @@ L2/ISA-наборы (48/56) полностью в этой задаче не п�
 | **CFG-14** (4-state X run, all on) | **Закрыто для all-on 4-state прогона + X-монитора**: 54/54 PASS (47/48 тестов; `bpu_stress` исключён), X monitor `xfail=0` | `bpu_stress` (таймаут core UVM); 4-state других CFG; formal 4-state |
 | **TP-057** (X-propagation: no X на выходах; gated X benign) | **Закрыто на уровне 4-state симуляции**: A-001..004, RM-01 knownness, strict 4-state scoreboard, X-монитор (0 X на валидных/архитектурных выходах); gated X (BTB/IBTB payload при `hit=0`, BTFN target при `vd=0`) продемонстрирован и benign | Формальное доказательство X-propagation (FV-012 4-state) — открыто (M4) |
 
-Не закрывается этой работой: C31 (interrupts), B10 (trace replay), A-028 I-side
-wait-state, формальные 4-state/unbounded-утверждения. T-B01/T-B09 (reset/X-free на L1)
+Не закрывается этой работой: C31 (interrupts), B10 (trace replay), формальные
+4-state/unbounded-утверждения; A-028/I-side wait-state закрыты в `1d5d84d` (вне X-sweep). T-B01/T-B09 (reset/X-free на L1)
 подтверждаются прогонами `bp_smoke`/`bp_sva_directed` и X-bench’ем (reset с X).
 
 ## 6. Команды и артефакты

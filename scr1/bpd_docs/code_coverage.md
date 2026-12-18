@@ -121,8 +121,9 @@ version/flag workaround; neither was run here.
 counts and hits are **exactly unchanged** — the new tests did not cover any
 previously uncovered line/branch/expr point (`uncovered.txt` sha256 identical). Only
 toggle increased: +150 all-points (19400→19550), +137 RTL (18368→18505 — measured before the
-TB AHB model copy `1d5d84d` moved `scr1_memory_tb_ahb.sv` out of `scr1/src/**`; at HEAD the
-RTL-only row above is 1058/1711, 1083/1967, 1692/2549, 17638/33636, verified by reviewer-8), and +74
+TB AHB copy `1d5d84d` was built instead of `scr1/src/tb/scr1_memory_tb_ahb.sv`; source remains
+in `scr1/src/tb/` but is no longer instrumented; at HEAD the RTL-only row above is
+1058/1711, 1083/1967, 1692/2549, 17638/33636, verified by reviewer-8), and +74
 in the §5.3 scope (6498→6572: BPU +28, IFU +22, EXU +24), from higher PC/target/tag
 bit activity. The whole-SoC line/branch/toggle numbers are low because the 104
 BPU/ISA tests do not exercise TCM, debug subsystem (DM/TAPC/SCU), timers/IPIC, full

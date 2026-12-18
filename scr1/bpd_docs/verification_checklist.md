@@ -107,7 +107,7 @@ waivers не одобрены, остальные CG и общий remaining н�
 | Пункт | Кол-во / статус | Кто утверждает | Evidence |
 |---|---|---|---|
 | Proposed functional waivers | **137** (134 + 3 structural CG-09 cross), не одобрены | verification lead + design owner (§5.5/§12.3) | [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md) |
-| Remaining functional bins | **159** default 56-прогон (CG-02 3, 03 3, 04 5, 06 11, 08 3, 09 19, 10 119, 12 2; CG-01/05/07/11 — 0); CG-09 config-matrix merged: 0 reachable remaining (3 structural → proposed waivers) | lead / тестировщики | [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md) |
+| Remaining functional bins | **159** default 56-прогон (CG-02 3, 03 3, 04 3, 06 11, 08 1, 09 19, 10 119, 12 0; CG-01/05/07/11/12 — 0); CG-09 config-matrix merged: 0 reachable remaining (3 structural → proposed waivers) | lead / тестировщики | [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md) |
 | Code-coverage exclusions/waivers | не оформлены/не утверждены | lead + design owner | [`code_coverage.md`](code_coverage.md) |
 | CFG-12 queue-2 performance limitation | waiver candidate, не одобрен | lead + design owner | [`config_matrix.md`](config_matrix.md) §3.5 |
 | CO-01 owner approval | **pending** | project owner | [`verification_plan.md`](verification_plan.md) §0.2.1 |

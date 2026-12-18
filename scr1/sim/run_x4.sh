@@ -33,6 +33,8 @@
 #             that hex with extra plusargs; bpu_stress is only allowed explicitly/--include-stress).
 #   --reuse : reuse an existing core build in <out-base>/uvm without rebuilding (build
 #             stamp must match the current verification commit or ALLOW_COMMIT_MISMATCH=1).
+#   out-base must be under /tmp/x4* or */x4* (guard below; default /tmp/x4).  TESTS_DIR
+#   must already contain the hex images (run build_bpu_tests.sh first).
 #
 # Environment: VIVADO_SETTINGS (default /home/toast/Vivado_2023/Vivado/2023.2/settings64.sh),
 #              TESTS_DIR (default scr1/build/bpu_tests), JOBS, X4_TIMEOUT_S.
@@ -295,11 +297,18 @@ write_plan() {
     else
         build_default_list >> "$OUT_BASE/tests.list"
     fi
+    local dup
+    dup=$(awk '{print $1}' "$OUT_BASE/tests.list" | sort | uniq -d)
+    [ -z "$dup" ] || { echo "run_x4: duplicate labels in --tests: $dup" >&2; return 1; }
     local n; n=$(wc -l < "$OUT_BASE/tests.list")
     echo "run_x4: core plan $n runs (list: $OUT_BASE/tests.list)"
 }
 
 run_core() {
+    if ! ls "$TESTS_DIR"/*.hex >/dev/null 2>&1; then
+        echo "run_x4: no test hex in $TESTS_DIR (run build_bpu_tests.sh first)" >&2
+        return 2
+    fi
     if [ ! -d "$CORE_OUT/xsim.dir" ]; then echo "run_x4: no core build in $CORE_OUT" >&2; return 1; fi
     local build_commit; build_commit=$(cat "$COMMIT_STAMP" 2>/dev/null || echo unknown)
     if [ "$build_commit" != "$HEAD" ] && [ "${ALLOW_COMMIT_MISMATCH:-0}" != 1 ]; then

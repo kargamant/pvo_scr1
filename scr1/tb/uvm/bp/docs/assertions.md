@@ -220,7 +220,7 @@ RTL в `<repo-root>/pvo_verif_bpd` не менялся; мутации внос�
    redirect/stop в T+1 легально заменяет непринятый адрес; consequent теперь допускает
    `pc_new_req_i2 || stop_fetch`, иначе требует `req && addr stable`. Результаты: L2 imem
    sweep 6×48 = **288/288 PASS** (и dmem 288/288); core xsim `bpu_safe/ras/misfetch/trap` с
-   `IMEM_STALL=55555555/AAAAAAAA/7FFFFFFF/00000000/1/3` PASS, `req_no_ack>0` (473/471/2/471/14604/7082;
+   `IMEM_STALL=55555555/AAAAAAAA/7FFFFFFF/00000000/1/3` PASS, `req_no_ack>0` (473/473/2/471/14604/7082;
    `bpu_ras` 136, with DMEM=1 124), `A-028 fails=0`; default `FFFFFFFF` бит-в-бит эквивалентен. Ветка **exercised, не вакуумна**.
 4. **BPU-A-026**: проверяется отсутствие архитектурных записей при predictor-only
    активности (EXU пуст) и гейтирование записей валидной инструкцией; атрибуция записи

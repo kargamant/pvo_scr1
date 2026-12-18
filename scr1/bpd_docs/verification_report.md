@@ -36,9 +36,9 @@
 **Что не закрыто и почему.** (1) **M2:** 137 proposed waiver не одобрены (нужен approval lead +
 design owner, §5.5/§12.3), 159 достижимых бинов не закрыты (default 56-прогон; 3 structural
 CG-09 cross перенесены в proposed waivers; config-matrix CG-09 merged 31/34); M2-цель ≥95% по CG-01..07/09/11..13
-не достигнута (CG-01/05/07/11/12/13 — 100% только при waivers; CG-02 96.1%, CG-03 97.5% — при waivers;
-CG-04 95.5%, CG-08 97.3%, CG-06 88.9%, CG-09 38.7% default-run / 91.2% config-matrix
-merged (31/34; 3 structural proposed waivers, не одобрены)).
+не достигнута (CG-01/05/07/11/13 — 100% при waivers; CG-12 — 13/13=100% без waivers; CG-02 96.1%,
+CG-03 97.5%, CG-04 95.5% — при waivers; CG-08 97.3%; CG-06 88.9%, CG-09 38.7% default-run /
+91.2% config-matrix merged (31/34; 3 structural proposed waivers, не одобрены)).
 (2) **M4:** FV-010 реализован как **bounded PASS** (EXU harness, BMC depth 4/5; covers 29/29;
 5/5 мутаций; k-induction не индуктивен — не unbounded); EXU-сторона FV-009/F-018/F-019 —
 bounded. Остаются: default BHT 1024/BTB 256/IBTB 64 не доказаны (таймауты z3); IFU только
@@ -564,8 +564,7 @@ OI-09 future; exit criteria §7.2 не выполнены; **sign-off не ре�
 
 ### 6.4 CG, SVA, FV → evidence
 
-- **CG-01..13:** покрытие/adjusted/remaining — таблица §4.2.1. Статусы: CG-01/13 — 100% только при 8 proposed waivers; CG-03/05 — ≥95% при 66 waivers; CG-02/06/07/09/10 — <95% (CG-02 96.1%/03 97.5%/04 95.5% при waivers; CG-08 97.3%, CG-12 100%); CG-10 12.5% — M5 partial; CG-09 M6 config-matrix merged = 31/34 (3 structural
-proposed waivers; default-run 12/34). Первичные тесты и обоснования — [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md).
+- **CG-01..13:** покрытие/adjusted/remaining — таблица §4.2.1. Статусы: CG-01/05/07/11/13 — 100% только при waivers (5/8/6/5/3); **CG-12 — 13/13 = 100% без waivers**; CG-02 96.1% (15 waivers), CG-03 97.5% (59), CG-04 95.5% (8), CG-08 97.3% (2, вне M2) — ≥95% при waivers; CG-06 88.9% (23) — <95%; CG-10 12.5% — M5 partial; CG-09 default-run 38.7%, M6 config-matrix merged 31/34 (91.2%, 31/31 при 3 structural proposed waivers); default-run 12/34. Первичные тесты и обоснования — [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md).
 - **SVA BPU-A-001..036:** 36/36 ID, 0 failures; L1 A-001..011/019/031/032 (`bp_assertions.sv`), core A-012..018/020..030/032..036 (`bp_core_assertions.sv`); A-016 hits=1; A-028 hold-ветка exercised (`req_no_ack>0`, fails=0; свойство исправлено: next-cycle redirect/stop легален); A-035 directed gap закрыт (`bpu_rvclo_odd`, `unaligned=1`); L1 `bp_smoke` PASS; cover fallback; мутации — [`assertions.md`](../tb/uvm/bp/docs/assertions.md).
 - **FV-001..014:** FV-001/002 BHT, FV-003/004/005 BTB, FV-006 RAS, FV-013 IBTB — PROVEN unbounded; FV-007/008/009(IFU)/011/014 IFU — BOUNDED PASS d6..10; FV-010 + EXU-side FV-009/F-018/F-019 — BOUNDED PASS d4/5; FV-012 partial (leaf + IFU/EXU reset); covers 39/39 + 13/13 + 29/29, мутации 4/4 + 5/5; default sizes/4-state/FV-016/F-014 safe-class open — §4.4 и [`formal/REPORT.md`](formal/REPORT.md).
 
@@ -705,7 +704,7 @@ cd scr1/bpd_docs/formal && ./run_formal.sh
 | Formal engineer | — | — | **Pending** (M4 disposition) |
 
 **Заявление.** Отчёт подготовлен verification lead и фиксирует фактические результаты на
-baseline `bpd@8b25359` / verification data commit `914889b` (M6 re-run `9232b25`; I-side `1d5d84d`; X-sweep fix `5312897`; formal EXU `e733db5`; M7 sync `d7f4411`, 2026-12-18). Он **не является
+baseline `bpd@8b25359` / verification data commit `914889b` (M6 re-run `9232b25`; I-side `1d5d84d`; X-sweep fix `5312897`; formal EXU `e733db5`; M7 sync `d7f4411`/`7ec692e`; 2026-12-18). Он **не является
 sign-off** и не может использоваться как подтверждение готовности релиза: M2, M4, M6, M7
 открыты; M3 и M5 закрыты не полностью/с оговорками; CO-01 owner sign-off отсутствует;
 137 proposed waiver не одобрены; 159 бинов coverage не закрыты (default 56-прогон; CG-09
