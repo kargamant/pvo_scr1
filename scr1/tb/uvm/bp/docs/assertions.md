@@ -269,3 +269,14 @@ RTL в `<repo-root>/pvo_verif_bpd` не менялся; мутации внос�
     `bpu_entered_high`. До этого «36/36 SVA fail-free» не означает отсутствие дефекта; регрессия —
     `bpu_overlap_rvi` с I-side wait (`imem 327/330`; 54/55 ×6 = 324/324; affected tests =
     `bpu_overlap_rvi` only).
+
+11. **D-02/OI-13 (OPEN, S2/S1) — SMC + `fence.i` stale BTB target:** существующие 36 SVA
+    (включая A-017/A-025/A-033/A-034/A-035/A-036) не ловят уход fetch на старую BTB-цель после
+    легального `sw`+`fence.i`: direct JAL/ветвь/RVC-low исполняют stale-инструкцию под shadow PC
+    новой цели, при этом `bp_mispredict` direction-only (EXU не сравнивает BTB target — FV-016
+    limitation). Подтверждено `bpu_smc_btb` (`/tmp/smc_diag`): CFG-01/06/15-03/15-21/15-22 L2 FAIL,
+    CFG-02 PASS. После RTL-фикса (flush/invalidate BTB на `fence.i` **или** EXU target compare)
+    добавить SVA (BTB invalid после `fence.i` / target-mismatch redirect) и регрессию
+    `bpu_smc_btb*`; до решения owner диагностические тесты в default не входят. SMC в scope
+    (ISA `fence_i` self-modifying); SMC-прототип `bpu_smc_rvc_p1` не интегрирован (709/962,
+    137/116; зависит от stale BTB).
