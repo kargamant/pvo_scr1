@@ -28,6 +28,11 @@
 //             wfi_run2halt | fetch_pbuf (pbuf off by A-env-4), so it is the WFI
 //             run->halt pulse; while halted the EXU queue barrier keeps
 //             idu2ifu_rdy_i=0 and fetch resumes only via an EXU new-PC redirect.
+//   A-env-7 : EXU->IFU training coherence with the consumed instruction stream:
+//             BTB/IBTB training pulses refer to a recently consumed instruction
+//             (last HIST=6) with matching PC, and for BTB a matching target
+//             (BPU predictor target = actual JAL/branch target) and class flags.
+//             Excludes incoherent training (wrong target / phantom PC).
 // All other inputs (IMEM data/ack/response, IDU ready outside halt, EXU
 // redirect/training ranges) are completely arbitrary every cycle.
 //
@@ -278,6 +283,99 @@ module fv_ifu;
     always @(*) begin
         if (past_valid && rst_n && (stop_hold || pipe2ifu_stop_fetch_i))
             assume (!idu2ifu_rdy_i);
+    end
+
+    // A-env-7: EXU->IFU training coherence with the consumed instruction stream.
+    // In the core, EXU trains on a retired instruction (scr1_pipe_exu.sv:934-957):
+    //   btb_upd_pc = pc_curr_ff, btb_upd_target = jb_new_pc = resolved target,
+    //   safe = ~(pc[1] ^ instr_rvc), rvclo = instr_rvc & ~pc[1],
+    //   is_cond = branch_req;  ibtb: up_dc = pc_curr_ff, target = jb_new_pc.
+    // For a direct JAL/branch jb_new_pc is PC + immediate, i.e. exactly the
+    // IFU predictor target (bp_predict_pc) of the same fetched instruction.
+    // The harness therefore records the last HIST consumed instructions
+    // (pc, predictor target, class) and requires every BTB/IBTB training pulse
+    // to refer to one of them with a matching target/class.  This excludes
+    // incoherent training (e.g. BTB target != actual JAL target at that PC,
+    // or training for a PC that was never fetched/consumed).  Self-modifying
+    // code (stale BTB entry after the instruction word changes) is out of
+    // scope: RISC-V requires fence.i for instruction-stream coherence.
+    localparam int unsigned HIST = 6;
+    logic [HIST-1:0]              h_valid;
+    logic [HIST-1:0][XLEN-1:0]    h_pc;
+    logic [HIST-1:0][XLEN-1:0]    h_pred_pc;
+    logic [HIST-1:0]              h_is_branch;
+    logic [HIST-1:0]              h_is_cond;
+    logic [HIST-1:0]              h_is_ind;
+    logic [HIST-1:0]              h_rvc;
+    integer hk, hi;
+
+    // Instruction decode of the currently presented instruction (for class
+    // flags of the training event); bpred's bp_is_branch covers direct
+    // JAL/branch in RVI and RVC.
+    logic cur_is_cond, cur_is_ind;
+    assign cur_is_cond = !probe_q_head_is_rvc
+                       ? (ifu2idu_instr_o[6:0] == 7'b1100011)
+                       : ((ifu2idu_instr_o[1:0] == 2'b01)
+                          && ((ifu2idu_instr_o[14:12] == 3'b110) || (ifu2idu_instr_o[14:12] == 3'b111)));
+    assign cur_is_ind  = !probe_q_head_is_rvc
+                       ? (ifu2idu_instr_o[6:0] == 7'b1100111)
+                       : ((ifu2idu_instr_o[1:0] == 2'b10) && (ifu2idu_instr_o[14:12] == 3'b100)
+                          && (ifu2idu_instr_o[6:2] == 5'd0) && (ifu2idu_instr_o[11:7] != 5'd0));
+
+    always @(posedge clk) begin
+        if (!rst_n) begin
+            h_valid <= '0;
+        end else begin
+            h_valid <= {h_valid[HIST-2:0], probe_bp_instr_consumed};
+            for (hk = HIST-1; hk > 0; hk = hk - 1) begin
+                h_pc[hk]        <= h_pc[hk-1];
+                h_pred_pc[hk]   <= h_pred_pc[hk-1];
+                h_is_branch[hk] <= h_is_branch[hk-1];
+                h_is_cond[hk]   <= h_is_cond[hk-1];
+                h_is_ind[hk]    <= h_is_ind[hk-1];
+                h_rvc[hk]       <= h_rvc[hk-1];
+            end
+            h_pc[0]        <= probe_ifu_head_pc;
+            h_pred_pc[0]   <= probe_bp_predict_pc;
+            h_is_branch[0] <= probe_bp_is_branch;
+            h_is_cond[0]   <= cur_is_cond;
+            h_is_ind[0]    <= cur_is_ind;
+            h_rvc[0]       <= probe_q_head_is_rvc;
+        end
+    end
+
+    logic btb_train_ok, ibtb_train_ok;
+    always @(*) begin
+        btb_train_ok  = 1'b0;
+        ibtb_train_ok = 1'b0;
+        // same-cycle candidate (conservative: allowed, still coherent)
+        if (probe_bp_instr_consumed && probe_bp_is_branch
+            && (probe_ifu_head_pc == exu2ifu_bp_btb_upd_pc_i)
+            && (probe_bp_predict_pc == exu2ifu_bp_btb_upd_target_i)
+            && (exu2ifu_bp_btb_upd_is_cond_i == cur_is_cond)
+            && (exu2ifu_bp_btb_upd_safe_i == ~(probe_ifu_head_pc[1] ^ probe_q_head_is_rvc))
+            && (exu2ifu_bp_btb_upd_rvclo_i == (probe_q_head_is_rvc && !probe_ifu_head_pc[1])))
+            btb_train_ok = 1'b1;
+        if (probe_bp_instr_consumed && cur_is_ind
+            && (probe_ifu_head_pc == exu2ifu_bp_ibtb_upd_pc_i))
+            ibtb_train_ok = 1'b1;
+        for (hi = 0; hi < HIST; hi = hi + 1) begin
+            if (h_valid[hi] && h_is_branch[hi]
+                && (h_pc[hi] == exu2ifu_bp_btb_upd_pc_i)
+                && (h_pred_pc[hi] == exu2ifu_bp_btb_upd_target_i)
+                && (exu2ifu_bp_btb_upd_is_cond_i == h_is_cond[hi])
+                && (exu2ifu_bp_btb_upd_safe_i == ~(exu2ifu_bp_btb_upd_pc_i[1] ^ h_rvc[hi]))
+                && (exu2ifu_bp_btb_upd_rvclo_i == (h_rvc[hi] && !exu2ifu_bp_btb_upd_pc_i[1])))
+                btb_train_ok = 1'b1;
+            if (h_valid[hi] && h_is_ind[hi] && (h_pc[hi] == exu2ifu_bp_ibtb_upd_pc_i))
+                ibtb_train_ok = 1'b1;
+        end
+    end
+    always @(*) begin
+        if (past_valid && rst_n) begin
+            assume (!exu2ifu_bp_btb_upd_vd_i  || btb_train_ok);
+            assume (!exu2ifu_bp_ibtb_upd_vd_i || ibtb_train_ok);
+        end
     end
 
     // A-env-3: EXU trains only legal branch classes: the "ends on a word

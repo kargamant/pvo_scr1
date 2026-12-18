@@ -99,42 +99,64 @@ Assumptions (all in fv_ifu.sv; REPORT.md section 5):
           redirect (wfi_run_start_ff, exu.sv:802). Formal: after stop_fetch
           pulse and until EXU redirect, assume(!idu2ifu_rdy_i).
 
-TARGET-CONFIG RESULTS (repo_head 84a257765ad8fce2b4eff7b8aea27ba65cd2f854,
-date 2026-12-17T23:15..23:20Z):
-  Build: 580113 B smt2, rc=0; config check: instr_bypass_hits=0,
-  ifu2pipe_imem_txns_pnd_hits=0.
-  DEPTH=6 (steps 0..5): PASSED, 15208 ms; covers 13/13 at depth 8, 16789 ms.
-  DEPTH=7 (steps 0..6): PASSED bounded, 41899 ms; covers 13/13 at depth 10, 19645 ms.
-  DEPTH=8 (steps 0..7): FAILED, 134960 ms at step 7:
-    Assert failed in fv_ifu: harness/fv_ifu.sv:389: assert !(q_ocpd_h > 8).
-    Trace (VCD, 8 steps): head ifu_head_pc=0x68e (bit0=0, bit1=1 — legal odd-half
-    RVI), q_wptr=6, q_rptr=4, q_ocpd_h=2 (2 halfwords in queue),
-    q_steered_straddle_head=1, bp_straddle_squash=1, bp_steer_commit=1,
-    q_rptr_next = 4+3 = 7 while q_wptr_next = 6 (no write);
-    after edge q_rptr=7 > q_wptr=6 => q_ocpd_h = (6-7) mod 16 = 15 > 8.
-    No stop_fetch/pbuf in the trace; EXU redirects are even (e.g. 0x70).
-    OPEN TRIAGE: looks like the same straddle-squash +3 vs 2 queued halfwords
-    pattern as F18, but now in the TARGET config (no bypass, no stop_fetch);
-    not yet confirmed as a defect (needs RTL-owner triage of which halfword is
-    missing and legality of steer-commit on odd-half target + squash).
-  => bounded PASS through depth 7; depth 8 counterexample open.
+TARGET-CONFIG RESULTS (repo_head 84a2577 for A-env-1..6; 81947cd for A-env-7):
+  Build: 617106 B smt2 with A-env-7 (was 580113 B with A-env-1..6); config check:
+  instr_bypass_hits=0, ifu2pipe_imem_txns_pnd_hits=0.
+  With A-env-1..6 (historical, before A-env-7):
+    DEPTH=6 PASSED 15208 ms; DEPTH=7 PASSED 41899 ms; covers 13/13 depth 10 19645 ms.
+    DEPTH=8 FAILED 134960 ms at step 7 (q_ocpd_h > 8) — see DEPTH-8 TRIAGE below.
+  With A-env-1..7 (current):
+    DEPTH=8 (steps 0..7): PASSED bounded, 43845 ms, repo_head 81947cd.
+    DEPTH=9 (steps 0..8): PASSED bounded, 95705 ms, repo_head 81947cd.
+    DEPTH=10 (steps 0..9): PASSED bounded, 215809 ms (WALL=215.81s), repo_head 81947cd.
+    Covers: at depth 8 -> 12/13 in 100812 ms (straddle-commit cover unreached);
+      at depth 10 with 420 s timeout -> 13/13 PASSED in ~301 s (the cover
+      `bp_steer_commit && bp_straddle_squash` was reached at step 9; it needs a
+      loop: consume straddle branch -> BTB training -> branch back to its word
+      -> hit/arm/apply -> commit/squash). With 180 s the cover pass timed out
+      at 12/13. In the updated run_integration.sh COV_TIMEOUT defaults to 420 s.
+    => target config, A-env-1..7: BMC depth 6,7,8,9,10 PASS (bounded), covers 13/13
+       at depth 10; not unbounded.
+
+DEPTH-8 TRIAGE (reviewer-5 analysis verified against cex_d8.vcd; artifact, NOT defect):
+  The depth-8 FAIL obtained before A-env-7 is caused by unconstrained INCOHERENT
+  EXU->IFU training, not by a target-baseline bug:
+   - t=10/15: EXU trains BTB PC=0x74 -> target=0x40004, safe=1.  But the IMEM
+     word at 0x74 is JAL 0x61a000ef with actual target 0x68E; BTFN at head 0x74
+     gives bp_predict_pc=0x68E (t=40).
+   - fetch of word 0x74 (BTB query PC 0x74) hits the bogus entry and steers the
+     next fetch to 0x40004; t=20/25 EXU also "trains" BTB for the never-fetched
+     PC 0x40004 -> target 0x7FC, class straddle (safe=0, rvclo=0), so word
+     0x40004 is flagged straddle.
+   - t=40: head 0x74 commits with bp_steer_commit and sets ifu_head_pc <=
+     bp_predict_pc = 0x68E without flush, while the queued word is 0x40004.
+   - t=50: head 0x68E (bit0=0, bit1=1) has the straddle flag -> bp_straddle_squash,
+     q_rptr_next = 4+3 = 7 while q_wptr_next = 6 (q_wptr=6, q_rptr=4, ocpd=2) ->
+     after edge q_rptr=7 > q_wptr=6, q_ocpd_h=15 > 8.
+  In the core, EXU training target is jb_new_pc of the same retired instruction
+  (scr1_pipe_exu.sv:934-957), so a BTB entry for PC 0x74 always holds the actual
+  JAL target, and training for an unfetched PC cannot happen.  The trace violates
+  this coherence.  Missing assumption A-env-7 was added (BTB/IBTB training pulse
+  must refer to one of the last HIST=6 consumed instructions, with matching PC,
+  matching predictor target for direct branches, and matching class flags;
+  IBTB target unrestricted).  Self-modifying code / stale entries after changing
+  the instruction word require fence.i and are out of scope.
+  After A-env-7: DEPTH=8 PASSES (43845 ms), DEPTH=9 PASSES (95705 ms).
 
 HISTORY (superseded traces):
-  (a) Custom config (SCR1_NO_DEC_STAGE defined = excluded F18/OI-02),
-      initial trace at repo_head 17910f6: pc_new_i2=0x3 / ifu_head_pc=0x3
-      (bit0=1) — OUT-OF-CONTRACT odd byte PC. A-env-5 added; alignment
-      invariants asserted; trace superseded.
+  (a) Custom config (SCR1_NO_DEC_STAGE defined = excluded F18/OI-02), initial
+      trace at repo_head 17910f6: pc_new_i2=0x3 / ifu_head_pc=0x3 (bit0=1) —
+      OUT-OF-CONTRACT odd byte PC; superseded by A-env-5.
   (b) Custom config (F18) with A-env-5: DEPTH=6 PASS 10352 ms; DEPTH=7 FAIL
       50452 ms at step 6, q_ocpd_h=15 with legal PC ifu_head_pc=0xb02b6
-      (bit0=0, bit1=1): bypass SCR1_BYPASS_RVI_RDATA_QUEUE assembles the RVI
-      from {resp_lo, q_data_head}, straddle squash +3 with only 2 queued
-      halfwords -> rptr=3 > wptr=2. Observation for the EXCLUDED F18 config
+      (bit0=0, bit1=1): bypass SCR1_BYPASS_RVI_RDATA_QUEUE + straddle squash
+      -> rptr=3 > wptr=2. Observation for the EXCLUDED F18 config
       (NO_DEC_STAGE+BPU), not a target-baseline defect.
-  (c) Target config without A-env-6: DEPTH=7 FAIL 44917 ms at step 6 —
-      one-cycle pipe2ifu_stop_fetch_i=1 together with idu2ifu_rdy_i=1 (not
-      possible in the core: WFI halt => EXU barrier => idu2ifu_rdy=0).
-      With A-env-6 DEPTH=7 PASSES.
-  (d) Target config with A-env-1..6: DEPTH=6,7 PASS; DEPTH=8 FAIL (above).
+  (c) Target config without A-env-6: DEPTH=7 FAIL 44917 ms at step 6 — one-cycle
+      pipe2ifu_stop_fetch_i=1 together with idu2ifu_rdy_i=1 (impossible in core:
+      WFI halt => EXU barrier => idu2ifu_rdy=0). With A-env-6 DEPTH=7 PASSES.
+  (d) Target config with A-env-1..6: DEPTH 8 FAIL -> depth-8 triage above
+      (incoherent training); fixed by A-env-7.
 
 Reproduce:
   ./run_integration.sh          # target config, DEPTH=7 -> PASSED (bounded)

@@ -616,7 +616,7 @@ create a result.
 | `run_codecov.sh`, `codecov_report.py` | Verilator code coverage (line/branch/expr/toggle) | Implemented (M6): 97/97 L2; targets partial; FSM not measured |
 | `bpu_checker`, `bpu_cov` (white-box) | Diagnostic internal checker and coverage counters | Diagnostic only, not gates |
 | `bpu_coverage` / black-box scenario coverage | Core-level coverage of control-flow scenarios | Auxiliary diagnostics |
-| Formal miters (`bpd_docs/formal`) | L4 FPV (BHT/BTB/RAS/IBTB/arbiter/IFU) | Partial M4: leaf FV-001..006, FV-013 proven unbounded (small configs; RAS 2/4/8); FV-012 leaf + bounded IFU reset; target-config IFU FV-007/008/009/011/014 bounded PASS depth 7, depth 8 FAIL open triage (queue underflow at straddle-squash); F18 config counterexample excluded; FV-010 + default sizes open |
+| Formal miters (`bpd_docs/formal`) | L4 FPV (BHT/BTB/RAS/IBTB/arbiter/IFU) | Partial M4: leaf FV-001..006, FV-013 proven unbounded (small configs; RAS 2/4/8); FV-012 leaf + bounded IFU reset; target-config IFU FV-007/008/009/011/014 bounded PASS depths 6..10 (covers 13/13 depth 10); earlier depth-8 counterexample = incoherent-training artifact, A-env-7 added, no target-baseline defect; F18 config counterexample excluded; FV-010 + default sizes open |
 | SVA bind (`bp_bind`, `core_bind`) | L3 assertions | Implemented: `bp_assertions.sv`, `bp_core_assertions.sv` (M2) |
 | `bp_cov_pkg` + `run_cov.sh` | Full 13-CG coverage model and xcrg merge | Implemented (model + merge); closure/waivers pending M2/M6 |
 | `run_isa.sh`, `build_isa_tests.sh` | 56 ISA pretests (full-trap lock-step + memory) | Implemented (M3): 56/56 PASS |

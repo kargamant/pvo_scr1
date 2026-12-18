@@ -152,9 +152,10 @@ config matrix 52/52 PASS, code coverage BPU line 95.35/branch 95.12/expr 92.45/t
 FSM не измерен; targets §5.3 не полностью достигнуты. Formal M4: листовые
 FV-001..006/013 доказаны unbounded на малых конфигурациях (RAS 2/4/8; `P_DEPTH=2` — артефакт
 Yosys, не RTL), FV-012 partial; в целевом `CFG_RV32IMC_MAX` IFU-интеграция FV-007/008/009(IFU)/
-011/014(IFU) bounded PASS до depth 7, depth 8 FAIL (`q_ocpd_h=15` после straddle-squash) —
-открытый триаж кандидата в дефект target baseline; F18/`NO_DEC_STAGE` excluded config — отдельный
-counterexample; FV-010, default размеры — открыты (см. `bpd_docs/formal/REPORT.md`). A-028/A-035/
+011/014(IFU) bounded PASS на глубинах 6..10 (covers 13/13 на depth 10); ранний depth-8 FAIL —
+artifact несогласованного обучения EXU↔IMEM (снят A-env-7), дефект target baseline не
+подтверждён; F18/`NO_DEC_STAGE` excluded config — отдельный counterexample; FV-010, default
+размеры — открыты (см. `bpd_docs/formal/REPORT.md`). A-028/A-035/
 trap-tail envelope/default-formal-size остаются открытыми пунктами.
 
 Ограничение RAS (вопрос 10) — осознанное, не дефект.

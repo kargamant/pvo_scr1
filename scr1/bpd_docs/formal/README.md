@@ -18,16 +18,17 @@ cd <repo-root>/pvo_verif_bpd/scr1/bpd_docs/formal
 # опционально попробовать дефолтные размеры (могут уйти в timeout):
 WITH_DEFAULT=1 ./run_formal.sh
 
-./run_integration.sh           # IFU miter, target config (-DSCR1_CFG_RV32IMC_MAX), DEPTH=7 -> PASSED (bounded)
+./run_integration.sh           # IFU miter, target config (-DSCR1_CFG_RV32IMC_MAX), DEPTH=8 -> PASSED (bounded)
 DEPTH=6 ./run_integration.sh   # BMC depth 6 + covers -> PASSED (bounded, НЕ unbounded)
-DEPTH=8 ./run_integration.sh   # depth 8 -> FAIL/counterexample (открытый триаж, REPORT §5)
+DEPTH=9 ./run_integration.sh   # BMC depth 9 -> PASSED (bounded)
 ```
 
 Ожидаемый результат `./run_formal.sh`: `FORMAL_RUN: PASSED` (листовые BMC+induction,
 все cover-трассы, 4/4 мутации пойманы). Код возврата 0 — только при отсутствии FAIL/MISSED.
 `run_integration.sh` собирает IFU с `-DSCR1_CFG_RV32IMC_MAX` (целевой baseline,
-`SCR1_NO_DEC_STAGE` не определён) и проверяет это по smt2; на depth 7 — PASSED (bounded),
-на depth 8 — контрпример к `q_ocpd_h <= 8` (открытый триаж).
+`SCR1_NO_DEC_STAGE` не определён) и проверяет это по smt2; с A-env-1..7 BMC проходит на
+depth 6, 7, 8, 9, 10 (bounded; depth 10 ~216 с). Covers: 13/13 на `COV_DEPTH=10` (~301 с;
+cover straddle-commit достигнут на шаге 9). `COV_TIMEOUT` по умолчанию 420 с.
 
 ## Файлы
 
@@ -51,6 +52,8 @@ DEPTH=8 ./run_integration.sh   # depth 8 -> FAIL/counterexample (открыты�
 RAS `P_DEPTH=2/4/8`. Интеграционный IFU miter: BHT 16, BTB 8, IBTB 8, RAS 4, целевая
 конфигурация `-DSCR1_CFG_RV32IMC_MAX` (`SCR1_NO_DEC_STAGE` не определён).
 Дефолтные размеры BHT/BTB/IBTB (`1024/256/64`) не доказаны — таймауты z3 (см.
-`REPORT.md` §6). Интеграционные результаты — только **bounded** BMC: target config
-depth 6 и 7 PASS, depth 8 FAIL (открытый триаж); F18-контрпример (custom config с
-`SCR1_NO_DEC_STAGE`) — исключённая конфигурация; см. `REPORT.md` §5.
+`REPORT.md` §6). Интеграционные результаты — только **bounded** BMC: в target config
+с A-env-1..7 PASS на depth 6/7/8/9/10 (bounded), covers 13/13 на depth 10; depth-8
+контрпример, полученный до A-env-7, оказался artifact'ом несогласованного обучения
+BTB/IBTB (target ≠ фактическая цель инструкции; см. `REPORT.md` §5). F18-контрпример
+(custom config с `SCR1_NO_DEC_STAGE`) — исключённая конфигурация.

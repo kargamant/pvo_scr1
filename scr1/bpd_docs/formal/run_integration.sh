@@ -14,16 +14,19 @@
 # BOUNDED BMC only: these results are NOT unbounded proofs.  K-induction is
 # attempted only when WITH_IND=1 and its outcome is reported separately.
 #
-# Current result in target config (A-env-1..6, see fv_ifu.sv / REPORT.md §5):
-#   DEPTH=6 PASSED, DEPTH=7 PASSED (bounded), DEPTH=8 FAILED (step 7,
-#   q_ocpd_h > Q_HALF; trace documented in RESULTS_extra.log, open triage).
-# The script exits 1 when an assertion fails.
+# Current result in target config (A-env-1..7, see fv_ifu.sv / REPORT.md §5):
+#   BMC: DEPTH=6,7,8,9,10 all PASS (bounded); depth 10 takes ~216 s.
+#   Covers: 13/13 reached at COV_DEPTH=10 (straddle-commit cover reached at
+#   step 9, ~300 s for the cover pass).
+#   (Before A-env-7, DEPTH=8 failed due to incoherent EXU->IFU training; see
+#    RESULTS_extra.log DEPTH-8 TRIAGE.)
+# The script exits 1 when an assertion fails or a cover is not reached.
 #
 # Usage:
-#   ./run_integration.sh                # BMC depth 7 (expected PASS bounded)
-#   DEPTH=6 ./run_integration.sh        # BMC depth 6 + covers -> PASSED (bounded)
-#   DEPTH=8 ./run_integration.sh        # shows the depth-8 counterexample (FAIL)
-#   DEPTH=12 ./run_integration.sh       # different BMC bound
+#   ./run_integration.sh                # BMC depth 8 + covers depth 10 (~6 min) -> PASSED
+#   DEPTH=6 ./run_integration.sh        # BMC depth 6 + covers depth 10
+#   DEPTH=10 ./run_integration.sh       # BMC depth 10 (~216 s) + covers
+#   COV_DEPTH=8 ./run_integration.sh    # faster cover pass (straddle-commit cover may be unreached)
 #   WITH_IND=1 ./run_integration.sh     # additionally try k-induction (-i -t 2)
 #   KEEP_WORK=1 ./run_integration.sh    # keep the temporary work dir
 set -u
@@ -32,10 +35,10 @@ export PATH="$HOME/.local/bin:$PATH"
 FORMAL="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$FORMAL/../../.." && pwd)"
 RTL="$REPO/scr1/src"
-DEPTH="${DEPTH:-7}"
+DEPTH="${DEPTH:-8}"
 COV_DEPTH="${COV_DEPTH:-10}"
 BMC_TIMEOUT="${BMC_TIMEOUT:-180}"
-COV_TIMEOUT="${COV_TIMEOUT:-180}"
+COV_TIMEOUT="${COV_TIMEOUT:-420}"
 IND_TIMEOUT="${IND_TIMEOUT:-120}"
 
 command -v yosys >/dev/null || { echo "ERROR: yosys not found"; exit 2; }

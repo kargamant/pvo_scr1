@@ -6,13 +6,17 @@
 блоков и для reset-части IFU (bounded). Интеграционный miter IFU (`fv_ifu.sv`,
 `run_integration.sh`) собран в **целевой** конфигурации `-DSCR1_CFG_RV32IMC_MAX`
 (`SCR1_NO_DEC_STAGE` не определён — как в `sim/bpu_l2/build_l2.sh` и `tb/uvm/core/run.sh`):
-**bounded BMC PASS на глубине 7** (шаги 0..6; 41.9 с, covers 13/13 на depth 10) при
-A-env-1..6; на глубине 8 (шаг 7) получен контрпример к `q_ocpd_h <= 8` (открытый триаж, §5).
-Первый контрпример (depth 7, `pc_new_i2=0x3`) был **out-of-contract** (нечётный байтовый PC;
-добавлен A-env-5). Контрпример на depth 7 в custom-конфигурации (`SCR1_NO_DEC_STAGE`
-определён, `ifu_head_pc=0xb02b6`, bit0=0) относится к **исключённой конфигурации F18/OI-02**
-(план A-02/CFG-16), а не к целевому baseline. FV-010 (EXU) не реализован. Дефолтные размеры
-BHT/BTB/IBTB не доказаны (таймаут z3). M4 sign-off не готов — см. «Остатки до M4».
+при A-env-1..7 **bounded BMC PASS на глубинах 6, 7, 8, 9, 10**; covers 13/13 на depth 10
+(straddle-commit cover достигнут на шаге 9, ~301 с). Первые
+контрпримеры были **out-of-contract/artifact**: (а) нечётный байтовый PC `0x3` (добавлен
+A-env-5); (б) depth-8 `q_ocpd_h=15`: EXU обучал BTB несогласованно с IMEM (PC `0x74` →
+target `0x40004`, тогда как реальный JAL по `0x74` имеет цель `0x68E`; плюс обучение для
+никогда не выбранного PC `0x40004`) — добавлен A-env-7 (когерентность обучения с потоком
+инструкций), после чего depth 8 PASS; **дефект target baseline не подтверждён**. Контрпример
+на depth 7 в custom-конфигурации (`SCR1_NO_DEC_STAGE` определён, `ifu_head_pc=0xb02b6`,
+bit0=0) относится к **исключённой конфигурации F18/OI-02** (план A-02/CFG-16), а не к
+целевому baseline. FV-010 (EXU) не реализован. Дефолтные размеры BHT/BTB/IBTB не доказаны
+(таймаут z3). M4 sign-off не готов — см. «Остатки до M4».
 
 ## 1. База, инструменты, границы
 
@@ -50,15 +54,16 @@ cd <repo-root>/pvo_verif_bpd/scr1/bpd_docs/formal
 ./run_formal.sh                    # листовые доказательства (RAS 2/4/8) + covers + мутации
 # опционально: WITH_DEFAULT=1 ./run_formal.sh   # попытки дефолтных размеров (могут уйти в timeout)
 
-./run_integration.sh               # IFU integration miter, BMC depth 7 -> ожидаемый FAIL/контрпример
-DEPTH=6 ./run_integration.sh       # IFU integration miter, BMC depth 6 + covers -> PASSED (bounded)
+./run_integration.sh               # IFU integration miter, target config, BMC depth 8 -> PASSED (bounded)
+DEPTH=6 ./run_integration.sh       # BMC depth 6 + covers -> PASSED (bounded)
+DEPTH=9 ./run_integration.sh       # BMC depth 9 -> PASSED (bounded), ~96 с
 ```
 
 Полные логи: [`RESULTS.log`](./RESULTS.log) (листовой прогон), [`RESULTS_extra.log`](./RESULTS_extra.log)
 (триаж RAS, интеграционный IFU, дефолтные размеры). Скрипт `run_formal.sh` возвращает 0 только
 если все доказательства/cover/мутации в ожидаемом статусе; временный каталог удаляется
-(`KEEP_WORK=1` оставляет). `run_integration.sh` возвращает 1, если BMC нашёл контрпример
-(это и есть текущий ожидаемый результат на depth 7).
+(`KEEP_WORK=1` оставляет). `run_integration.sh` возвращает 1, если BMC нашёл контрпример или
+cover не достигнут/не завершился; на depth 6..9 BMC проходит.
 
 Что делает `run_formal.sh` для каждого harness:
 
@@ -99,7 +104,7 @@ yosys-smtbmc -s z3 -c -t 8 btb8.smt2 # covers
   PC, последовательности чтения/обновления, момент повторного сброса нет. Все входы
   произвольны каждый такт. Свойства проверяются при `rst_n=1` (после сброса), reset-свойства —
   на следующем такте после `rst_n=0` (`rst_d`).
-- **Assumptions (интеграционный IFU):** см. §5 (A-env-1..4); все остальные входы произвольны.
+- **Assumptions (интеграционный IFU):** см. §5 (A-env-1..7); все остальные входы произвольны.
 - **Vacuity/over-constraint:** все cover-свойства достигнуты под теми же assumptions; cover-
   режим `yosys-smtbmc -c` завершился `Status: PASSED`. Для листовой части ложных PROVEN
   из-за over-constraint нет.
@@ -122,33 +127,32 @@ BMC base + `yosys-smtbmc -i -t 2` (k-induction, `Temporal induction successful`)
 | BPU-FV-004 | BTB update пишет ровно обученную запись/поля; иначе не пишет | [`fv_btb.sv`](./fv_btb.sv) строки 176–194 | **PROVEN unbounded**: в составе FV-003 (state equality + явные проверки записи) | только нач. reset | 10/10 (классы safe/is_cond/rvclo, bht_index) | «No write otherwise» доказано для `valid` и полей валидных записей; данные невалидных записей не сбрасываются и не специфицированы (don't-care) |
 | BPU-FV-005 | BTB: нет false hit при совпадении индекса и различии тега | [`fv_btb.sv`](./fv_btb.sv) строки 197–210 | **PROVEN unbounded**: в составе FV-003 | только нач. reset | 10/10 (alias miss + alias query после train) | — (для `P_SIZE=8`; дефолт — см. §6) |
 | BPU-FV-006 | RAS: LIFO, overflow (вытеснение нижней), underflow (pop empty), push+pop, flush = модели | [`fv_ras.sv`](./fv_ras.sv) строки 106–135 (модель 45–87) | **PROVEN unbounded** для `P_DEPTH=2` (BMC 12 3.0 с + ind 0.7 с), `P_DEPTH=4` (9.9 с + 1.2 с, дефолт), `P_DEPTH=8` (44.2 с + 3.5 с) | только нач. reset | 10/10 на каждой из 2/4/8 | `P_DEPTH=2` FAIL из прошлого прогона триажирован: артефакт Yosys (unit-scope параметр), не RTL-баг; исправлено в `ras_inc`, доказательство включено в `run_formal.sh` (§6). RAS в IFU вызывается с `flush=0` (ограничение A-05) |
-| BPU-FV-007 | Steer request ⇒ все условия steer, никогда при redirect | [`fv_ifu.sv`](./fv_ifu.sv): assert-блок FV-007/A-012/A-017; `run_integration.sh` | **BOUNDED PASS, target config** (`-DSCR1_CFG_RV32IMC_MAX`): BMC depth 6 PASS (15.2 с), depth 7 PASS (41.9 с), depth 8 FAIL (134.9 с) по FV-011-инварианту; отдельные steer-условия FV-007 не нарушены | A-env-1..6 (см. §5) | 13/13 covers на depth 10 (19.6 с) | Не unbounded; BHT16/BTB8/IBTB8/RAS4. Конфигурация F18 (NO_DEC_STAGE) исключена (A-02/OI-02); см. §5 |
-| BPU-FV-008 | EXU redirect выигрывает у predictor redirect/steer в том же такте | [`fv_ifu.sv`](./fv_ifu.sv): блок FV-008 | **BOUNDED PASS, target config**: без контрпримера на depth ≤7; depth 8 FAIL по FV-011-инварианту | A-env-1..6 | 13/13 | Не unbounded; target mux/priority проверены на реальном IFU RTL |
-| BPU-FV-009 | Нет потерянного EXU redirect | [`fv_ifu.sv`](./fv_ifu.sv): временной блок (head_pc/fetch addr/очередь) | **BOUNDED PASS, target config** (IFU-сторона: head_pc/fetch addr/очередь после EXU redirect); EXU-сторона не формализована | A-env-1..6 | 13/13 | Не unbounded; «pending EXU redirect» в EXU не проверялся |
+| BPU-FV-007 | Steer request ⇒ все условия steer, никогда при redirect | [`fv_ifu.sv`](./fv_ifu.sv): assert-блок FV-007/A-012/A-017; `run_integration.sh` | **BOUNDED PASS, target config** (`-DSCR1_CFG_RV32IMC_MAX`): BMC depth 6 (15.2 с), 7 (41.9 с), 8 (43.8 с), 9 (95.7 с), 10 (215.8 с) — PASS | A-env-1..7 (см. §5) | 13/13 на depth 10 (~301 с; straddle-commit cover на шаге 9) | Не unbounded; BHT16/BTB8/IBTB8/RAS4. Конфигурация F18 (NO_DEC_STAGE) исключена (A-02/OI-02); см. §5 |
+| BPU-FV-008 | EXU redirect выигрывает у predictor redirect/steer в том же такте | [`fv_ifu.sv`](./fv_ifu.sv): блок FV-008 | **BOUNDED PASS, target config** до depth 10 включительно | A-env-1..7 | 13/13 | Не unbounded; target mux/priority проверены на реальном IFU RTL |
+| BPU-FV-009 | Нет потерянного EXU redirect | [`fv_ifu.sv`](./fv_ifu.sv): временной блок (head_pc/fetch addr/очередь) | **BOUNDED PASS, target config** до depth 10 (IFU-сторона: head_pc/fetch addr/очередь после EXU redirect); EXU-сторона не формализована | A-env-1..7 | 13/13 | Не unbounded; «pending EXU redirect» в EXU не проверялся |
 | BPU-FV-010 | Training только на retired control transfer; инвариант индекса | — | **NOT PROVEN** | — | — | EXU harness не реализован (бюджет времени); см. §5 |
-| BPU-FV-011 | Head PC shadow consistency и границы очереди | [`fv_ifu.sv`](./fv_ifu.sv): блок A-env-5/очереди/head-PC + временной блок | **BOUNDED PASS до depth 7** в target config; **depth 8 FAIL**: `q_ocpd_h <= 8` нарушен (`q_ocpd_h == 15`, `q_rptr=7 > q_wptr=6`) при straddle-squash на легальном PC `ifu_head_pc=0x68e` (bit0=0, bit1=1), очередь 2 полу-слова; открытый триаж (§5) | A-env-1..6 | 13/13 | depth-8 контрпример — кандидат в дефект target baseline, не триажирован до конца; RTL read-only |
-| BPU-FV-012 | Reset очищает valid state; 4-state X-free | BHT: [`fv_bht.sv`](./fv_bht.sv):150–158; BTB: [`fv_btb.sv`](./fv_btb.sv):214–220; IBTB: [`fv_ibtb.sv`](./fv_ibtb.sv):141–147; RAS: [`fv_ras.sv`](./fv_ras.sv):139–146; IFU: [`fv_ifu.sv`](./fv_ifu.sv) reset-блок | **PARTIAL / PROVEN для листовых (2-state reset)**: BHT/BTB/IBTB/RAS — reset очищает valid (BHT также счётчики; RAS весь стек); `hit`/`valid_o`=0. IFU reset-часть (head_pc, очередь/указатели, straddle pend) — **BOUNDED PASS до depth 7** (target config). 4-state X — **не проверялось здесь** | только нач. reset + `rst_d` (+ A-env-1..6 для IFU) | 11/10/8/10; IFU 13/13 | EXU reset не формализован; 4-state X-проверки — симуляция (BPU-A-001..004, не перезапускалась). Данные BTB/IBTB не сбрасываются (валидность стробирует), что соответствует RTL |
+| BPU-FV-011 | Head PC shadow consistency и границы очереди | [`fv_ifu.sv`](./fv_ifu.sv): блок A-env-5/очереди/head-PC + временной блок | **BOUNDED PASS до depth 10** в target config (A-env-1..7); без A-env-7 depth 8 FAIL из-за несогласованного обучения BTB (artifact, §5) | A-env-1..7 | 13/13 | depth-8 контрпример — out-of-contract (несогласованное обучение EXU↔IMEM), не дефект baseline |
+| BPU-FV-012 | Reset очищает valid state; 4-state X-free | BHT: [`fv_bht.sv`](./fv_bht.sv):150–158; BTB: [`fv_btb.sv`](./fv_btb.sv):214–220; IBTB: [`fv_ibtb.sv`](./fv_ibtb.sv):141–147; RAS: [`fv_ras.sv`](./fv_ras.sv):139–146; IFU: [`fv_ifu.sv`](./fv_ifu.sv) reset-блок | **PARTIAL / PROVEN для листовых (2-state reset)**: BHT/BTB/IBTB/RAS — reset очищает valid (BHT также счётчики; RAS весь стек); `hit`/`valid_o`=0. IFU reset-часть (head_pc, очередь/указатели, straddle pend) — **BOUNDED PASS до depth 10** (target config). 4-state X — **не проверялось здесь** | только нач. reset + `rst_d` (+ A-env-1..7 для IFU) | 11/10/8/10; IFU 13/13 | EXU reset не формализован; 4-state X-проверки — симуляция (BPU-A-001..004, не перезапускалась). Данные BTB/IBTB не сбрасываются (валидность стробирует), что соответствует RTL |
 | BPU-FV-013 | IBTB hit/tag/target/update = независимой модели; нет false hit при index/tag alias | [`fv_ibtb.sv`](./fv_ibtb.sv) строки 101–138 (модель 47–67) | **PROVEN unbounded**: BMC depth 4 (2.7 с) + induction (8.6 с), `P_SIZE=8` | только нач. reset | 8/8 (hit, alias miss, alias после train, aligned/odd halfword, reset) | BMC base depth 4; дефолт `64` не завершён; данные невалидных записей don't-care |
-| BPU-FV-014 | Steer-классы safe/rvc_low/straddle: arm/apply, приоритеты, commit/squash | [`fv_ifu.sv`](./fv_ifu.sv): блок FV-014 + временной блок | **BOUNDED PASS до depth 7** в target config (rvclo/straddle gating, arm/apply/pend, FIFO class flags, rvclo +2, straddle squash); depth 8 FAIL по FV-011-инварианту (straddle-squash при 2 полу-словах в очереди) | A-env-1..6 | 13/13 | Не unbounded; depth-8 контрпример — открытый триаж (§5) |
+| BPU-FV-014 | Steer-классы safe/rvc_low/straddle: arm/apply, приоритеты, commit/squash | [`fv_ifu.sv`](./fv_ifu.sv): блок FV-014 + временной блок | **BOUNDED PASS до depth 10** в target config (A-env-1..7): rvclo/straddle gating, arm/apply/pend, FIFO class flags, rvclo +2, straddle squash; cover straddle-commit достигнут на шаге 9 (depth 10) | A-env-1..7 | 13/13 (depth 10, ~301 с) | Не unbounded |
 
 Итог: FV-001..006, FV-013 — PROVEN unbounded (на указанных конфигурациях; RAS — 2/4/8),
 FV-012 — PROVEN для reset-состояния листовых блоков + bounded IFU reset; FV-007/008/009/011/014
-— **bounded PASS до depth 7 включительно** в целевом baseline `CFG_RV32IMC_MAX` (при A-env-1..6),
-depth 8 — контрпример к инварианту очереди (открытый триаж); FV-010 — not proven.
-Cover-трассы листовых: 39/39 (11+10+8+10); интеграционный IFU: 13/13 (depth 10).
+— **bounded PASS до depth 10 включительно** в целевом baseline `CFG_RV32IMC_MAX` (при A-env-1..7);
+FV-010 — not proven. Cover-трассы листовых: 39/39 (11+10+8+10); интеграционный IFU: 13/13 (depth 10).
 
 ## 5. Интеграция IFU (FV-007/008/009/011/014) — что сделано и что найдено
 
 **Сделано.** Yosys 0.71 после представленческих правок `rtl_prepare.py prep_ifu` (packed-массивы
 очереди/steer-FIFO) и `ifu_inc` (малые таблицы BHT 16/BTB 8/IBTB 8/RAS 4) разбирает и
 элаборирует **реальный** `scr1_pipe_ifu.sv` вместе с `scr1_pipe_bpred.sv` и листовыми
-`bht/btb/ibtb/ras` (≈832 клетки до BMC). Построен miter [`fv_ifu.sv`](./fv_ifu.sv) и скрипт
+`bht/btb/ibtb/ras`. Построен miter [`fv_ifu.sv`](./fv_ifu.sv) и скрипт
 [`run_integration.sh`](./run_integration.sh): IFU инстанцируется без изменений, внутренние
 сигналы наблюдаются probe-шинами после `flatten`.
 
 **Конфигурация — целевая.** Сборка идёт с `-DSCR1_CFG_RV32IMC_MAX` (как
-`scr1/sim/bpu_l2/build_l2.sh` и `scr1/tb/uvm/core/run.sh`): в
-`scr1_arch_description.svh` выбирается рекомендованный раздел, где **`SCR1_NO_DEC_STAGE` не
+`scr1/sim/bpu_l2/build_l2.sh:25` и `scr1/tb/uvm/core/run.sh:34`): в
+`scr1_arch_description.svh` выбирается рекомендованный блок, где **`SCR1_NO_DEC_STAGE` не
 определён** (а также нет `SCR1_NO_EXE_STAGE`, `SCR1_NEW_PC_REG`, `SCR1_CLKCTRL_EN`). Скрипт
 проверяет это по собранному smt2: `instr_bypass_hits=0`, `ifu2pipe_imem_txns_pnd_hits=0`
 (в custom-сборке с `NO_DEC_STAGE` было бы 10 вхождений `instr_bypass`). Custom-конфигурация
@@ -184,56 +188,81 @@ Cover-трассы листовых: 39/39 (11+10+8+10); интеграцион�
 - A-env-2: IMEM отвечает только при наличии pending-запроса
   (`imem_resp_received -> imem_pnd_txns_cnt != 0`).
 - A-env-3: EXU обучает только легальные классы BTB (`safe` и `rvclo` не одновременно).
-- A-env-4: `hdu2ifu_pbuf_fetch_i == 0` — debug-only путь Program Buffer выведен за скобки
-  (при включённом pbuf был виден отдельный нетриажированный эффект со stale `q_steered`).
+- A-env-4: `hdu2ifu_pbuf_fetch_i == 0` — debug-only путь Program Buffer выведен за скобки.
 - A-env-5: **легальное выравнивание PC (bit0=0)** для `exu2ifu_pc_new_i` и PC/target обучения
-  BTB/IBTB. Обоснование: RISC-V с RVC — 2-байтное выравнивание (bit1 может быть 1);
-  `scr1_pipe_exu.sv:204,805,844` маскирует target'ы `SCR1_JUMP_MASK=32'hFFFF_FFFE`;
-  `scr1_pipe_bpred.sv:64-70,111` — immediate с LSB 0. Проверяются инварианты
-  `ifu_head_pc[0]=0`, `pc_new_i2[0]=0`, `bp_any_target[0]=0`, `bp_predict_pc[0]=0`,
-  `bp_seq_pc[0]=0`, BTB hit target[0]=0, RAS/IBTB target[0]=0, `ifu2imem_addr_o[1:0]=0`.
+  BTB/IBTB (RISC-V с RVC — 2-байтное выравнивание; bit1 может быть 1;
+  `scr1_pipe_exu.sv:204,805,844` `SCR1_JUMP_MASK=32'hFFFF_FFFE`; `scr1_pipe_bpred.sv:64-70,111` —
+  immediate с LSB 0). Проверяются инварианты `ifu_head_pc[0]=0`, `pc_new_i2[0]=0`,
+  `bp_any_target[0]=0`, `bp_predict_pc[0]=0`, `bp_seq_pc[0]=0`, BTB hit target[0]=0,
+  RAS/IBTB target[0]=0, `ifu2imem_addr_o[1:0]=0`.
 - A-env-6: **контракт stop_fetch/IDU уровня ядра**: `pipe2ifu_stop_fetch_i = wfi_run2halt |
-  fetch_pbuf` (`scr1_pipe_top.sv:304-307`, при A-env-4 pbuf выключен → только импульс WFI
-  run→halt, `exu.sv:732`); пока WFI halt активен, EXU queue barrier держит
-  `exu2idu_rdy_o = 0` (`exu.sv:385,1025`) ⇒ `idu2ifu_rdy_i = 0`, а возобновление — только
-  через EXU redirect (`wfi_run_start_ff`, `exu.sv:802`). Формально: после импульса
-  `stop_fetch` и до EXU redirect `assume(!idu2ifu_rdy_i)`.
+  fetch_pbuf` (`scr1_pipe_top.sv:304-307`, pbuf выключен A-env-4 → только импульс WFI run→halt,
+  `exu.sv:732`); во время halt EXU queue barrier держит `exu2idu_rdy_o=0`
+  (`exu.sv:385,1025`) ⇒ `idu2ifu_rdy_i=0`, возобновление — только через EXU redirect
+  (`exu.sv:802`). Формально: после импульса `stop_fetch` и до EXU redirect
+  `assume(!idu2ifu_rdy_i)`.
+- A-env-7: **когерентность обучения EXU→IFU с потоком потреблённых инструкций.** В ядре EXU
+  обучает на retired-инструкции (`scr1_pipe_exu.sv:934-957`): `btb_upd_pc = pc_curr_ff`,
+  `btb_upd_target = jb_new_pc` (фактическая цель), `safe = ~(pc[1]^instr_rvc)`,
+  `rvclo = instr_rvc & ~pc[1]`, `is_cond = branch_req`; IBTB: `upd_pc = pc_curr_ff`,
+  `target = jb_new_pc`. Для прямых JAL/branch `jb_new_pc = PC + imm` = ровно предикторная цель
+  IFU (`bp_predict_pc`) той же выбранной инструкции. Harness хранит последние `HIST=6`
+  потреблённых инструкций (PC, цель предиктора, класс) и требует, чтобы каждый импульс
+  обучения BTB/IBTB ссылался на одну из них с совпадающими ПК/целью/классом (для IBTB цель
+  произвольна — регистровая). Исключает несогласованное обучение (цель ≠ фактическая цель
+  инструкции, обучение для никогда не выбранного PC). Self-modifying code (устаревшая запись
+  BTB после смены слова инструкции) вне области: RISC-V требует `fence.i`.
 Все остальные входы (IMEM data/ack/response, IDU ready вне halt, EXU redirect/training data)
 произвольны каждый такт.
 
-**Результаты в целевой конфигурации (`-DSCR1_CFG_RV32IMC_MAX`, A-env-1..6):**
-- `DEPTH=6`: **PASSED** (15.2 с); covers 13/13 на depth 8 (16.8 с).
-- `DEPTH=7`: **PASSED bounded** (41.9 с); covers 13/13 на depth 10 (19.6 с).
-- `DEPTH=8`: **FAILED** (134.9 с) на шаге 7: `assert (!(q_ocpd_h > 8))` (`fv_ifu.sv:389`).
-  След (сохранён в [`RESULTS_extra.log`](./RESULTS_extra.log)): легальные PC (`ifu_head_pc=0x68e`,
-  bit0=0, bit1=1), `q_wptr=6, q_rptr=4, q_ocpd_h=2`, голова — RVI на нечётном полу-слове,
-  `q_steered_straddle_head=1`, `bp_straddle_squash=1`, `bp_steer_commit=1`,
-  `q_rptr_next = 4 + 3 = 7` при `q_wptr_next = 6` (записи в очередь нет) → после такта
-  `q_rptr=7 > q_wptr=6`, `q_ocpd_h = 15 > 8`. Без stop_fetch/pbuf, EXU redirects чётные
-  (`0x70` и др.). Похоже на ту же природу, что и F18-наблюдение (straddle-squash +3 при
-  фактических 2 полу-словах в очереди — fall-through полу-слово ещё не пришло/не записано),
-  но теперь в **целевой** конфигурации; полный триаж (какое слово не записано и легальна ли
-  комбинация steer-commit на odd-half target + squash до прихода fall-through) не завершён.
-  **Это открытый кандидат в дефект target baseline на depth 8; до триажа не заявляется как
-  подтверждённый дефект.**
+**Результаты в целевой конфигурации (`-DSCR1_CFG_RV32IMC_MAX`, A-env-1..7):**
+- `DEPTH=6`: **PASSED** (15.2 с; с A-env-1..5/6; A-env-7 только сужает окружение).
+- `DEPTH=7`: **PASSED bounded** (41.9 с).
+- `DEPTH=8`: **PASSED bounded** (43.8 с) — ПОСЛЕ добавления A-env-7. До A-env-7 на depth 8
+  был FAIL `q_ocpd_h > 8` (см. «История» ниже: artifact несогласованного обучения BTB).
+- `DEPTH=9`: **PASSED bounded** (95.7 с).
+- `DEPTH=10`: **PASSED bounded** (215.8 с).
+- Covers: **13/13** на `COV_DEPTH=10` (~301 с): cover `bp_steer_commit && bp_straddle_squash`
+  достигнут на шаге 9 (нужен цикл обучение straddle-ветки → возврат на её слово →
+  hit→arm→apply→commit; при 180 с z3 не успевал, при 420 с — достигает). Таким образом
+  straddle-squash путь FV-014 в когерентном окружении невакуумен на глубине 10.
 
-**История контрпримеров (для прозрачности):**
-1. Custom-конфигурация (`SCR1_NO_DEC_STAGE` определён = исключённая F18/OI-02), первый след:
-   `pc_new_i2=0x3` / `ifu_head_pc=0x3` — **out-of-contract** нечётный байтовый PC; A-env-5
-   добавлен, след заменён.
+**История контрпримеров и их разбор (для прозрачности):**
+0. **Depth-8 (до A-env-7) — artifact несогласованного обучения BTB/IBTB (НЕ дефект baseline).**
+   По VCD (`cex_d8.vcd`, 8 тактов): на t=10 EXU обучает BTB для PC `0x74` с target `0x40004`
+   и `safe=1`, тогда как в IMEM по `0x74` лежит JAL `0x61a000ef` с фактической целью `0x68E`
+   (BTFN на голове `0x74` даёт `bp_predict_pc=0x68E`, t=40). BTB-steer на слове `0x74`
+   (query word `imem_addr_ff=0x1d`) уводит fetch на `0x40004`; на t=20/25 EXU «обучает» BTB
+   для никогда не выбранного PC `0x40004` с target `0x7FC` и классом straddle
+   (`safe=0, rvclo=0`), из-за чего слово `0x40004` помечается straddle-флагом. На t=40
+   голова `0x74` делает `bp_steer_commit` с `ifu_head_pc <= bp_predict_pc = 0x68E` без flush,
+   хотя в очереди слово `0x40004`; на t=50 голова `0x68E` (bit1=1) + straddle-флаг →
+   `bp_straddle_squash`, `q_rptr_next = 4+3 = 7` при `q_wptr_next = 6` → `q_rptr=7 > q_wptr=6`,
+   `q_ocpd_h=15`. В ядре `btb_upd_target = jb_new_pc` той же инструкции
+   (`exu.sv:934-957`), поэтому target BTB для PC `0x74` всегда равен фактической цели JAL,
+   а обучение для никогда не выбранного PC невозможно. Это **out-of-contract вход harness**
+   (неограниченное несогласованное обучение EXU↔IMEM), а не дефект target baseline;
+   закрыт A-env-7 (исключён из доказательной базы; отдельное наблюдение для excluded/out-of-contract
+   окружения, аналогично F18).
+1. Custom-конфигурация (`SCR1_NO_DEC_STAGE` = исключённая F18/OI-02), первый след
+   `pc_new_i2=0x3` / `ifu_head_pc=0x3` (bit0=1) — **out-of-contract** нечётный байтовый PC;
+   A-env-5 добавлен, след заменён.
 2. Custom-конфигурация (F18), с A-env-5: depth 7 FAIL (50.5 с), легальный PC
    `ifu_head_pc=0xb02b6` (bit0=0, bit1=1): bypass `SCR1_BYPASS_RVI_RDATA_QUEUE` + straddle
-   squash +3 → `q_rptr=3 > q_wptr=2`, `q_ocpd_h=15`. Это наблюдение для **исключённой**
-   конфигурации F18 (не baseline-дефект).
-3. Целевая конфигурация без A-env-6: depth 7 FAIL (44.9 с, 50.5 с) на шаге 6 — импульс
+   squash +3 → `q_rptr=3 > q_wptr=2`, `q_ocpd_h=15`. Наблюдение для **исключённой** F18
+   конфигурации (не baseline-дефект).
+3. Целевая конфигурация без A-env-6: depth 7 FAIL (44.9 с) на шаге 6 — импульс
    `pipe2ifu_stop_fetch_i=1` при `idu2ifu_rdy_i=1` (в ядре невозможно: halt ⇒ rdy=0);
    после A-env-6 depth 7 PASS.
-4. Целевая конфигурация с A-env-1..6: depth 7 PASS, depth 8 FAIL (см. выше).
+4. Целевая конфигурация с A-env-1..6: depth 7 PASS, depth 8 FAIL → разобран в п.0 (A-env-7).
+5. Целевая конфигурация с A-env-1..7: depth 6,7,8,9,10 PASS bounded (depth 10 — 215.8 с);
+   covers 13/13 на depth 10 (~301 с). Unbounded-доказательство интеграции не выполнялось.
 
 **Не сделано:** FV-010 (EXU/training — `scr1_pipe_exu.sv` читается Yosys 0.71 в RTLIL, но
-harness/окружение не строились); EXU-сторона FV-009; FV-014 safe-класс commit проверен
-частично (через общие `bp_steer_commit`/`bp_redir` свойства); unbounded-доказательство
-интеграции (k-induction не запускался); 4-state X-checks; полный триаж depth-8 контрпримера.
+harness/окружение не строились); EXU-сторона FV-009; FV-014 безопасность safe-класса
+частично; unbounded-доказательство интеграции (k-induction не запускался); 4-state X-checks;
+cover straddle-commit под A-env-7 (см. выше); проверка FV-011/FV-014 в excluded F18
+конфигурации формально не завершена (только наблюдение по контрпримеру).
 
 ## 6. Дефолтные конфигурации, таймауты и триаж RAS `P_DEPTH=2`
 
@@ -287,17 +316,18 @@ harness/окружение не строились); EXU-сторона FV-009; 
 | RAS: push не сдвигает старые записи вниз | `rtl/ras_mut.sv` | `ras4` BMC depth 8 | **CAUGHT**: `fv_ras.sv:112` (state equality) |
 
 Интеграционный `fv_ifu.sv` не мутировался (бюджет времени); его «зубы» косвенно подтверждены
-тем, что он нашёл реальный контрпример на depth 7 и проходит covers.
+тем, что он воспроизводимо ловил контрпримеры при неполных assumptions (odd PC → A-env-5;
+несогласованное обучение → A-env-7; stop_fetch вне контракта → A-env-6).
 
 ## 8. Остатки до M4 sign-off
 
-- [ ] **Триаж depth-8 контрпримера target-конфигурации (FV-011/014, `ifu_head_pc=0x68e`,
-      straddle-squash `q_rptr_next=+3` при `q_ocpd_h=2` → `q_rptr=7 > q_wptr=6`):** подтвердить
-      владельцем RTL, какое полу-слово (fall-through) не записано к моменту squash, и
-      легальность комбинации steer-commit на odd-half target; исправить/уточнить контракт,
-      перепроверить `run_integration.sh` на depth 8+. (F18-контрпример в excluded-конфигурации
-      `SCR1_NO_DEC_STAGE` — отдельное наблюдение для OI-02, не baseline-дефект; первый след
-      `0x3` был out-of-contract.)
+- [ ] **Depth-8 контрпример (до A-env-7) закрыт как artifact:** несогласованное обучение
+      BTB/IBTB (PC `0x74` target `0x40004` при фактической цели JAL `0x68E`; обучение для
+      невыбранного PC `0x40004`). Закрыт A-env-7; после него depth 8 PASS. Отдельно:
+      формально не проверена F18-конфигурация (`SCR1_NO_DEC_STAGE` определён) — наблюдение
+      по depth-7 контрпримеру (`0xb02b6`) относится к excluded/OI-02, не к baseline.
+- [ ] Дальнейшие bound'ы (>10) и unbounded-доказательство интеграции (k-induction) —
+      не выполнялись; cover straddle-commit требует ~5 мин (COV_TIMEOUT=420 в скрипте).
 - [ ] FV-007/008/009/011/014 — после исправления/триажа: довести до unbounded (k-induction)
       или явно обосновать bound; добавить EXU-сторону FV-009/FV-010 (training legality/index
       invariant) на `scr1_pipe_exu.sv`; расширить FV-014 (safe-класс commit, rvclo/straddle
@@ -310,5 +340,5 @@ harness/окружение не строились); EXU-сторона FV-009; 
       параметрический аргумент; сейчас small-config only.
 - [ ] Решить по pbuf/debug-пути (A-env-4): проверить head-steer-флаги при
       `hdu2ifu_pbuf_fetch_i` (наблюдалось чтение stale `q_steered` при пустой очереди).
-- [ ] Утвердить assumptions (листовые: начальный reset; IFU: A-env-1..4) и cover-трассы на
+- [ ] Утвердить assumptions (листовые: начальный reset; IFU: A-env-1..7) и cover-трассы на
       ревью; обновить таблицу Приложения C плана после закрытия интеграционных FV.
