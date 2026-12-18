@@ -8,7 +8,7 @@
 // taken; the taken A retires on its first execution).  The not-taken branch
 // at 0x3000 sets BHT[0]=NT before T is ever fetched.
 //
-// Loop (16 phases): two back-to-back RVI DIVs at 0x1FF8/0x1FFC execute ahead
+// Loop (16 phases): four RVI DIVs at 0x1FF0/0x1FF4/0x1FF8/0x1FFC execute ahead
 // of word 0x2000 and hold EXU busy (exu_rdy=0 -> idu2ifu_rdy=0).  While the
 // queued DIVs run, the front-end fetches on: word 0x2000 is safe-steered to
 // 0x2004 and words 0x2004/0x2008/0x200C fill the 4-word (8 halfword) queue.

@@ -5,7 +5,7 @@
 | **Document ID** | `SCR1-BPU-VR-001` |
 | **Plan** | [`verification_plan.md`](verification_plan.md) Rev. 1.1 (change order CO-01) |
 | **Design baseline** | `bpd@8b25359` (BTFN/BHT/BTB/IBTB/RAS + IFU/EXU integration) |
-| **Verification commit** | `e08ca8d` — данные/изменения cycle-6 re-run на текущем **55-тестовом** наборе (43 рукописных + 12 random; +`bpu_straddle_pair`, `bpu_misfetch_q4`): 52-config matrix (55/55, CFG-13 25/25), CG-09 (13 конфигов, 31/34), code coverage 111/111, X-sweep 61/61, L2 55/55, dmem 330/330, imem 327/330, coverage 707/962 (69 прогонов: 51 обычный + 18 специальных, 60 уникальных hex); RTL `scr1/src/**` не изменён (`git diff 8b25359 -- scr1/src` пуст). Прогоны выполнены на HEAD `c1f4793` + 4 новых файла тестов + правка `run_cfg.sh` (CFG-13 exclusion); `e08ca8d` — плейсхолдер для data-коммита (lead заменит). Исторические: 53-test re-run `0d7c20a` (52-config, CG-09 31/34, codecov 109/109, X-sweep 59/59, imem 315/318, 704/962); циклы 4–5 `2a91266` (67 прогонов) и `48b93a4`; HEAD на момент тех прогонов — `20dada3` |
+| **Verification commit** | `e08ca8d` — данные/изменения cycle-6 re-run на текущем **55-тестовом** наборе (43 рукописных + 12 random; +`bpu_straddle_pair`, `bpu_misfetch_q4`): 52-config matrix (55/55, CFG-13 25/25), CG-09 (13 конфигов, 31/34), code coverage 111/111, X-sweep 61/61, L2 55/55, dmem 330/330, imem 327/330, coverage 707/962 (69 прогонов: 51 обычный + 18 специальных, 60 уникальных hex); RTL `scr1/src/**` не изменён (`git diff 8b25359 -- scr1/src` пуст). Прогоны выполнены на HEAD `c1f4793` + 4 новых файла тестов + правка `run_cfg.sh` (CFG-13 exclusion); `e08ca8d` — реальный data-коммит цикла 6 (4 новых теста + 3 скрипта, без доков), синхронизация доков — `7e484a4`. Исторические: 53-test re-run `0d7c20a` (52-config, CG-09 31/34, codecov 109/109, X-sweep 59/59, imem 315/318, 704/962); циклы 4–5 `2a91266` (67 прогонов) и `48b93a4`; HEAD на момент тех прогонов — `20dada3` |
 | **Result commits** | L2/ISA `484eee4`; coverage round1 `84a2577`; M5 `17910f6`/`4d5a0a1`; config/codecov `84a2577`/`c32c8bf`; M6 fixes `45a8d88`; formal retriage `fd739c4`; M7 report `eddb118`; CG-09 `a5a8128`; formal EXU `e733db5`; coverage round2/A-035 `0e6c52c`; formal sync `b15de4d`; M6 48-test re-run `9232b25`; I-side TB fix/A-028 `1d5d84d`; C29/CFG-14 X-sweep `914889b`; reviewer-9 fixes `2e8b8ff`; цикл 4/5 coverage closure `2a91266`; M6/C29 re-run на 53-тестовом наборе `0d7c20a`; cycle-6 re-run `e08ca8d` (RTL identical во всех) |
 | **Date / Status** | 2026-12-18 / **NOT READY FOR SIGN-OFF** (D-01/OI-11 open) |
 | **Prepared by** | Verification lead, SCR1 BPU |
@@ -637,6 +637,10 @@ OI-09 future; exit criteria §7.2 не выполнены; **sign-off не ре�
   high-half RVI на `0x2002` собирается из high-half `0x2000` и low-half чужого `0x2008`.
   `entered_high_ff` при этом компилируется только под `SCR1_BP_RVCLO` (`:672-693`), но
   дефект воспроизводится и без RVCLO (CFG-15-21).
+- **Provenance 91/92:** исторические логи `bpu_overlap_rvi` (`/tmp/m6c`, `/tmp/triage_*`) сняты на
+  hex с 91 инструкцией (system gcc 13.2; mismatch на `0x2002`: `pc_next=0x1702` vs `0x2042`,
+  `dut=118/ref=91`); свежая сборка xpack 15.2.0 даёт 92 инструкции (`dut=119/119/92` на тех же
+  паттернах), механизм тот же; counts документированы как toolchain-dependent (`test_conditions`).
 - **Доказательства:** BPU-off CFG-02 PASS на всех 4 паттернах; минимальный падающий набор —
   BTB+BHT (CFG-15-21 FAIL; CFG-05/06/07/08 PASS; CFG-01/12/15-23/24/29/35 FAIL);
   cycle-trace `55555555`: redirect `pcn=0x2002` при `imack=0` (stall), затем handshake
@@ -707,7 +711,10 @@ verification/formal contract block), `/tmp/d01fix_patch_rtl_only.diff` (5.2 КБ
   re-baseline coverage/waivers/remaining или новые directed-тесты. Текущие доказательства в
   отчёте остаются на baseline 707/962 (55 тестов, 69 прогонов, 138/117, RTL не изменён).
 - **Не проверено для proposal:** остальные 31 CFG-15-XX и CFG-03/04/09/10/11/12/13, синтез/
-  area/timing, unbounded IFU/дефолтные размеры/GSHARE, 55-тестовый набор; новый directed-тест
+  area/timing, unbounded IFU/дефолтные размеры/GSHARE, 55-тестовый набор; **альтернативная
+  конфигурация `SCR1_NEW_PC_REG`** (не целевая; redirect-ветка `pc_new_i2[1] &
+  ~imem_handshake_done` требует отдельной проверки/ifdef — в `SCR1_NEW_PC_REG` адрес при
+  redirect идёт без `+handshake_done`, возможна потеря гейта; в main не заявлено); новый directed-тест
   «safe-аналог `bpu_entered_high`» не добавлен (A-037 уже даёт hits/fails в существующих).
 - **Решение owner:** (a) принять RTL-фикс + contract change (RM/A-012/A-037/FV-007/FV-014,
   plan §2.2/§2.4) + re-baseline coverage/waivers + полный sign-off re-run (включая 55-набор,
@@ -939,7 +946,7 @@ sign-off не рекомендуется.
 - `perf/{perf_runs.csv,perf_summary.md,build_info.txt,src_off.patch}` + `uvm_cg10/`; `l2/`, `bpu_tests/` (55 hex), `isa_tests/`, `uvm_bp/`, `uvm_core/`.
 - Временные `/tmp/cg06_cov`, `/tmp/cg06_cov_work`, `/tmp/cg10_patch_work`, `/tmp/cov_final2`, `/tmp/cov_final2_work`, `/tmp/bp_stress_1m.log` — не tracked; ключевые числа зафиксированы в отчётах/логах.
 
-**Коммиты:** `e08ca8d` — cycle-6 data/verification commit (4 новых теста `bpu_straddle_pair.S/.ld`, `bpu_misfetch_q4.S/.ld`, `sim/run_cfg.sh` CFG-13 exclusion, синхронизация доков; RTL identical; плейсхолдер — lead заменит); `8b25359` baseline; `ee03f65`/`2a9dd7e`/`5921c5e`/`ae40691`/`c6a7cea` — M1/M2 env, RM-01, harness, SVA; `63d875c`/`02f6327`/`0b609a5` — coverage model, ISS CSR/trap, B12 1M; `5aef547`/`484eee4` — A-016, coverage closure, 13 directed, full-trap L2; `17910f6`/`4d5a0a1` — M5; `bd76e6b`/`c32c8bf`/`45a8d88` — M6, formal RAS/IFU; `84a2577`/`dc97c65` — clean coverage/41-test/246 sweep docs; `81947cd`/`a062fde`/`42b7820` — reviewer-5/links; `fd739c4` — formal retriage; `eddb118` — M7 report/checklist; `a5a8128` — CG-09 config-aware; `e733db5` — formal EXU FV-010; `0e6c52c` — coverage round2/A-035; `b15de4d` — formal sync; `9232b25` — M6 48-test re-run; `1d5d84d` — I-side TB fix/A-028; `914889b` — C29/CFG-14 X-sweep; `2e8b8ff` — reviewer-9 fixes; `2a91266` — цикл 4/5 coverage closure (4+1 directed-тест, CG-10 benchmarks, model fix, 67-прогон; RTL identical); `0d7c20a` — M6/C29 re-run на 53-тестовом наборе (52-config matrix, CG-09, codecov 109/109, X-sweep 59/59, imem 315/318).
+**Коммиты:** `e08ca8d` — cycle-6 data/verification commit (4 новых теста `bpu_straddle_pair.S/.ld`, `bpu_misfetch_q4.S/.ld`, `sim/run_cfg.sh` CFG-13 exclusion, `run_codecov/run_x4` комментарии; RTL identical); `7e484a4` — cycle-6 docs (55/69/707/962, M6/C29 55-test, D-01 fix proposal validation); `8b25359` baseline; `ee03f65`/`2a9dd7e`/`5921c5e`/`ae40691`/`c6a7cea` — M1/M2 env, RM-01, harness, SVA; `63d875c`/`02f6327`/`0b609a5` — coverage model, ISS CSR/trap, B12 1M; `5aef547`/`484eee4` — A-016, coverage closure, 13 directed, full-trap L2; `17910f6`/`4d5a0a1` — M5; `bd76e6b`/`c32c8bf`/`45a8d88` — M6, formal RAS/IFU; `84a2577`/`dc97c65` — clean coverage/41-test/246 sweep docs; `81947cd`/`a062fde`/`42b7820` — reviewer-5/links; `fd739c4` — formal retriage; `eddb118` — M7 report/checklist; `a5a8128` — CG-09 config-aware; `e733db5` — formal EXU FV-010; `0e6c52c` — coverage round2/A-035; `b15de4d` — formal sync; `9232b25` — M6 48-test re-run; `1d5d84d` — I-side TB fix/A-028; `914889b` — C29/CFG-14 X-sweep; `2e8b8ff` — reviewer-9 fixes; `2a91266` — цикл 4/5 coverage closure (4+1 directed-тест, CG-10 benchmarks, model fix, 67-прогон; RTL identical); `0d7c20a` — M6/C29 re-run на 53-тестовом наборе (52-config matrix, CG-09, codecov 109/109, X-sweep 59/59, imem 315/318); `fdcadb5` — D-01/OI-11 triage, M6/C29 53-test docs, formal FV-016/FV-014; `c1f4793` — reviewer-12 minor/nit; `7e484a4` — cycle-6 docs.
 
 **Команды воспроизведения** (из корня; детали — [`scripts.md`](../tb/uvm/bp/docs/tb/scripts.md)):
 
