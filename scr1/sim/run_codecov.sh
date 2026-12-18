@@ -11,8 +11,9 @@
 #   2. Runs every test through the strict L2 gate (run_l2.sh: full-trap ISS retire
 #      stream compare, final memory compare, TB PASS, timeout). The simulator writes
 #      coverage.dat in the build dir; it is moved to <WORK>/cov/<test>.dat after every
-#      test so each test contributes a separate database (41 BPU tests by default;
-#      ISA tests can be added with --with-isa).
+#      test so each test contributes a separate database (all BPU tests in
+#      TESTS_DIR by default: 48 at round 2; ISA tests can be added with --with-isa,
+#      56 ISA tests -> 104-test L2 set).
 #   3. Merges databases with verilator_coverage (--write, --write-info, --annotate,
 #      --report) into <WORK>/merged.dat, coverage.info, annotate/ and writes a
 #      per-file summary (line/toggle/branch/FSM) + uncovered-line list by parsing

@@ -14,8 +14,9 @@
 #      -DSCR1_BP_PROFILE for TB-side cycle/mispredict counters) from that copy.
 #   3. Runs the strict L2 lock-step gate (run_l2.sh: full-trap ISS retire-stream
 #      compare, final 1 MiB memory compare, TB PASS, timeout) on:
-#        - CFG-01, CFG-02, CFG-09, CFG-12 : all 41 BPU tests;
-#        - CFG-13 (no RVC)               : all 22 RVC-free BPU tests, rebuilt from
+#        - CFG-01, CFG-02, CFG-09, CFG-12 : all BPU tests in TESTS_DIR (48: 36
+#                                           directed + 12 random at round 2);
+#        - CFG-13 (no RVC)               : all RVC-free BPU tests (24), rebuilt from
 #                                           source with -march=rv32im;
 #        - CFG-15-XX (37 enable combos)  : directed suite (6 tests incl. bpu_safe);
 #        - every other predefined config : directed suite (10 tests incl. bpu_safe).
@@ -285,6 +286,10 @@ run_one() { # $1=id
   local en bht btb ibtb ras q rvc desc
   IFS=$'\t' read -r id en bht btb ibtb ras q rvc desc <<<"$line"
   local work=$OUT/$id
+  # Fresh per-run artifacts: test lists are dynamic (48 BPU / 24 RV32IM), so stale
+  # logs, streams, metrics or RV32IM images from an earlier run must not survive.
+  rm -rf "$work/logs" "$work/streams" "$work/metrics" "$work/tests_rv32im" "$work/l2"
+  rm -f "$work/micro_l2.tsv"
   mkdir -p "$work/logs" "$work/streams" "$work/metrics" "$work/tests_rv32im"
   local build_ok=1 build_sec=0
   if [ "$NOBUILD" = 1 ] && [ -x "$work/verilator/Vscr1_top_tb_ahb" ]; then
@@ -308,11 +313,13 @@ run_one() { # $1=id
         local n; n=$(basename "$src" .S)
         [ "$n" = "bpu_common" ] && continue
         # RVC-dependent tests excluded in RV32IM (RVC off):
-        #  - sources using c.* instructions;
-        #  - bpu_misfetch.S, which embeds an RVC high-half word (0xE009) via
-        #    .word 0xE00900E3 (steer-misfetch test, not a valid RV32IM program).
+        #  - sources using c.* instructions (22);
+        #  - bpu_misfetch.S and bpu_misfetch_rvi.S, which embed an RVC high-half
+        #    word via `.word 0xE00900E3` and enter the overlapped word at +2
+        #    (0x2002); with RVC off that is not a valid RV32IM program (the
+        #    rv32im build of bpu_misfetch_rvi fails L2 vs ISS by construction).
         if grep -qE '^[[:space:]]*c\.[a-z]' "$src"; then continue; fi
-        [ "$n" = "bpu_misfetch" ] && continue
+        if grep -qE '\.word[[:space:]]+0xE009' "$src"; then continue; fi
         local ldf=(-T "$COMMON/link.ld"); [ -f "$BPU_SRC/$n.ld" ] && ldf=(-T "$BPU_SRC/$n.ld")
         if "$RISCV_GCC" -march=rv32im_zicsr_zifencei -mabi=ilp32 -nostartfiles -nostdlib -O2 \
             -I "$COMMON" -I "$SCR1/src/includes" -static "${ldf[@]}" \
