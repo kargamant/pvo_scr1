@@ -14,8 +14,8 @@
 #      -DSCR1_BP_PROFILE for TB-side cycle/mispredict counters) from that copy.
 #   3. Runs the strict L2 lock-step gate (run_l2.sh: full-trap ISS retire-stream
 #      compare, final 1 MiB memory compare, TB PASS, timeout) on:
-#        - CFG-01, CFG-02, CFG-09, CFG-12 : all BPU tests in TESTS_DIR (53: 41
-#                                           directed + 12 random at M6/C29 rerun);
+#        - CFG-01, CFG-02, CFG-09, CFG-12 : all BPU tests in TESTS_DIR (55: 43
+#                                           directed + 12 random at cycle-6 rerun);
 #        - CFG-13 (no RVC)               : all RVC-free BPU tests (25), rebuilt from
 #                                           source with -march=rv32im;
 #        - CFG-15-XX (37 enable combos)  : directed suite (6 tests incl. bpu_safe);
@@ -313,22 +313,32 @@ run_one() { # $1=id
         local n; n=$(basename "$src" .S)
         [ "$n" = "bpu_common" ] && continue
         # RVC-dependent tests excluded in RV32IM (RVC off):
-        #  - sources using c.* instructions (25 of 53, incl. bpu_redirect_occ and
+        #  - sources using c.* instructions (25 of 55, incl. bpu_redirect_occ and
         #    bpu_trap_q4 added for CG-06 x_reason_occ);
-        #  - bpu_misfetch.S, bpu_misfetch_rvi.S and bpu_misfetch_occ.S, which embed
-        #    an RVC high-half word via `.word 0xE00900E3` and enter the overlapped
-        #    word at +2 (0x2002); with RVC off that is not a valid RV32IM program;
+        #  - bpu_misfetch.S, bpu_misfetch_rvi.S, bpu_misfetch_occ.S and
+        #    bpu_misfetch_q4.S (cycle 6), which embed an RVC halfword via
+        #    `.word 0xE00900E3` and enter the overlapped word at +2 (0x2002);
+        #    with RVC off that is not a valid RV32IM program (bpu_misfetch_occ
+        #    also uses c.*; the other three are caught by this .word check);
         #  - bpu_overlap_rvi.S: `.option norvc` only keeps the assembler from
         #    emitting compressed instructions; the program still executes
         #    halfword-aligned RVI instructions at base+2 (JAL at 0x2008/0x2108/
         #    0x2220 targets 0x2002/0x2102/0x2202).  With IALIGN=32 those targets
         #    are misaligned and the test cannot exercise the overlap it is built
-        #    for.  Excluded total: 25 c.* + 3 .word 0xE009 (2 of them,
-        #    bpu_misfetch and bpu_misfetch_rvi, use no c.*) + 1 overlap = 28;
-        #    the remaining RVC-free set is 53 - 28 = 25 tests.
+        #    for; rv32im L2 FAILs vs ISS (mismatches, dut=117 vs ref=92);
+        #  - bpu_straddle_pair.S (cycle 6): `.option norvc` only forbids *auto*
+        #    compression; its RVC halves (c.bnez 0xE401 at 0x2000, c.nop pairs)
+        #    are embedded via `.word`.  With RVC off the low half 0xE401 is not a
+        #    valid RV32IM instruction (illegal/divergent fetch); rv32im L2 FAILs
+        #    vs ISS (star_pc diff / memory mismatch).  RVC halves are the point
+        #    of the test, so it cannot be "RVC-free".
+        #    Excluded total: 25 c.* + 3 .word 0xE009-only (bpu_misfetch,
+        #    bpu_misfetch_rvi, bpu_misfetch_q4) + 2 overlap/straddle_pair = 30;
+        #    the remaining RVC-free set is 55 - 30 = 25 tests.
         if grep -qE '^[[:space:]]*c\.[a-z]' "$src"; then continue; fi
         if grep -qE '\.word[[:space:]]+0xE009' "$src"; then continue; fi
         if [ "$n" = "bpu_overlap_rvi" ]; then continue; fi
+        if [ "$n" = "bpu_straddle_pair" ]; then continue; fi
         local ldf=(-T "$COMMON/link.ld"); [ -f "$BPU_SRC/$n.ld" ] && ldf=(-T "$BPU_SRC/$n.ld")
         if "$RISCV_GCC" -march=rv32im_zicsr_zifencei -mabi=ilp32 -nostartfiles -nostdlib -O2 \
             -I "$COMMON" -I "$SCR1/src/includes" -static "${ldf[@]}" \
