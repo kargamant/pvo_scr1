@@ -288,12 +288,14 @@ hook — `0e6c52c`; I-side wait TB fix и 2 спецпрогона — `1d5d84d`
     интегрировано):** SMC-прототип `bpu_smc_rvc_p1` (`/tmp/smc_patch.diff`) закрывает CG-04
     `rvc×p1×rviun` (hit=2) и CG-01 `cjr×taken` (hit=1) на baseline — L2 56/56, core PASS, imem
     6/6; selective 69+1 = **709/962**, тогда **137 proposed waivers** (CG-01 5→4, `cjr×taken`
-    больше не waiver) и **116 remaining**, adjusted 709/825=85.94%. Не интегрирован до решения
-    owner по D-02: bin `rvc×p1×rviun` использует stale BTB после `fence.i` (D-02); при фиксе
-    D-02 через flush BTB путь исчезает (coverage пересмотреть), при EXU target compare —
-    остаётся. `steer_misfetch×halfword` SMC не закрывает (`bpu_smc_misfetch_half` PASS, но
-    `bp_steer_hit=0`; stored/head BHT index совпадают); `imem×yes` — timing invariant (не
-    SMC);
+    больше не waiver) и **116 remaining**, adjusted 709/825=85.94%. **Не интегрирован:** bin
+    `rvc×p1×rviun` использует stale BTB после `fence.i` (D-02); на проверенном proposal фикса A
+    (flush/invalidate BTB на `fence.i`, не применён) `bpu_smc_rvc_p1` single-test hit=0,
+    selective 707/962 (+0 бинов) — не интегрировать; 3 регрессии `bpu_smc_btb*` также +0 бинов
+    (при интеграции L2 58/core 72/X 64, coverage 707/962); текущие **138 waivers/117 remaining
+    не меняются** (при EXU target compare stale-fetch путь остаётся). `steer_misfetch×halfword`
+    SMC не закрывает (`bpu_smc_misfetch_half` PASS, но `bp_steer_hit=0`; stored/head BHT index
+    совпадают); `imem×yes` — timing invariant (не SMC);
   * remaining **120→117** (CG-04 1, CG-06 1, CG-08 1, CG-09 19, CG-10 95); adjusted
     **707/824 = 85.80%**; CG-04 adjusted **66/67 = 98.5%**, CG-06 **96/97 = 99.0%**;
   * score **85.799→85.8847**; `tests.list` = 69 записей (51 обычный + 18 специальных),

@@ -19,7 +19,14 @@
 > delta −3 бина; §5.1) и **D-02/OI-13** (SMC + `fence.i` stale BTB target: direct JAL/ветвь/RVC-low
 > уходят на старую цель; EXU не сравнивает BTB target — FV-016 limitation; CFG-02 PASS, CFG-01/06/15-03/15-21/15-22
 > FAIL; §5.1; RTL не исправлялся — design-owner fix/decision: BTB flush на `fence.i` или target compare в EXU;
-> S2, S1 если SMC — продуктовое требование). Новые тесты цикла 6 (`bpu_straddle_pair`,
+> S2, S1 если SMC — продуктовое требование; **проверенный proposal фикса A — flush/invalidate
+> BTB на `fence.i` — доступен**: `/tmp/d02fix_patch_rtl_only.diff`/`/tmp/d02fix_patch.diff`,
+> `/tmp/d02fix_report.md`, не применён; L2 55/55, dmem 330/330, imem 327/330 (D-01 остаётся),
+> core 69/69, coverage 707/962 (138/117 без изменений), X 61/61, formal covers 17/17; SMC
+> diagnostics 3/3 PASS на CFG-01/02/06/15-03/15-21/15-22; UVM-модель `btb_flush` обязательна с
+> SMC-тестами; `bpu_smc_rvc_p1` не интегрировать (на fix A hit=0/+0 бинов); 3 регрессии
+> `bpu_smc_btb*` опционально (L2 58/core 72/X 64); FV-016 limitation corrupt/non-SMC остаётся;
+> §5.1). Новые тесты цикла 6 (`bpu_straddle_pair`,
 > `bpu_misfetch_q4`) проходят все 6 imem-паттернов (включая три проблемных), поэтому
 > affected tests = `bpu_overlap_rvi` only. Ядро функционально проверено (55/55 L2 full-trap,
 > 56/56 ISA, dmem 330/330 (6×55), imem 327/330 (54/55 тестов проходят все 6; `bpu_overlap_rvi`
@@ -39,7 +46,7 @@
 | Wait-state sweep (T-C27) | **dmem 330/330** (6×55) + **imem 327/330** full 6×55 (54/55 тестов проходят все 6 паттернов = 324/324; `bpu_overlap_rvi` 3/6 — FAIL на `55555555`, `AAAAAAAA`, `00000000`; новые `bpu_straddle_pair`/`bpu_misfetch_q4` проходят все 6, включая три проблемных; affected tests = `bpu_overlap_rvi` only; ранее 315/318 (6×53), 288/288 (6×48) + 24/24 (6×4)), full-trap + memory; I-side TB `imem_hready` fix; A-028 hold-ветка exercised | MET (dmem/legacy imem) · **OPEN (подтверждённый дефект baseline D-01/OI-11)** |
 | Functional coverage | **707/962 = 73.49%** бинов (69 прогонов: 51 обычный + 18 специальных, 60 уникальных hex), xcrg Score **85.8847**; adjusted **707/824 = 85.80%**; **138 proposed waiver (не одобрены) + 117 remaining** (CG-04 1, 06 1, 08 1, 09 19, 10 95; 3 remaining-кандидата в waiver — не proposed; D-02/SMC: `rvc×p1` — SMC-прототип не интегрирован/зависит от stale BTB, `halfword` SMC не снимает, `imem` timing invariant) | **OPEN** |
 | SVA (L3) | 36/36 ID, **0 failures** в обязательных прогонах (69/69 coverage, 55/55 L2, новые тесты SVA 0); A-016 hits=1; **A-028 hold-ветка exercised** (I-side wait; `req_no_ack>0`: `bpu_safe`=473, `bpu_ras`=136/124, `IMEM_STALL=1`=14604; fails=0; свойство исправлено: next-cycle redirect/stop легален); **A-035 directed gap закрыт** (`bpu_rvclo_odd`, `unaligned=1`) | MET (cover fallback) |
-| Formal (M4) | FV-001..006/013 **PROVEN unbounded** (малые конфигурации); FV-012 partial; IFU FV-007/008/009(IFU)/011/014 **bounded PASS depth 6..10**, covers **17/17** depth10, IFU mutations 2/2; **FV-010/FV-016/F-009/F-018/F-019 EXU bounded PASS** depth 4/5, covers **32/32**, mutations **7/7**; **FV-016** — bounded coherent direct-target learning + limitation witness (EXU не сравнивает corrupt target; НЕ закрыт, owner decision); FV-014 safe/rvclo/straddle classes extended (bounded); **FV-016 limitation подтверждён SMC-репро D-02 (owner decision)**; default sizes/4-state/unbounded/FV-016/FV-014 assumptions open | **OPEN** |
+| Formal (M4) | FV-001..006/013 **PROVEN unbounded** (малые конфигурации); FV-012 partial; IFU FV-007/008/009(IFU)/011/014 **bounded PASS depth 6..10**, covers **17/17** depth10, IFU mutations 2/2; **FV-010/FV-016/F-009/F-018/F-019 EXU bounded PASS** depth 4/5, covers **32/32**, mutations **7/7**; **FV-016** — bounded coherent direct-target learning + limitation witness (EXU не сравнивает corrupt target; НЕ закрыт, owner decision); FV-014 safe/rvclo/straddle classes extended (bounded); **FV-016 limitation подтверждён SMC-репро D-02 (owner decision; proposal фикса A закрывает SMC-путь, но corrupt/non-SMC target limitation остаётся)**; default sizes/4-state/unbounded/FV-016/FV-014 assumptions open | **OPEN** |
 | Performance (M5) | P01–P05 Δcycles **−20.32%**, +stress **−23.98%**; IPC 0.615→0.771; MPKI 61.8; dir accuracy 77.3% vs 29.6% always-NT; 7/7 быстрее; P08 идентичен | MET (in-scope) |
 | Config matrix (M6) | **52/52 конфигурации build+smoke PASS** (55-тестовый набор, HEAD `c1f4793`/data commit `e08ca8d`, 228 с, `failures=0`); CFG-01/02/09/12 **55/55**, CFG-13 **25/25** RVC-free (30 исключены), прочие 10/10, 37 комбинаций 6/6, `micro_bad=0`; CFG-09 == CFG-01 | MET (оговорки) |
 | C29 / CFG-14 (4-state X) | **61/61** core all-on 4-state X-injection run PASS (54/55 тестов, `bpu_stress` исключён; 51 plain + 10 special), 116 110 instr, 143 883 cycles, 1 425 835 X-check, L1 X-bench 130/0, X-монитор `xfail=0`; агрегаты — §4.6.1 / [`x4_xcheck.md`](x4_xcheck.md); формальный 4-state (FV-012) открыт | **PASS (sim) / OPEN (formal)** |
@@ -766,9 +773,9 @@ verification/formal contract block), `/tmp/d01fix_patch_rtl_only.diff` (5.2 КБ
   T_old): L2 full 56/56 PASS, core PASS, imem 6/6; selective merge 69+1 = **709/962**, покрыты
   CG-04 `rvc×p1×rviun_straddle` (hit=2) и CG-01 `x_instr_dir: cjr×taken` (hit=1; один proposed
   waiver становится не нужен) → ожидаемо **56 тестов/70 прогонов, 137 proposed waivers, 116
-  remaining, adjusted 709/825=85.94%**. **Не интегрирован** до решения owner: закрытие CG-04-бина
-  зависит от stale BTB (при фиксе D-02 через flush BTB может стать недостижимым; при EXU target
-  compare — остаётся). `steer_misfetch×halfword` остаётся недостижимым и при SMC (попытка
+  remaining, adjusted 709/825=85.94%**. **Не интегрирован**: на проверенном proposal фикса A
+  (flush-BTB на `fence.i`, см. ниже) single-test hit=0, selective 707/962 (+0 бинов) — при
+  принятии fix A не интегрировать; при EXU target compare stale-fetch путь остаётся. `steer_misfetch×halfword` остаётся недостижимым и при SMC (попытка
   `bpu_smc_misfetch_half` PASS, но `bp_steer_hit=0`; proof усилен: stored/head BHT index
   совпадают для RVC-low/RVI-high); `imem×yes` — timing invariant без изменений.
 - **Provenance:** L2 56/56 и core-логи прототипа сняты на HEAD `26e3aeb` (core xsim snapshot build
@@ -776,6 +783,67 @@ verification/formal contract block), `/tmp/d01fix_patch_rtl_only.diff` (5.2 КБ
   69 baseline covdbs + новый covdb; диагностические прогоны D-02 — на baseline L2.
 - **Не проверено:** RVC-high stale target исполнением; все 37 CFG-15; полный 70-прогон core UVM
   (только selective merge); фикс RTL не реализовывался/не валидировался.
+
+#### D-02/OI-13 — проверенный proposal фикса A (flush/invalidate BTB на `fence.i`; не применён)
+
+**Статус proposal:** реализован и проверен в изолированном worktree `/home/toast/pvo_d02fix`
+(HEAD `6698925`, detached; **не закоммичен/не применён** к baseline `verif_bpd`; main RTL
+`scr1/src/**` не изменён). Патчи: `/tmp/d02fix_patch_rtl_only.diff` (4 RTL-файла: BTB/EXU/IFU/
+pipe_top), `/tmp/d02fix_patch.diff` (RTL + формальные harness'ы + tie-off BP-стендов + UVM-
+модель `bp_ref_pkg`/`bp_pred_pkg` + опциональные регрессионные тесты `bpu_smc_btb*`); отчёт
+`/tmp/d02fix_report.md`; логи `/tmp/d02fix_*`, `/tmp/x4_d02fix*`.
+
+- **Суть фикса A:** `scr1_pipe_btb.sv` — новый вход `btb_flush_i`; при flush `valid_q <= '0`
+  с приоритетом над записью, запись данных подавляется (`btb_wr_en = btb_upd_vd_i &
+  ~btb_flush_i`); при `btb_flush_i=0` поведение бит-в-бит прежнее. `scr1_pipe_exu.sv` — новый
+  выход `exu2ifu_fencei_o = exu_queue_vd & exu_queue.fencei_req` (то же условие, что у
+  существующего FENCE.I redirect `exu2ifu_pc_new_req_o`/`pc_curr_transfer`, `pc_new_o=inc_pc`);
+  `bp_mispredict`/EXU-логика не менялись. `scr1_pipe_ifu.sv` — вход `exu2ifu_fencei_i` →
+  `i_btb.btb_flush_i`; `scr1_pipe_top.sv` — провод/соединения EXU→IFU. Всё под
+  `SCR1_BP_BTB`; при BPU-off новых портов/логики нет.
+- **Тактировка/приоритет:** flush происходит на том же фронте, что redirect IFU на `inc_pc`;
+  IFU комбинационно сбрасывает очередь/`entered_high`/steer, `imem_addr_next=inc_pc`; следующий
+  цикл fetch читает уже пустой `valid_q` → stale target не срабатывает. Flush имеет приоритет
+  над записью BTB. IFU-очередь/steer FIFO не перепроектировались; I-BTB/RAS на `fence.i` не
+  сбрасываются (I-BTB target проверяется в EXU, RAS не входит в D-02). SMC без `fence.i` —
+  вне контракта. **Вариант B (EXU target compare) не реализовывался:** FV-016/BPU-A-025
+  limitation для corrupt/non-SMC BTB target остаётся открытой; фикс A закрывает только
+  архитектурно легальный путь SMC+`fence.i`.
+- **Функциональная валидация (fixed RTL, 55-тестовый baseline-набор):** L2 default **55/55
+  PASS** (full-trap, 0 mismatches, MEM identical); dmem **330/330**; imem **327/330** (54/55;
+  остаётся только baseline D-01 `bpu_overlap_rvi` 3/6 — фикс D-02 его не лечит); core UVM
+  default **69/69 PASS** (0 mismatches/SVA0), merged coverage **707/962 (73.49%)**, score
+  **85.8847**, **138 waivers + 117 remaining — без изменений**; X-sweep **L1 PASS + 61/61**
+  (SMC 4/4 отдельным билдом); config smoke CFG-01/02 55/55, CFG-06 10/10,
+  CFG-15-03/21/22 6/6.
+- **D-02 устранён:** диагностические `bpu_smc_btb`, `bpu_smc_btb_cond`, `bpu_smc_btb_rvclo`
+  дают L2 full-trap **PASS 3/3 на каждом** из CFG-01/02/06/15-03/15-21/15-22 (18 запусков,
+  0 mismatches; ранее CFG-01/06/15-03/15-21/15-22 FAIL на direct/cond/RVC-low).
+- **Formal:** leaf `run_formal.sh` **PASSED** (6 BMC + 6 IND PROVEN, 59 covers, 4/4 mut; BTB
+  flush tied 0); EXU `DEPTH=4` и `DEPTH=5` **PASSED** (BMC d4/d5, covers 32/32, mut 7/7; добавлен
+  assert `exu_fencei == (queue_vd && fencei_req)`); IFU `run_integration.sh` **PASSED** (BMC d8,
+  covers **17/17** depth10, mut 2/2; flush tied 0; старые FV-007/014 не затронуты).
+- **Важно для интеграции:** эталонная модель core UVM (`bp_ref_pkg.btb_flush()` + сброс BTB в
+  `bp_pred_pkg` на `exu_queue_vd & exu_fencei`) **обязательна** при добавлении SMC+fence.i
+  тестов: со старой моделью `bpu_smc_rvc_p1` давал 4 `UVM_ERROR` (BP_PRED) на fixed RTL, с
+  обновлённой — 0; на default-тестах эффекта нет (`bpu_fencei`/`bpu_safe` те же cycles/coverage).
+- **Coverage/прототип:** `bpu_smc_rvc_p1` на fixed RTL архитектурно PASS (L2 99 instr, 0
+  mismatches на всех 6 конфигах; core PASS с обновлённой моделью), но stale-BTB путь исчез:
+  single-test coverage `rvc×p1×rviun_straddle` **hit=0**, CG-01 `cjr×taken` **hit=0**; selective
+  merge 69+прототип = **707/962** (прирост 0). **Не интегрировать**; текущие 138/117 и
+  обоснования `rvi×p0×rvclo_low`/`rvc×p1`/`steer_misfetch×halfword`/`imem×yes` остаются как
+  есть (SMC-прототип не входит). 3 регрессионных `bpu_smc_btb*` (опциональный блок полного
+  патча) также не меняют покрытие (707/962), но при интеграции дадут **L2 58, core 72, X 64**;
+  их core-прогон требует обновлённой модели.
+- **Не проверено для proposal:** синтез/area/timing; полная CFG-15/CFG-09..12 матрица; формальное
+  доказательство самого flush-пути; 69-прогон с обновлённой моделью (на default-тестах эффект
+  не ожидается — сверены `bpu_fencei`/`bpu_safe`); вариант B/FV-016 limitation; SMC без `fence.i`.
+- **Решение owner:** (a) принять фикс A (RTL + обязательное обновление UVM-модели + формальные
+  harness + опциональные регрессии `bpu_smc_btb*`; при интеграции регрессий — re-baseline
+  L2 58/core 72/X 64, coverage 707/962 не меняется; прототип `bpu_smc_rvc_p1` не интегрировать),
+  **или** (b) выбрать вариант EXU target compare (закрывает и FV-016 limitation), **или**
+  решение/waiver владельца по SMC scope; до решения D-02 остаётся **S2 OPEN**, baseline RTL
+  не изменён.
 ### 5.2 Исследованные и отклонённые находки (triage)
 
 | Находка | Классификация / доказательство |
@@ -957,8 +1025,8 @@ verification/formal contract block), `/tmp/d01fix_patch_rtl_only.diff` (5.2 КБ
 - **(d) M6 disposition** — §5.3 targets (toggle/IFU/EXU) или versioned exclusions; FSM (xsim `-cc`)
   и MC/DC; CG-09 31/34 config-matrix (approve 3 structural waivers — guarded taps/off-конфиги
   уже закрыты); CFG-14. Lead + L1/L2 + design owner.
-- **(e) M3 closure** — **D-01/OI-11** (baseline RTL safe-steer at high-half entry): проверенный proposal фикса (`/tmp/d01fix_patch.diff`, §5.1; не применён) — owner принимает RTL fix + **contract change** (safe & `~entered_high`; RM/A-012/A-037/FV-007/FV-014) + **coverage re-baseline** (−3 бина на 53-наборе; 55-набор/waivers пересчитать) + полный re-run, **или** решение/waiver владельца; **D-02/OI-13** (SMC + `fence.i` stale BTB target): owner принимает **BTB flush/invalidate на `fence.i`** или **EXU target compare** (закрывает FV-016 limitation) + регрессию `bpu_smc_btb*` + решение по SMC scope/severity (S1 если SMC продукт), **или** scope decision/waiver; при flush-BTB — пересмотреть coverage-прототип `bpu_smc_rvc_p1`; C31 (OI-03), B10 (P2), формальный 4-state (FV-012), RAS flush — закрыть; C29/CFG-14/I-side/A-028/A-035 закрыты (симуляция) **или** scope decision/waiver; A-05/OI-09 — documented limitation. L2 engineer + lead.
-- **(f) Final clean-tree regression at release commit** — после fix/decision по **D-01/OI-11** (imem full 6×55 → 330/330) и **D-02/OI-13** (регрессия `bpu_smc_btb*` PASS; SMC-политика): **55/55** (или 56 при интеграции `bpu_smc_rvc_p1`), 56/56, dmem 330/330 + imem 330/330, 52/52 config, coverage merge (**69/70 прогонов**, 707/962 base — пересчитать baseline при принятии D-01 fix −3 бина/53-набор и/или SMC-прототипа 709/962/137/116), formal + contract block, codecov **111/112**, X-sweep 61/62; записать tree hash. Lead.
+- **(e) M3 closure** — **D-01/OI-11** (baseline RTL safe-steer at high-half entry): проверенный proposal фикса (`/tmp/d01fix_patch.diff`, §5.1; не применён) — owner принимает RTL fix + **contract change** (safe & `~entered_high`; RM/A-012/A-037/FV-007/FV-014) + **coverage re-baseline** (−3 бина на 53-наборе; 55-набор/waivers пересчитать) + полный re-run, **или** решение/waiver владельца; **D-02/OI-13** (SMC + `fence.i` stale BTB target): проверенный proposal фикса A (`/tmp/d02fix_report.md`, §5.1; не применён) — owner принимает **flush/invalidate BTB на `fence.i`** (RTL + обязательное обновление UVM-модели `btb_flush` + формальные harness + опциональные регрессии `bpu_smc_btb*`; при регрессиях L2 58/core 72/X 64, coverage 707/962; прототип `bpu_smc_rvc_p1` не интегрировать) **или** **EXU target compare** (закрывает и FV-016 limitation), **или** решение/waiver по SMC scope/severity (S1 если SMC продукт); C31 (OI-03), B10 (P2), формальный 4-state (FV-012), RAS flush — закрыть; C29/CFG-14/I-side/A-028/A-035 закрыты (симуляция) **или** scope decision/waiver; A-05/OI-09 — documented limitation. L2 engineer + lead.
+- **(f) Final clean-tree regression at release commit** — после fix/decision по **D-01/OI-11** (imem full 6×55 → 330/330) и **D-02/OI-13** (при fix A — регрессия `bpu_smc_btb*` PASS; SMC-политика): **55/55** (или **58/58** при принятии fix A с 3 регрессиями; прототип `bpu_smc_rvc_p1` не интегрировать), 56/56, dmem 330/330 + imem 330/330, 52/52 config, coverage merge (**69/72 прогонов**, 707/962 base — при D-01 fix пересчитать −3 бина/53-набор; при fix A coverage 707/962 не меняется), formal + contract block, codecov **111/112**, X-sweep **61/64**; записать tree hash. Lead.
 - **(g) Report review** — review отчёта/checklist, устранить §5.5, обновить OI-05, закоммитить и
   заbaseline-ить документы. Lead + reviewers.
 
@@ -978,8 +1046,8 @@ verification/formal contract block), `/tmp/d01fix_patch_rtl_only.diff` (5.2 КБ
 | R8 | Reference-model validation: TP-064/RM-01↔RM-02 не документированы; SVA-мутации не заскриптованы | С / С | Скрытые ошибки RM-01/scoreboard; приоритет 7 — model-mutation и cross-model; заскриптовать мутации |
 | R9 | RAS wrong-path (A-05/OI-09); doc-расхождения (OI-05, RESULTS_extra, 957 vs 962) | С–Н / Н | Принятое ограничение (release notes); OI-05/RESULTS_extra исправлены в M7, 957 vs 962 задокументировано; на результаты не влияет |
 | R10 | **D-01/OI-11 (подтверждённый S2-дефект baseline RTL): safe-class BTB steer не подавляется при `entered_high=1` под I-side wait; `bpu_overlap_rvi` FAIL 3/6** (`55555555`, `AAAAAAAA`, `00000000`); минимальный набор BTB+BHT (CFG-15-21); BPU-off CFG-02 PASS; RTL не исправлялся; новые тесты D-01 не затрагивают (проходят все 6) | С / В | Триаж завершён (dev-imemtriage): не TB/ISS/тест; **проверенный proposal фикса доступен** (`/tmp/d01fix_patch.diff`, §5.1): L2 53/53, imem 318/318, core 67/67, X 59/59, formal covers17/17/mut2/2; **не применён**; contract change (safe & `~entered_high`; RM/A-012/A-037/FV-007/FV-014) и **coverage delta −3 бина (701/962)** требуют решения owner; imem 327/330 (baseline), 330/330 не заявляется; affected tests = `bpu_overlap_rvi` only; до fix/решения sign-off невозможен |
-| R11 | Остаточные coverage-бины: 3 remaining-кандидата в waiver (не proposed); SMC-прототип не интегрирован | Н / Н | Прототип цикла 6 интегрирован (`bpu_straddle_pair`, `bpu_misfetch_q4`; 55 тестов/69 прогонов; 707/962, 117 remaining, 138 waivers). Остаются 3 бина (не proposed waivers): CG-04 `rvc×p1×rviun_straddle` (hit=0; **SMC-прототип `bpu_smc_rvc_p1` в `/tmp/smc_patch.diff` даёт hit=2, L2/core PASS, selective 709/962 — не интегрирован до решения по D-02; зависит от stale BTB**), CG-06 `steer_misfetch×halfword` (hit=0; SMC не снимает барьер — stored/head BHT index совпадают), CG-08 `imem×yes` (hit=0; timing invariant) |
-| R12 | **D-02/OI-13 (S2; S1 если SMC — продуктовое требование): SMC + `fence.i` stale BTB target** — direct JAL/cond/RVC-low уходят на старую цель; EXU не сравнивает BTB target (FV-016 limitation); CFG-02 PASS, CFG-01/06/15-03/15-21/15-22 FAIL; RTL не исправлялся | С–В / В (S2) | Design-owner fix/decision: flush/invalidate BTB на `fence.i` (предпочтительно) **или** EXU target compare (закрывает FV-016 limitation); диагностические `bpu_smc_btb*` (`/tmp/smc_diag`) — регрессия после фикса; при flush-BTB прототип `bpu_smc_rvc_p1` теряет stale-BTB путь (coverage пересмотреть); SMC в scope (ISA `fence_i`), явного exclusion нет; scope decision/waiver — только решением владельца |
+| R11 | Остаточные coverage-бины: 3 remaining-кандидата в waiver (не proposed); SMC-прототип не интегрирован | Н / Н | Прототип цикла 6 интегрирован (`bpu_straddle_pair`, `bpu_misfetch_q4`; 55 тестов/69 прогонов; 707/962, 117 remaining, 138 waivers). Остаются 3 бина (не proposed waivers): CG-04 `rvc×p1×rviun_straddle` (hit=0; **SMC-прототип `bpu_smc_rvc_p1` в `/tmp/smc_patch.diff` даёт hit=2, L2/core PASS, selective 709/962 — не интегрирован до решения по D-02; зависит от stale BTB; на проверенном proposal фикса A (flush-BTB) hit=0/+0 бинов, не интегрировать**), CG-06 `steer_misfetch×halfword` (hit=0; SMC не снимает барьер — stored/head BHT index совпадают), CG-08 `imem×yes` (hit=0; timing invariant) |
+| R12 | **D-02/OI-13 (S2; S1 если SMC — продуктовое требование): SMC + `fence.i` stale BTB target** — direct JAL/cond/RVC-low уходят на старую цель; EXU не сравнивает BTB target (FV-016 limitation); CFG-02 PASS, CFG-01/06/15-03/15-21/15-22 FAIL; RTL не исправлялся | С–В / В (S2) | **Проверенный proposal фикса A доступен** (`/tmp/d02fix_report.md`, §5.1; не применён): flush/invalidate BTB на `fence.i`; L2 55/55, dmem 330/330, imem 327/330 (D-01 остаётся), core 69/69, coverage 707/962 (138/117 без изменений), X 61/61; SMC diagnostics 3/3 PASS на CFG-01/02/06/15-03/15-21/15-22; formal leaf/EXU/IFU PASSED (covers 17/17, mut 2/2/7/7); UVM-модель `btb_flush` обязательна с SMC-тестами; `bpu_smc_rvc_p1` не интегрировать (hit=0, +0 бинов); 3 регрессии `bpu_smc_btb*` опционально (L2 58/core 72/X 64); owner decision: принять A (+model/regressions) или B (EXU target compare, закрывает и FV-016 limitation) или waiver; при принятии — re-baseline прогонов; RTL baseline не изменён |
 
 **Residual risk после (a)–(g):** остаются принятые ограничения (RAS flush, P2/P3 out-of-scope,
 F18/gshare, 4-state только симуляция, formal small-config/bounded, microbenchmark-only
@@ -1071,8 +1139,10 @@ baseline RTL: D-01/OI-11 (BPU/IFU safe-steer at high-half entry; imem 327/330,
 proposal фикса `/tmp/d01fix_patch.diff` доступен, не применён; contract change
 RM/A-012/A-037/FV-007/FV-014 и coverage delta −3 бина (701/962 на 53-наборе) требуют
 owner/change order + re-baseline**) — требуется design-owner fix/decision**; **D-02/OI-13
-(SMC + `fence.i` stale BTB target; CFG-02 PASS; RTL не исправлялся — owner decision:
-BTB flush на `fence.i` или EXU target compare; S1 если SMC продукт; SMC-прототип
-`bpu_smc_rvc_p1` не интегрирован)**; FV-016 coherent learning доказано bounded, limitation
+(SMC + `fence.i` stale BTB target; CFG-02 PASS; RTL не исправлялся; **проверенный proposal
+фикса A — flush/invalidate BTB на `fence.i` — доступен, не применён**: L2 55/55, dmem 330/330,
+core 69/69, coverage 707/962, X 61/61, formal covers 17/17; `bpu_smc_rvc_p1` не интегрировать;
+3 регрессии `bpu_smc_btb*` опционально; owner decision: A + model/regressions или B EXU target
+compare; S1 если SMC продукт)**; FV-016 coherent learning доказано bounded, limitation
 эмпирически подтверждён D-02, owner decision остаётся; финальный clean-tree regression на release commit не выполнялся.
 Sign-off рекомендуется **отложить** до выполнения §7.4 (a)–(g).

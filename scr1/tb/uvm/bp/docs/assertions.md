@@ -279,4 +279,10 @@ RTL в `<repo-root>/pvo_verif_bpd` не менялся; мутации внос�
     добавить SVA (BTB invalid после `fence.i` / target-mismatch redirect) и регрессию
     `bpu_smc_btb*`; до решения owner диагностические тесты в default не входят. SMC в scope
     (ISA `fence_i` self-modifying); SMC-прототип `bpu_smc_rvc_p1` не интегрирован (709/962,
-    137/116; зависит от stale BTB).
+    137/116; зависит от stale BTB; на proposal fix A hit=0/+0 — не интегрировать). **Проверенный
+    proposal фикса A** (`/tmp/d02fix_report.md`, не применён): BTB flush на `fence.i`
+    (`btb_flush_i`, `valid_q<='0` приоритетно; `exu2ifu_fencei_o = exu_queue_vd &
+    exu_queue.fencei_req`); SMC diagnostics `bpu_smc_btb*` 3/3 PASS на CFG-01/02/06/15-03/
+    15-21/15-22; L2 55/55, core 69/69, coverage 707/962, X 61/61; formal covers 17/17, mut 2/2/7/7;
+    UVM-модель `btb_flush` обязательна с SMC-тестами; FV-016 limitation corrupt/non-SMC остаётся
+    (вариант B не реализован).

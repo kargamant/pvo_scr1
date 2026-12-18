@@ -43,6 +43,12 @@ depth 4/5, covers 32/32 на depth 5, 7/7 мутаций; k-induction/unbounded 
   наблюдение). **FV-016 limitation достижим на легальной программе**; owner decision:
   flush/invalidate BTB на `fence.i` или EXU target compare (последнее закрывает limitation);
   RTL не исправлялся; отчёт `/tmp/smc_report.md`; SMC-прототип `bpu_smc_rvc_p1` не интегрирован.
+  **Проверенный proposal фикса A** (`/tmp/d02fix_report.md`, не применён): `btb_flush_i` +
+  `exu2ifu_fencei_o = exu_queue_vd & exu_queue.fencei_req`; SMC diagnostics 3/3 PASS на
+  CFG-01/02/06/15-03/15-21/15-22; formal leaf/EXU/IFU PASSED (covers 17/17, mut 2/2/7/7; flush
+  tied 0 в harness); L2 55/55, core 69/69, coverage 707/962, X 61/61. **FV-016 limitation
+  corrupt/non-SMC остаётся** (вариант B/EXU target compare не реализован); на fix A
+  `bpu_smc_rvc_p1` hit=0/+0 бинов — не интегрировать; owner decision A/B/waiver.
 - **Регрессии** (HEAD `20dada3`): leaf `./run_formal.sh` — PASSED (unbounded
   BMC+induction BHT16/BTB8/IBTB8/RAS2/4/8, 39/39 covers, 4/4 мутаций); EXU
   `DEPTH=5 ./run_exu_formal.sh` — PASSED bounded (BMC depth 5 160.3 с, covers 32/32
