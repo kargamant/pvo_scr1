@@ -62,7 +62,7 @@ hit=1 — `bpu_straddle_pair`; CG-06 `steer_misfetch×q4` hit=16 — `bpu_misfet
 `steer_misfetch×halfword` (SMC не снимает барьер: stored/head BHT index совпадают;
 `bpu_smc_misfetch_half` PASS, но `bp_steer_hit=0`), `imem×yes` (timing invariant) — кандидаты
 в waiver/решение владельца, **не proposed waivers**; `rvc×p1×rviun_straddle` — SMC-прототип
-`bpu_smc_rvc_p1` (не интегрирован; зависит от stale BTB D-02) даёт hit=2, selective 709/962/137/116;
+`bpu_smc_rvc_p1` (не интегрирован; зависит от stale BTB D-02) даёт на baseline hit=2, selective 709/962/137/116; на проверенном fix A — hit=0/+0 бинов;
 config-matrix
 CG-09 merged 31/34); M2-цель ≥95% по CG-01..07/09/11..13 не достигнута только по CG-09
 default-run (CG-01/05/07/11/13 — 100% при waivers; CG-12 — 13/13=100% без waivers;
@@ -826,7 +826,10 @@ pipe_top), `/tmp/d02fix_patch.diff` (RTL + формальные harness'ы + tie
 - **Важно для интеграции:** эталонная модель core UVM (`bp_ref_pkg.btb_flush()` + сброс BTB в
   `bp_pred_pkg` на `exu_queue_vd & exu_fencei`) **обязательна** при добавлении SMC+fence.i
   тестов: со старой моделью `bpu_smc_rvc_p1` давал 4 `UVM_ERROR` (BP_PRED) на fixed RTL, с
-  обновлённой — 0; на default-тестах эффекта нет (`bpu_fencei`/`bpu_safe` те же cycles/coverage).
+  обновлённой — 0; на default-тестах эффекта нет: `bpu_fencei`/`bpu_safe` те же cycles/coverage;
+  `fence.i` исполняют также `bpu_redirect_occ` и `bpu_redirect_prio` — оба независимо
+  перепроверены с обновлённой моделью (PASS, UVM/SVA 0, cycles/covered_bins идентичны:
+  137/269 и 256/344); полный 69-прогон с обновлённой моделью не перезапускался.
 - **Coverage/прототип:** `bpu_smc_rvc_p1` на fixed RTL архитектурно PASS (L2 99 instr, 0
   mismatches на всех 6 конфигах; core PASS с обновлённой моделью), но stale-BTB путь исчез:
   single-test coverage `rvc×p1×rviun_straddle` **hit=0**, CG-01 `cjr×taken` **hit=0**; selective
@@ -837,7 +840,8 @@ pipe_top), `/tmp/d02fix_patch.diff` (RTL + формальные harness'ы + tie
   их core-прогон требует обновлённой модели.
 - **Не проверено для proposal:** синтез/area/timing; полная CFG-15/CFG-09..12 матрица; формальное
   доказательство самого flush-пути; 69-прогон с обновлённой моделью (на default-тестах эффект
-  не ожидается — сверены `bpu_fencei`/`bpu_safe`); вариант B/FV-016 limitation; SMC без `fence.i`.
+  не ожидается — сверены `bpu_fencei`/`bpu_safe`/`bpu_redirect_occ`/`bpu_redirect_prio`); вариант
+  B/FV-016 limitation; SMC без `fence.i`.
 - **Решение owner:** (a) принять фикс A (RTL + обязательное обновление UVM-модели + формальные
   harness + опциональные регрессии `bpu_smc_btb*`; при интеграции регрессий — re-baseline
   L2 58/core 72/X 64, coverage 707/962 не меняется; прототип `bpu_smc_rvc_p1` не интегрировать),
