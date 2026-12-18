@@ -219,7 +219,11 @@ RTL в `<repo-root>/pvo_verif_bpd` не менялся; мутации внос�
    `scr1/src/**` не изменён. Свойство `p_req_held` было over-constrained: при stall в такте T
    redirect/stop в T+1 легально заменяет непринятый адрес; consequent теперь допускает
    `pc_new_req_i2 || stop_fetch`, иначе требует `req && addr stable`. Результаты: исторически L2
-   imem sweep 6×48 = **288/288 PASS** (и dmem 288/288); текущий 6×53 = **315/318** (52/53 тестов × 6 = 312/312; `bpu_overlap_rvi` 3/6 — D-01/OI-11, см. п.10); core xsim `bpu_safe/ras/misfetch/trap` с
+   imem sweep 6×48 = **288/288 PASS** (и dmem 288/288); цикл 6: **dmem 6×55 = 330/330**,
+   **imem 6×55 = 327/330** (54/55 тестов × 6 = 324/324; `bpu_overlap_rvi` 3/6 — D-01/OI-11,
+   см. п.10; новые `bpu_straddle_pair`/`bpu_misfetch_q4` проходят все 6 паттернов, включая
+   `55555555`/`AAAAAAAA`/`00000000`); исторически 315/318 (53 теста); core xsim
+   `bpu_safe/ras/misfetch/trap` с
    `IMEM_STALL=55555555/AAAAAAAA/7FFFFFFF/00000000/1/3` PASS, `req_no_ack>0` (473/473/2/471/14604/7082;
    `bpu_ras` 136, with DMEM=1 124), `A-028 fails=0`; default `FFFFFFFF` бит-в-бит эквивалентен. Ветка **exercised, не вакуумна**.
 4. **BPU-A-026**: проверяется отсутствие архитектурных записей при predictor-only
@@ -250,9 +254,18 @@ RTL в `<repo-root>/pvo_verif_bpd` не менялся; мутации внос�
     существующие SVA (36 ID, включая A-017/A-033/A-034/A-035/A-036/A-028) этот сценарий не
     ловят: `bpu_overlap_rvi` проходит default L2/core/X-sweep с `BPU_SVA_SUMMARY CORE failures=0`,
     но под `IMEM_PATTERN ∈ {55555555, AAAAAAAA, 00000000}` архитектурно расходится с ISS
-    (imem 315/318; корень — `scr1_pipe_ifu.sv:1059`, у safe-класса нет `~entered_high_ff`).
-    **Предложенная A-037 (пока НЕ добавлена как hard assertion, т.к. baseline RTL её нарушает):**
+    (imem **327/330**; affected tests = `bpu_overlap_rvi` only; новые тесты цикла 6 проходят
+    все 6 паттернов; корень — `scr1_pipe_ifu.sv:1059`, у safe-класса нет `~entered_high_ff`).
+    **Проверенный proposal фикса** (`/tmp/d01fix_patch.diff`, изолированный worktree, НЕ применён)
+    содержит опциональный блок: RM-01/A-012 обновлены на контракт `safe/rvclo ⇒ ~entered_high`
+    (на fixed RTL `safe+entered_high` встречается 1453 hits в 11/67 прогонов, 0 fails — старый
+    «safe: always» неверен), новая **A-037** (`hits=3 fails=0` в `bpu_overlap_rvi` под
+    `IMEM_STALL=55555555`), FV-007/FV-014 обновлены; на 53-наборе fixed RTL: L2 53/53,
+    imem 318/318, core 67/67, X 59/59, formal covers 17/17 + mut 2/2; coverage delta −3 бина
+    (701/962). До approval owner/change order и re-baseline A-037/RM-обновление в main не
+    добавлены. **Предложенная A-037 (пока НЕ добавлена в main как hard assertion, т.к. baseline RTL её нарушает):**
     `safe_class && btb_steer_req && entered_high |-> !btb_steer_req` / подавление safe-steer при
     `entered_high=1` до fix/decision design owner; после RTL-фикса добавить SVA + safe-аналог
     `bpu_entered_high`. До этого «36/36 SVA fail-free» не означает отсутствие дефекта; регрессия —
-    `bpu_overlap_rvi` с I-side wait (`imem 315/318`).
+    `bpu_overlap_rvi` с I-side wait (`imem 327/330`; 54/55 ×6 = 324/324; affected tests =
+    `bpu_overlap_rvi` only).

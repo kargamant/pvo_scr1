@@ -2,21 +2,23 @@
 
 **Scope:** plan §9 (`BPU-CFG-01..13`, `BPU-CFG-15`), §9.2 parameter sweep, §12.1 M6,
 §4.3 `BPU-TP-055/056/060`, `BPU-CG-09`; performance check of §8.5 for the key
-configurations. **Status:** configuration matrix re-executed at HEAD `20dada3`
-(2026-12-18; data/verification commit `0d7c20a`) on the **current 53-test BPU set**
-(41 directed + 12 random), for all 52 configurations (14 named + 37 enable combinations +
+configurations. **Status:** configuration matrix re-executed at HEAD `c1f4793`
+(2026-12-18; new data/verification commit `e08ca8d`) on the **current 55-test BPU set**
+(43 directed + 12 random), for all 52 configurations (14 named + 37 enable combinations +
 1 triage baseline): **52/52 configurations build+smoke PASS, 0 L2 failures** — CFG-01/02/09/12
-**53/53**, CFG-13 **25/25** RV32IM-free, directed suite 10/10, 37 enable combinations 6/6,
-and all `micro_bad=0`; `run_cfg.sh` elapsed 223 s (`failures=0`). CG-09: **31/34 merged bins**
-over the M6 config-matrix sweep (13 core UVM configs: all-on CFG-01/09/10/11/12/CFG-RAS8 +
+**55/55**, CFG-13 **25/25** RV32IM-free, directed suite 10/10, 37 enable combinations 6/6,
+and all `micro_bad=0`; `run_cfg.sh` elapsed 228 s (`failures=0`). CG-09: **31/34 merged bins**
+over the current config-matrix sweep (13 core UVM configs: all-on CFG-01/09/10/11/12/CFG-RAS8 +
 off/partial CFG-02..08), **13/13 PASS**, all-on `sva_state=full`; all 5 structure off-bins and
 all 6 reachable off/on crosses are closed, 3 structural crosses remain as proposed waivers —
 see §3.6. No RTL misbehaviour was found under any valid enable combination, size or RVC
 setting; the one performance anomaly (CFG-12 queue 2, `p05_lfsr`) is triaged in §3.5 and is
-**not** a predictor regression. The merged functional coverage of the default 67-run set
-(**704/962 = 73.18%**, score **85.7986**, 138 proposed waivers, 120 remaining, adjusted
-**704/824 = 85.4%**) is unchanged by this rerun and is not mixed with the config-matrix
-CG-09 value (31/34).
+**not** a predictor regression. The merged functional coverage of the default **69-run** set
+(**707/962 = 73.49%**, score **85.8847**, 138 proposed waivers, **117 remaining**, adjusted
+**707/824 = 85.80%**) is current (cycle 6) and is not mixed with the config-matrix CG-09
+value (31/34). Historical: 53-test re-run at `20dada3`/`0d7c20a` (**52/52**, CFG-01/02/09/12
+53/53, 67-run 704/962 = 73.18%, score 85.7986, 120 remaining, adjusted 85.4%); 48-test re-run
+`9232b25` (48/48, codecov 104/104, X-sweep 54).
 
 ## 1. New files and repository state
 
@@ -26,30 +28,41 @@ CG-09 value (31/34).
 | `scr1/sim/run_cfg_cg09.sh` | core-UVM xsim builds on build-local RTL copies for CG-09 sampling + xcrg merge (default: 6 all-on + off CFG-02..08 = 13 configs) |
 | `scr1/bpd_docs/config_matrix.md` | this report |
 
-**M6/C29 re-run on the 53-test set (this update):** no RTL (`scr1/src/**`) and no tests/hex
-images were changed. `sim/run_cfg.sh` was minimally adjusted: docstring counts updated to
-53 BPU / 25 RV32IM, and the CFG-13 RVC-free filter (existing rules: exclude sources using
-`c.*` instructions and sources with a `.word 0xE009…` RVC high half) additionally excludes
-`bpu_overlap_rvi.S`. The other four new tests are handled by the existing rules:
-`bpu_redirect_occ` (`c.jr`) and `bpu_trap_q4` (`c.ebreak`) match `c.*`; `bpu_misfetch_occ`
-embeds `.word 0xE00900E3`; `bpu_trap_q0` is RVC-free and is included, so the RVC-free set grows
-from 24 to 25. `bpu_overlap_rvi.S` has `.option norvc`, but that only suppresses compressed
-encodings: its JAL at `0x2008`/`0x2108`/`0x2220` targets `0x2002`/`0x2102`/`0x2202`
-(halfword-aligned), which is misaligned when `IALIGN=32`; an rv32im build of the test was run
-against CFG-13 and fails L2 vs ISS by construction (dut=117 vs ref=92 instructions, 16
-mismatches, first trap field at record #77; log `/tmp/m6c/overlap_rv32im_l2.log`), so the
-exclusion is not relaxing any check. Per-config logs/streams/metrics/RV32IM images are wiped
-before each run; the 53 hex images under `scr1/build/bpu_tests` correspond one-to-one to the 53
-sources and all pass L2 53/53. `sim/run_codecov.sh` and `sim/run_x4.sh` are comment-only
-updates to the current 53-test / 59-run scope.
+**Cycle-6 re-run on the 55-test set (this update):** no RTL (`scr1/src/**`) and no existing
+tests were changed; only 4 new test files (`bpu_straddle_pair.S/.ld`, `bpu_misfetch_q4.S/.ld`)
+were added and `sim/run_cfg.sh` was minimally adjusted: docstring counts updated to 55 BPU /
+25 RV32IM, and the CFG-13 RVC-free filter (existing rules: exclude sources using `c.*`
+instructions and sources with a `.word 0xE009…` RVC high half) additionally excludes
+`bpu_overlap_rvi.S` and `bpu_straddle_pair.S`. The new `bpu_misfetch_q4.S` embeds
+`.word 0xE00900E3` (RVC high half) and is excluded by the existing `.word 0xE009` rule;
+`bpu_straddle_pair.S` has `.option norvc`, but its RVC halves are embedded via `.word`
+(`0x006FE401` with `c.bnez` at low half, `0x00010001`/`0x00011FE0`/`0x00010FE0` with
+`c.nop` pairs). With RVC off the low half `0xE401` is not a valid RV32IM instruction, and
+an rv32im build of the test fails L2 vs ISS by construction (`bpu_straddle_pair`: 109
+instructions, dut=106 vs ref=109, 41 mismatches + 5 memory words; `bpu_misfetch_q4`: 217
+instructions, dut=105 vs ref=217, 41 mismatches + 10 memory words; logs
+`/tmp/m6d_rv32im/*.l2.log`, run with `run_l2.sh` on the CFG-13
+build), so the exclusion is not relaxing any check. The rv32im-buildable source check
+(`grep c.*` / `.word 0xE009` / named exceptions) is unchanged in spirit for the older
+exclusions: `bpu_overlap_rvi.S` (`.option norvc`, but JAL at `0x2008`/`0x2108`/`0x2220`
+targets halfword-aligned `0x2002`/`0x2102`/`0x2202`; rv32im L2 fails, dut=117 vs ref=92,
+16 mismatches, `/tmp/m6c/overlap_rv32im_l2.log`), and the 4 cycle-4/5 tests handled by the
+existing rules (`bpu_redirect_occ` `c.jr`, `bpu_trap_q4` `c.ebreak`, `bpu_misfetch_occ`
+`.word 0xE00900E3`; `bpu_trap_q0` is RVC-free and included). Excluded total is **30 of 55**
+(25 `c.*` + 3 `.word 0xE009`-only: `bpu_misfetch`, `bpu_misfetch_rvi`, `bpu_misfetch_q4` +
+`bpu_overlap_rvi` + `bpu_straddle_pair`); the RVC-free set remains **25** tests. Per-config
+logs/streams/metrics/RV32IM images are wiped before each run; the 55 hex images under
+`scr1/build/bpu_tests` correspond one-to-one to the 55 sources and all pass L2 55/55.
+`sim/run_codecov.sh` and `sim/run_x4.sh` are comment-only updates to the current 55-test /
+61-run scope.
 
-**Historical 48-test M6 re-run (`9232b25`):** the previous matrix/codecov/CG-09 run was on the
-**48-test** set (36 directed + 12 random), before cycles 4–5 added `bpu_redirect_occ`,
-`bpu_trap_q0`, `bpu_trap_q4`, `bpu_misfetch_occ`, `bpu_overlap_rvi` (the 67-run default
-coverage is unchanged at 704/962, score 85.7986). Those older numbers (CFG-01/02/09/12 48/48,
-CFG-13 24/24, codecov 104/104, X-sweep 54 runs / 47 tests) are historical; the present update
-supersedes them for matrix, CG-09, codecov and X-sweep. A final clean-tree release re-run remains
-condition (f).
+**Historical 53-test M6/C29 re-run (`20dada3`/`0d7c20a`):** 52/52 configs, CFG-01/02/09/12
+53/53, CFG-13 25/25 (28 excluded), 223 s; CG-09 13/13 merged 31/34; codecov 109/109 (53 BPU +
+56 ISA); X-sweep 59/59 (52/53 tests); 67-run coverage 704/962 = 73.18%, score 85.7986,
+120 remaining. **Historical 48-test M6 re-run (`9232b25`):** 48/48, CFG-13 24/24, codecov
+104/104, X-sweep 54 runs/47 tests, 56-run coverage 666/962. Those numbers are historical;
+this update supersedes them for matrix, CG-09, codecov, X-sweep and default coverage. A final
+clean-tree release re-run remains condition (f).
 
 **TB memory-model note:** the current re-run uses the HEAD tree, which includes the TB copy
 `tb/uvm/core/scr1_memory_tb_ahb.sv` added in `1d5d84d` (I-side `imem_hready` fix; default
@@ -103,18 +116,20 @@ For every configuration:
    performance workloads (`p01_loops`, `p02_pattern`, `p03_callret`, `p04_sort`,
    `p05_mix`, `p05_lfsr`, `bpu_stress`) through the same L2 gate and record metrics.
 
-Test sets (current 53-test BPU set, M6/C29 re-run):
-* **CFG-01, CFG-02, CFG-09, CFG-12:** all 53 BPU tests (`scr1/build/bpu_tests`,
-  41 hand-written directed + 12 generated random; the `*.hex` in that directory are
-  the test list). **53/53 L2 PASS** on each of the four configs.
+Test sets (current 55-test BPU set, cycle-6 re-run):
+* **CFG-01, CFG-02, CFG-09, CFG-12:** all 55 BPU tests (`scr1/build/bpu_tests`,
+  43 hand-written directed + 12 generated random; the `*.hex` in that directory are
+  the test list). **55/55 L2 PASS** on each of the four configs.
 * **CFG-13 (RVC off):** all **25** RVC-free BPU tests, rebuilt from source with
   `-march=rv32im_zicsr_zifencei -mabi=ilp32` into `<OUT>/CFG-13/tests_rv32im`.
-  Excluded by construction (28 of 53): 25 sources containing `c.*` instructions
-  (including the new `bpu_redirect_occ` and `bpu_trap_q4`), 3 sources embedding the
-  RVC high-half word `0xE009` via `.word 0xE00900E3` (`bpu_misfetch`, `bpu_misfetch_rvi`,
-  `bpu_misfetch_occ` — two of them use no `c.*`), and `bpu_overlap_rvi.S` whose
-  `.option norvc` does not remove its halfword-aligned entry at `base+2` (see §1 and
-  §3.4). The new `bpu_trap_q0` is RVC-free and is included (24→25). **25/25 PASS**.
+  Excluded by construction (30 of 55): 25 sources containing `c.*` instructions
+  (including `bpu_redirect_occ` and `bpu_trap_q4`), 3 sources embedding the RVC high-half
+  word `0xE009` via `.word 0xE00900E3` without `c.*` (`bpu_misfetch`, `bpu_misfetch_rvi`,
+  `bpu_misfetch_q4`; `bpu_misfetch_occ` also has `c.*` and is already in the 25),
+  `bpu_overlap_rvi.S` whose `.option norvc` does not remove its halfword-aligned entry at
+  `base+2`, and `bpu_straddle_pair.S` whose RVC halves are embedded via `.word`
+  (see §1 and §3.4). `bpu_trap_q0` is RVC-free and included; the RVC-free set is **25**
+  tests. **25/25 PASS**.
 * **CFG-03..08, CFG-10, CFG-11, CFG-RAS8, CFG-Q2OFF:** directed suite of 10 tests
   (`bpu_safe bpu_misfetch bpu_ras bpu_indirect bpu_ibtb bpu_rvc_loop bpu_straddle
   bpu_btb_alias bpu_bht_weak bpu_trap`).
@@ -127,7 +142,7 @@ Test sets (current 53-test BPU set, M6/C29 re-run):
 ### 2.2 Commands
 
 ```bash
-# full matrix (52 configs; 223 s = 3m43s with -p4 -j5 on the 53-test set)
+# full matrix (52 configs; 228 s = 3m48s with -p4 -j5 on the 55-test set)
 # prerequisite for the KEY configs (CFG-01/02/09/10/11/12/Q2OFF):
 # build the 7 microbenchmark images once (run_perf.sh builds scr1/build/perf/tests;
 # run_cfg.sh now fails with a clear message if PERF_TESTS_DIR is missing):
@@ -137,7 +152,7 @@ bash scr1/sim/run_cfg.sh -p 4 -j 5
 bash scr1/sim/run_cfg.sh -c "CFG-01 CFG-09 CFG-12" -p 3 -j 6
 bash scr1/sim/run_cfg.sh --list
 # CG-09 (6 all-on + off CFG-02..08 = 13 configs; needs scr1/build/cfg/<ID>/src from run_cfg.sh)
-# current re-run: 13/13 PASS, merged 31/34, failures=0 (4m09s with -p3)
+# current re-run: 13/13 PASS, merged 31/34, failures=0 (3m27s with -p3)
 bash scr1/sim/run_cfg_cg09.sh -p 3
 # subset / single config
 bash scr1/sim/run_cfg_cg09.sh -c "CFG-02 CFG-06" -p 2
@@ -155,77 +170,77 @@ CG-09: `scr1/build/cfg_uvm/cg09_summary.txt` and `report/xcrg_func_cov_report.tx
 ### 3.1 Full config matrix
 
   
-> **Scope note:** the 52-config matrix below was executed on the **current 53-test BPU
-> set** (41 directed + 12 random) at HEAD `20dada3` (2026-12-18, data/verification commit
-> `0d7c20a`), in 223 s with `-p 4 -j 5`; `run_cfg.sh` exited 0 with
+> **Scope note:** the 52-config matrix below was executed on the **current 55-test BPU
+> set** (43 directed + 12 random) at HEAD `c1f4793` (2026-12-18, new data/verification
+> commit `e08ca8d`), in 228 s with `-p 4 -j 5`; `run_cfg.sh` exited 0 with
 > `failures=0`. All 52 `result.txt` report `build_ok=1` and `smoke=PASS`; the 7 KEY
 > configs report `micro_bad=0`; no `FAIL_*` log remains. Test counts: CFG-01/02/09/12
-> **53/53**, CFG-13 **25/25** (RV32IM-free subset, see §3.4), CFG-03..08/10/11/RAS8/
+> **55/55**, CFG-13 **25/25** (RV32IM-free subset, see §3.4), CFG-03..08/10/11/RAS8/
 > Q2OFF **10/10**, CFG-15-00..36 **6/6**. Every `repeat_match=yes`.
 
-All runs: RTL commit `20dada3` (build-local copies of `scr1/src`, header patched only;
+All runs: RTL commit `c1f4793` (build-local copies of `scr1/src`, header patched only;
 `scr1/src/**` is unmodified in the working tree; `git diff 8b25359 -- scr1/src` empty);
 Verilator 5.055; `IMEM_PATTERN=DMEM_PATTERN=FFFFFFFF`. `Cycles/IPC/MPKI` are from `bpu_safe`
 (instret=667, branches=209), `repeat_match=yes` for every configuration, and
 `stream vs CFG-01` compares the bpu_safe retire stream sha256 (identical for all
 RVC-on configurations). Every configuration also passed the full-trap ISS compare
 and 1 MiB memory compare in `run_l2.sh`. Cycles/IPC/MPKI and the 7-workload
-microbenchmark cycle counts are unchanged from the 48-test re-run (the 5 new tests do not
+microbenchmark cycle counts are unchanged from the 53-test re-run (the 2 new tests do not
 alter `bpu_safe` or the microbenchmarks).
 
 | ID | Enables B/D/BT/R/IB/RU/RC | BHT/BTB/IBTB/RAS/Q | RVC | Build s | L2 tests (pass/run) | Smoke | Cycles | IPC | MPKI | Stream vs CFG-01 |
-|---|---|---|---|---:|---|---|---:|---:|---:|---|
-| CFG-01 | 1/1/1/1/1/1/1 | 1024/256/64/4/4 | 1 | 12 | 53/53 | PASS | 696 | 0.9583 | 4.498 | identical |
-| CFG-02 | 0/0/0/0/0/0/0 | 1024/256/64/4/4 | 1 | 11 | 53/53 | PASS | 1093 | 0.6102 | 0.000 | identical |
+|---|---|---|---:|---|---|---:|---:|---:|---|
+| CFG-01 | 1/1/1/1/1/1/1 | 1024/256/64/4/4 | 1 | 11 | 55/55 | PASS | 696 | 0.9583 | 4.498 | identical |
+| CFG-02 | 0/0/0/0/0/0/0 | 1024/256/64/4/4 | 1 | 11 | 55/55 | PASS | 1093 | 0.6102 | 0.000 | identical |
 | CFG-03 | 1/0/0/0/0/0/0 | 1024/256/64/4/4 | 1 | 12 | 10/10 | PASS | 894 | 0.7461 | 5.997 | identical |
-| CFG-04 | 1/1/0/0/0/0/0 | 1024/256/64/4/4 | 1 | 11 | 10/10 | PASS | 894 | 0.7461 | 5.997 | identical |
-| CFG-05 | 1/1/0/1/0/0/0 | 1024/256/64/4/4 | 1 | 9 | 10/10 | PASS | 893 | 0.7469 | 4.498 | identical |
-| CFG-06 | 1/0/1/0/0/0/0 | 1024/256/64/4/4 | 1 | 9 | 10/10 | PASS | 894 | 0.7461 | 5.997 | identical |
-| CFG-07 | 1/0/1/0/1/0/0 | 1024/256/64/4/4 | 1 | 8 | 10/10 | PASS | 894 | 0.7461 | 5.997 | identical |
-| CFG-08 | 1/0/1/0/0/1/1 | 1024/256/64/4/4 | 1 | 10 | 10/10 | PASS | 894 | 0.7461 | 5.997 | identical |
-| CFG-09 | 1/1/1/1/1/1/1 | 128/64/64/4/4 | 1 | 14 | 53/53 | PASS | 696 | 0.9583 | 4.498 | identical |
-| CFG-10 | 1/1/1/1/1/1/1 | 16/16/16/2/4 | 1 | 11 | 10/10 | PASS | 696 | 0.9583 | 5.997 | identical |
+| CFG-04 | 1/1/0/0/0/0/0 | 1024/256/64/4/4 | 1 | 12 | 10/10 | PASS | 894 | 0.7461 | 5.997 | identical |
+| CFG-05 | 1/1/0/1/0/0/0 | 1024/256/64/4/4 | 1 | 10 | 10/10 | PASS | 893 | 0.7469 | 4.498 | identical |
+| CFG-06 | 1/0/1/0/0/0/0 | 1024/256/64/4/4 | 1 | 10 | 10/10 | PASS | 894 | 0.7461 | 5.997 | identical |
+| CFG-07 | 1/0/1/0/1/0/0 | 1024/256/64/4/4 | 1 | 9 | 10/10 | PASS | 894 | 0.7461 | 5.997 | identical |
+| CFG-08 | 1/0/1/0/0/1/1 | 1024/256/64/4/4 | 1 | 11 | 10/10 | PASS | 894 | 0.7461 | 5.997 | identical |
+| CFG-09 | 1/1/1/1/1/1/1 | 128/64/64/4/4 | 1 | 10 | 55/55 | PASS | 696 | 0.9583 | 4.498 | identical |
+| CFG-10 | 1/1/1/1/1/1/1 | 16/16/16/2/4 | 1 | 12 | 10/10 | PASS | 696 | 0.9583 | 5.997 | identical |
 | CFG-11 | 1/1/1/1/1/1/1 | 4096/256/64/4/4 | 1 | 12 | 10/10 | PASS | 696 | 0.9583 | 4.498 | identical |
-| CFG-12 | 1/1/1/1/1/1/1 | 1024/256/64/4/2 | 1 | 12 | 53/53 | PASS | 697 | 0.9570 | 4.498 | identical |
-| CFG-13 | 1/1/1/1/1/1/1 | 1024/256/64/4/4 | 0 | 8 | 25/25 | PASS | 694 | 0.9611 | 4.498 | n/a |
-| CFG-RAS8 | 1/1/1/1/1/1/1 | 1024/256/64/8/4 | 1 | 10 | 10/10 | PASS | 696 | 0.9583 | 4.498 | identical |
-| CFG-Q2OFF | 0/0/0/0/0/0/0 | 1024/256/64/4/2 | 1 | 10 | 10/10 | PASS | 1094 | 0.6097 | 0.000 | identical |
-| CFG-15-00 | 0/0/0/0/0/0/0 | 1024/256/64/4/4 | 1 | 9 | 6/6 | PASS | 1093 | 0.6102 | 0.000 | identical |
+| CFG-12 | 1/1/1/1/1/1/1 | 1024/256/64/4/2 | 1 | 11 | 55/55 | PASS | 697 | 0.9570 | 4.498 | identical |
+| CFG-13 | 1/1/1/1/1/1/1 | 1024/256/64/4/4 | 0 | 9 | 25/25 | PASS | 694 | 0.9611 | 4.498 | n/a |
+| CFG-RAS8 | 1/1/1/1/1/1/1 | 1024/256/64/8/4 | 1 | 11 | 10/10 | PASS | 696 | 0.9583 | 4.498 | identical |
+| CFG-Q2OFF | 0/0/0/0/0/0/0 | 1024/256/64/4/2 | 1 | 12 | 10/10 | PASS | 1094 | 0.6097 | 0.000 | identical |
+| CFG-15-00 | 0/0/0/0/0/0/0 | 1024/256/64/4/4 | 1 | 11 | 6/6 | PASS | 1093 | 0.6102 | 0.000 | identical |
 | CFG-15-01 | 1/0/0/0/0/0/0 | 1024/256/64/4/4 | 1 | 10 | 6/6 | PASS | 894 | 0.7461 | 5.997 | identical |
-| CFG-15-02 | 1/0/0/1/0/0/0 | 1024/256/64/4/4 | 1 | 11 | 6/6 | PASS | 893 | 0.7469 | 4.498 | identical |
-| CFG-15-03 | 1/0/1/0/0/0/0 | 1024/256/64/4/4 | 1 | 8 | 6/6 | PASS | 894 | 0.7461 | 5.997 | identical |
-| CFG-15-04 | 1/0/1/0/0/0/1 | 1024/256/64/4/4 | 1 | 10 | 6/6 | PASS | 894 | 0.7461 | 5.997 | identical |
+| CFG-15-02 | 1/0/0/1/0/0/0 | 1024/256/64/4/4 | 1 | 10 | 6/6 | PASS | 893 | 0.7469 | 4.498 | identical |
+| CFG-15-03 | 1/0/1/0/0/0/0 | 1024/256/64/4/4 | 1 | 10 | 6/6 | PASS | 894 | 0.7461 | 5.997 | identical |
+| CFG-15-04 | 1/0/1/0/0/0/1 | 1024/256/64/4/4 | 1 | 9 | 6/6 | PASS | 894 | 0.7461 | 5.997 | identical |
 | CFG-15-05 | 1/0/1/0/0/1/0 | 1024/256/64/4/4 | 1 | 9 | 6/6 | PASS | 894 | 0.7461 | 5.997 | identical |
-| CFG-15-06 | 1/0/1/0/0/1/1 | 1024/256/64/4/4 | 1 | 12 | 6/6 | PASS | 894 | 0.7461 | 5.997 | identical |
-| CFG-15-07 | 1/0/1/0/1/0/0 | 1024/256/64/4/4 | 1 | 10 | 6/6 | PASS | 894 | 0.7461 | 5.997 | identical |
-| CFG-15-08 | 1/0/1/0/1/0/1 | 1024/256/64/4/4 | 1 | 12 | 6/6 | PASS | 894 | 0.7461 | 5.997 | identical |
+| CFG-15-06 | 1/0/1/0/0/1/1 | 1024/256/64/4/4 | 1 | 11 | 6/6 | PASS | 894 | 0.7461 | 5.997 | identical |
+| CFG-15-07 | 1/0/1/0/1/0/0 | 1024/256/64/4/4 | 1 | 12 | 6/6 | PASS | 894 | 0.7461 | 5.997 | identical |
+| CFG-15-08 | 1/0/1/0/1/0/1 | 1024/256/64/4/4 | 1 | 9 | 6/6 | PASS | 894 | 0.7461 | 5.997 | identical |
 | CFG-15-09 | 1/0/1/0/1/1/0 | 1024/256/64/4/4 | 1 | 9 | 6/6 | PASS | 894 | 0.7461 | 5.997 | identical |
-| CFG-15-10 | 1/0/1/0/1/1/1 | 1024/256/64/4/4 | 1 | 10 | 6/6 | PASS | 894 | 0.7461 | 5.997 | identical |
-| CFG-15-11 | 1/0/1/1/0/0/0 | 1024/256/64/4/4 | 1 | 10 | 6/6 | PASS | 893 | 0.7469 | 4.498 | identical |
-| CFG-15-12 | 1/0/1/1/0/0/1 | 1024/256/64/4/4 | 1 | 11 | 6/6 | PASS | 893 | 0.7469 | 4.498 | identical |
-| CFG-15-13 | 1/0/1/1/0/1/0 | 1024/256/64/4/4 | 1 | 9 | 6/6 | PASS | 893 | 0.7469 | 4.498 | identical |
-| CFG-15-14 | 1/0/1/1/0/1/1 | 1024/256/64/4/4 | 1 | 10 | 6/6 | PASS | 893 | 0.7469 | 4.498 | identical |
-| CFG-15-15 | 1/0/1/1/1/0/0 | 1024/256/64/4/4 | 1 | 9 | 6/6 | PASS | 893 | 0.7469 | 4.498 | identical |
-| CFG-15-16 | 1/0/1/1/1/0/1 | 1024/256/64/4/4 | 1 | 12 | 6/6 | PASS | 893 | 0.7469 | 4.498 | identical |
+| CFG-15-10 | 1/0/1/0/1/1/1 | 1024/256/64/4/4 | 1 | 12 | 6/6 | PASS | 894 | 0.7461 | 5.997 | identical |
+| CFG-15-11 | 1/0/1/1/0/0/0 | 1024/256/64/4/4 | 1 | 11 | 6/6 | PASS | 893 | 0.7469 | 4.498 | identical |
+| CFG-15-12 | 1/0/1/1/0/0/1 | 1024/256/64/4/4 | 1 | 13 | 6/6 | PASS | 893 | 0.7469 | 4.498 | identical |
+| CFG-15-13 | 1/0/1/1/0/1/0 | 1024/256/64/4/4 | 1 | 10 | 6/6 | PASS | 893 | 0.7469 | 4.498 | identical |
+| CFG-15-14 | 1/0/1/1/0/1/1 | 1024/256/64/4/4 | 1 | 12 | 6/6 | PASS | 893 | 0.7469 | 4.498 | identical |
+| CFG-15-15 | 1/0/1/1/1/0/0 | 1024/256/64/4/4 | 1 | 11 | 6/6 | PASS | 893 | 0.7469 | 4.498 | identical |
+| CFG-15-16 | 1/0/1/1/1/0/1 | 1024/256/64/4/4 | 1 | 13 | 6/6 | PASS | 893 | 0.7469 | 4.498 | identical |
 | CFG-15-17 | 1/0/1/1/1/1/0 | 1024/256/64/4/4 | 1 | 11 | 6/6 | PASS | 893 | 0.7469 | 4.498 | identical |
-| CFG-15-18 | 1/0/1/1/1/1/1 | 1024/256/64/4/4 | 1 | 10 | 6/6 | PASS | 893 | 0.7469 | 4.498 | identical |
-| CFG-15-19 | 1/1/0/0/0/0/0 | 1024/256/64/4/4 | 1 | 11 | 6/6 | PASS | 894 | 0.7461 | 5.997 | identical |
-| CFG-15-20 | 1/1/0/1/0/0/0 | 1024/256/64/4/4 | 1 | 12 | 6/6 | PASS | 893 | 0.7469 | 4.498 | identical |
+| CFG-15-18 | 1/0/1/1/1/1/1 | 1024/256/64/4/4 | 1 | 15 | 6/6 | PASS | 893 | 0.7469 | 4.498 | identical |
+| CFG-15-19 | 1/1/0/0/0/0/0 | 1024/256/64/4/4 | 1 | 16 | 6/6 | PASS | 894 | 0.7461 | 5.997 | identical |
+| CFG-15-20 | 1/1/0/1/0/0/0 | 1024/256/64/4/4 | 1 | 14 | 6/6 | PASS | 893 | 0.7469 | 4.498 | identical |
 | CFG-15-21 | 1/1/1/0/0/0/0 | 1024/256/64/4/4 | 1 | 10 | 6/6 | PASS | 697 | 0.9570 | 5.997 | identical |
 | CFG-15-22 | 1/1/1/0/0/0/1 | 1024/256/64/4/4 | 1 | 10 | 6/6 | PASS | 697 | 0.9570 | 5.997 | identical |
-| CFG-15-23 | 1/1/1/0/0/1/0 | 1024/256/64/4/4 | 1 | 9 | 6/6 | PASS | 697 | 0.9570 | 5.997 | identical |
-| CFG-15-24 | 1/1/1/0/0/1/1 | 1024/256/64/4/4 | 1 | 12 | 6/6 | PASS | 697 | 0.9570 | 5.997 | identical |
-| CFG-15-25 | 1/1/1/0/1/0/0 | 1024/256/64/4/4 | 1 | 12 | 6/6 | PASS | 697 | 0.9570 | 5.997 | identical |
-| CFG-15-26 | 1/1/1/0/1/0/1 | 1024/256/64/4/4 | 1 | 11 | 6/6 | PASS | 697 | 0.9570 | 5.997 | identical |
-| CFG-15-27 | 1/1/1/0/1/1/0 | 1024/256/64/4/4 | 1 | 9 | 6/6 | PASS | 697 | 0.9570 | 5.997 | identical |
-| CFG-15-28 | 1/1/1/0/1/1/1 | 1024/256/64/4/4 | 1 | 10 | 6/6 | PASS | 697 | 0.9570 | 5.997 | identical |
-| CFG-15-29 | 1/1/1/1/0/0/0 | 1024/256/64/4/4 | 1 | 11 | 6/6 | PASS | 696 | 0.9583 | 4.498 | identical |
+| CFG-15-23 | 1/1/1/0/0/1/0 | 1024/256/64/4/4 | 1 | 11 | 6/6 | PASS | 697 | 0.9570 | 5.997 | identical |
+| CFG-15-24 | 1/1/1/0/0/1/1 | 1024/256/64/4/4 | 1 | 10 | 6/6 | PASS | 697 | 0.9570 | 5.997 | identical |
+| CFG-15-25 | 1/1/1/0/1/0/0 | 1024/256/64/4/4 | 1 | 10 | 6/6 | PASS | 697 | 0.9570 | 5.997 | identical |
+| CFG-15-26 | 1/1/1/0/1/0/1 | 1024/256/64/4/4 | 1 | 10 | 6/6 | PASS | 697 | 0.9570 | 5.997 | identical |
+| CFG-15-27 | 1/1/1/0/1/1/0 | 1024/256/64/4/4 | 1 | 10 | 6/6 | PASS | 697 | 0.9570 | 5.997 | identical |
+| CFG-15-28 | 1/1/1/0/1/1/1 | 1024/256/64/4/4 | 1 | 12 | 6/6 | PASS | 697 | 0.9570 | 5.997 | identical |
+| CFG-15-29 | 1/1/1/1/0/0/0 | 1024/256/64/4/4 | 1 | 10 | 6/6 | PASS | 696 | 0.9583 | 4.498 | identical |
 | CFG-15-30 | 1/1/1/1/0/0/1 | 1024/256/64/4/4 | 1 | 11 | 6/6 | PASS | 696 | 0.9583 | 4.498 | identical |
 | CFG-15-31 | 1/1/1/1/0/1/0 | 1024/256/64/4/4 | 1 | 12 | 6/6 | PASS | 696 | 0.9583 | 4.498 | identical |
-| CFG-15-32 | 1/1/1/1/0/1/1 | 1024/256/64/4/4 | 1 | 11 | 6/6 | PASS | 696 | 0.9583 | 4.498 | identical |
+| CFG-15-32 | 1/1/1/1/0/1/1 | 1024/256/64/4/4 | 1 | 9 | 6/6 | PASS | 696 | 0.9583 | 4.498 | identical |
 | CFG-15-33 | 1/1/1/1/1/0/0 | 1024/256/64/4/4 | 1 | 12 | 6/6 | PASS | 696 | 0.9583 | 4.498 | identical |
-| CFG-15-34 | 1/1/1/1/1/0/1 | 1024/256/64/4/4 | 1 | 11 | 6/6 | PASS | 696 | 0.9583 | 4.498 | identical |
-| CFG-15-35 | 1/1/1/1/1/1/0 | 1024/256/64/4/4 | 1 | 11 | 6/6 | PASS | 696 | 0.9583 | 4.498 | identical |
+| CFG-15-34 | 1/1/1/1/1/0/1 | 1024/256/64/4/4 | 1 | 10 | 6/6 | PASS | 696 | 0.9583 | 4.498 | identical |
+| CFG-15-35 | 1/1/1/1/1/1/0 | 1024/256/64/4/4 | 1 | 9 | 6/6 | PASS | 696 | 0.9583 | 4.498 | identical |
 | CFG-15-36 | 1/1/1/1/1/1/1 | 1024/256/64/4/4 | 1 | 8 | 6/6 | PASS | 696 | 0.9583 | 4.498 | identical |
 
 Observations on the enable space: with no BTB (BTFN/BHT/RAS-only) `bpu_safe` stays
@@ -239,7 +254,7 @@ CFG-02 and CFG-15-36 duplicates CFG-01 (both identical results); CFG-01 is one o
 
 ### 3.2 Microbenchmark sweep (TP-060, §8.5)
 
-All 7 workloads per config passed the L2 full-trap + memory gate on the 53-test
+All 7 workloads per config passed the L2 full-trap + memory gate on the 55-test
 re-run (`micro_bad=0` for all 7 KEY configs). Cycles and delta vs CFG-02 (queue 4,
 BPU off; `p0 agg` = 6 P01–P05/lfsr workloads) are unchanged from the earlier run:
 
@@ -269,7 +284,7 @@ BPU off; `p0 agg` = 6 P01–P05/lfsr workloads) are unchanged from the earlier r
 ### 3.3 RAS depth 2/4/8 (TP-056)
 
 * CFG-10: `SCR1_RAS_DEPTH=2`; CFG-01/09/11/12/13: RAS 4; **CFG-RAS8: RAS 8**.
-* `bpu_ras` is in the directed suite (and in the 53-test suite of CFG-01/02/09/12);
+* `bpu_ras` is in the directed suite (and in the 55-test suite of CFG-01/02/09/12);
   it passed on RAS 2/4/8 (and on all 37 enable combos, including RAS-only
   CFG-15-02 `1/0/0/1/0/0/0`). All retire streams are identical to CFG-01/ISS.
 * Formal corroboration: `bpd_docs/formal/REPORT.md` FV-006 proves RAS LIFO,
@@ -287,33 +302,39 @@ BPU off; `p0 agg` = 6 P01–P05/lfsr workloads) are unchanged from the earlier r
   bpu_reset_trained bpu_safe bpu_stress bpu_trap bpu_trap_ebreak bpu_trap_illegal_all1
   bpu_trap_illegal_funct3 bpu_trap_illegal_opcode bpu_trap_illegal_raw0
   bpu_trap_misalign_other bpu_trap_misalign_t2 bpu_trap_q0 bpu_trap_store_misalign`.
-* Result on the 53-test re-run: **25/25 PASS** (full-trap ISS + memory), `bpu_safe`
+* Result on the 55-test re-run: **25/25 PASS** (full-trap ISS + memory), `bpu_safe`
   694 cycles, instret 667. On the same RV32IM image, CFG-01 (RVC on) also takes 694
-  cycles and produces the **same retire stream** (sha256 `a6d61d24…`, re-checked in this
-  run: `run_l2.sh -b scr1/build/cfg/CFG-01 -t scr1/build/cfg/CFG-13/tests_rv32im -n bpu_safe`
-  PASS, stream sha identical to CFG-13), so the RVC-off build is architecturally identical
-  for RVI-only code.
-* Excluded RVC-dependent tests (28 of 53):
+  cycles and produces the **same retire stream** (sha256 `a6d61d24…`, re-checked in the
+  previous run: `run_l2.sh -b scr1/build/cfg/CFG-01 -t scr1/build/cfg/CFG-13/tests_rv32im
+  -n bpu_safe` PASS, stream sha identical to CFG-13), so the RVC-off build is
+  architecturally identical for RVI-only code.
+* Excluded RVC-dependent tests (30 of 55):
   * 25 sources using `c.*` instructions (including the new `bpu_redirect_occ` with `c.jr`,
     `bpu_trap_q4` with `c.ebreak`, and `bpu_misfetch_occ` with `c.nop`): `bpu_callret_kinds`,
     `bpu_entered_high`, `bpu_midword`, `bpu_misfetch_occ`, `bpu_rand1..12`,
     `bpu_redirect_occ`, `bpu_redirect_prio`, `bpu_rvclo`, `bpu_rvclo_odd`, `bpu_rvc_loop`,
     `bpu_straddle`, `bpu_trap_p2`, `bpu_trap_q4`, `bpu_wrong_path_ras`;
-  * `bpu_misfetch` and `bpu_misfetch_rvi` (no `c.*`, but embed the RVC high-half word via
-    `.word 0xE00900E3` and enter/fetch the overlapped halfword at `0x2002`) plus
-    `bpu_misfetch_occ` (same word, already counted above). With RVC off `0x2002` is a
-    misaligned fetch, not `c.bnez`/`c.bnez`-class; the earlier rv32im build of
-    `bpu_misfetch_rvi` failed the L2 gate by construction (dut=101 vs ref=81 instructions,
-    21 mismatches);
+  * `bpu_misfetch`, `bpu_misfetch_rvi` and `bpu_misfetch_q4` (no `c.*`, but embed the RVC
+    high-half word via `.word 0xE00900E3` and enter/fetch the overlapped halfword at
+    `0x2002`) plus `bpu_misfetch_occ` (same word, already counted above). With RVC off
+    `0x2002` is a misaligned fetch, not `c.bnez`/`c.bnez`-class; the earlier rv32im build
+    of `bpu_misfetch_rvi` failed the L2 gate by construction (dut=101 vs ref=81
+    instructions, 21 mismatches); the cycle-6 rv32im build of `bpu_misfetch_q4` fails L2
+    (217 instr, dut=105 vs ref=217, 41 mismatches + 10 memory words; `/tmp/m6d_rv32im/`);
   * `bpu_overlap_rvi.S`: `.option norvc` only suppresses compressed encodings; the program
     still transfers to halfword-aligned `base+2` targets (JAL at `0x2008`/`0x2108`/`0x2220`
     → `0x2002`/`0x2102`/`0x2202`), which is an instruction-address-misaligned trap with
     `IALIGN=32`. The rv32im build was run against CFG-13 and fails L2 vs ISS by construction
     (dut=117 vs ref=92 instructions, 16 mismatches, first trap field at record #77; log
     `/tmp/m6c/overlap_rv32im_l2.log`). It is valid only in RVC-on builds; excluded from
-    CFG-13 (no RTL/test change).
+    CFG-13 (no RTL/test change);
+  * `bpu_straddle_pair.S` (cycle 6): `.option norvc`, but its RVC halves (`c.bnez` 0xE401
+    at `0x2000`, `c.nop` pairs) are embedded via `.word`. With RVC off `0xE401` is not a
+    valid RV32IM instruction; the rv32im build compiles but fails L2 vs ISS by construction
+    (109 instructions, dut=106 vs ref=109, 41 mismatches + 5 memory words; log under
+    `/tmp/m6d_rv32im/`).
   Therefore RVC-wall/RVC-low-steer and RVC-overlap behaviour is not exercised under CFG-13
-  by construction — that is the purpose of the RVC-on configs. Full 53-test regression
+  by construction — that is the purpose of the RVC-on configs. Full 55-test regression
   on CFG-13 is not claimed (25/25 is the applicable subset).
 
 ### 3.5 Anomaly triage — CFG-12 (queue 2) on `p05_lfsr`
@@ -321,7 +342,7 @@ BPU off; `p0 agg` = 6 P01–P05/lfsr workloads) are unchanged from the earlier r
 Finding: CFG-12 (`all on`, queue 2) with `p05_lfsr` takes 70089 cycles vs CFG-02
 (queue 4, BPU off) 61152 cycles = **+14.61%** — above the §8.5 "+0.5% vs baseline"
 rule if the default-queue no-BPU baseline is used. Functional checks are clean:
-53/53 L2 PASS (re-run on the 53-test set), retire stream identical, deterministic
+55/55 L2 PASS (re-run on the 55-test set), retire stream identical, deterministic
 cycles; mispred count is the same as CFG-01 (2929), only `fe_bubble` grows (24985
 vs 6314).
 
@@ -355,8 +376,8 @@ repository RTL untouched) and runs `bpu_safe` once per config with
 **Configuration sweep (13 configs, all PASS):** all-on **CFG-01, CFG-09, CFG-10,
 CFG-11, CFG-12, CFG-RAS8** plus off/partial **CFG-02 (all off), CFG-03 (BTFN only),
 CFG-04 (BTFN+BHT), CFG-05 (BTFN+BHT+RAS), CFG-06 (BTFN+BTB), CFG-07 (BTFN+BTB+IBTB),
-CFG-08 (BTFN+BTB+RVIUN+RVCLO)**. Re-run at HEAD `20dada3` (`0d7c20a`) on the
-53-test-set build (2026-12-18, 4m09s with `-p 3`): **13/13 PASS, `failures=0`**, merged
+CFG-08 (BTFN+BTB+RVIUN+RVCLO)**. Re-run at HEAD `c1f4793` (new data commit `e08ca8d`)
+on the cycle-6 build (2026-12-18, 3m27s with `-p 3`): **13/13 PASS, `failures=0`**, merged
 **31/34**. Every run: `bpu_safe` PASS, `UVM_ERROR : 0`, RM-01 `0 mismatches`, 
 `BPU_COV_CG id=CG-09 … samples=1`; all-on configs report `sva_state=full`
 (`BPU_SVA_SUMMARY CORE failures=0`), off/partial configs `sva_state=disabled`.
@@ -400,25 +421,30 @@ CFG-08 (BTFN+BTB+RVIUN+RVCLO)**. Re-run at HEAD `20dada3` (`0d7c20a`) on the
     (bins are invalid enable combinations: dynamic/BTB/RAS require `SCR1_BPRED_EN`).
     Reachable maximum is 31/34; proposed waiver recorded in
     [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md) (not yet approved).
-* **Default-run vs config-matrix merged (not mixed):** the M6/C29 re-run does not change
-  the default functional coverage: **67 runs / 53 tests**, `67/67 PASS`, 58 unique hex,
-  merged **704/962 = 73.18%**, score **85.7986**, CG-09 default-run **12/34**, CG-10
-  **41/136** (`-a` 44/136; off-union 59/136 = `-a` 68 on + 8 off, off-only 25/136, default
-  67 on + 8 off = 57/136) — see `bp_coverage.md`/`verification_report.md`. Historical: the
-  48-test M6 re-run (`9232b25`) left the then-current default 56-run result unchanged
-  (`666/962`, score `83.556`, CG-09 `12/34`). The M6 config-matrix merged value for the M2
-  CG-09 goal is **31/34** (0 reachable remaining; 3 structural proposed waivers).
+* **Default-run vs config-matrix merged (not mixed):** the cycle-6 coverage re-run does
+  not change the historical default baseline beyond the 2 new tests: **69 runs / 55
+  tests**, `69/69 PASS`, 60 unique hex (54 BPU non-stress + 6 benchmark), merged
+  **707/962 = 73.49%**, score **85.8847**, CG-09 default-run **12/34**, CG-10 **41/136**
+  (`-a` 44/136; off-union 59/136 = `-a` 70 on + 8 off, off-only 25/136, default 69 on + 8
+  off = 57/136) — see `bp_coverage.md`/`verification_report.md`. Historical: 53-test
+  67-run result (`20dada3`) was 704/962 = 73.18%, score 85.7986, CG-09 12/34; the 48-test
+  re-run (`9232b25`) was 666/962, score 83.556, CG-09 12/34. The config-matrix merged
+  value for the M2 CG-09 goal is **31/34** (0 reachable remaining; 3 structural proposed
+  waivers).
 * **Evidence:** `scr1/build/cfg_uvm/cg09_summary.txt` (per-config bins + sva_state,
   merged CP/cross rows), `scr1/build/cfg_uvm/<ID>/result.txt` + `run.log`, merged
   report `scr1/build/cfg_uvm/report/xcrg_func_cov_report.txt`; `run_cfg_cg09.sh`
   exit gate `failures=0` (returns nonzero if any requested config is not PASS). Current
-  re-run at `20dada3`: 13/13 PASS, merged 31/34, `failures=0`, 4m09s.
+  re-run at `c1f4793`/`e08ca8d`: 13/13 PASS, merged 31/34, `failures=0`, 3m27s.
+  Historical 53-test re-run at `20dada3`: 13/13 PASS, merged 31/34, 4m09s.
 * **Default all-on regression after the guard changes (no regressions):** at the time
   of the CG-09 closure the default `run_cov.sh` regression was 41/41 PASS (merged
   642/962, score 79.962, CG-09 12/34); after coverage round 2 it was 56/56 PASS
-  (666/962, score 83.556, CG-09 12/34, `1d5d84d`). Current default (cycles 4–5): **67/67
-  PASS**, 53 tests / 58 unique hex, merged **704/962 = 73.18%**, score **85.799**, CG-09
-  **12/34**, CG-10 **41/136**; see `bp_coverage.md`. Key runs
+  (666/962, score 83.556, CG-09 12/34, `1d5d84d`); cycles 4–5 gave 67/67 PASS, 53 tests /
+  58 unique hex, 704/962 = 73.18%, score 85.799, CG-09 12/34, CG-10 41/136. Current
+  cycle 6: **69/69 PASS**, **55 tests / 60 unique hex**, merged **707/962 = 73.49%**,
+  score **85.8847**, 138 proposed waivers, **117 remaining**, adjusted **707/824 =
+  85.80%**, CG-09 **12/34**, CG-10 **41/136**; see `bp_coverage.md`. Key runs
   `bpu_safe`/`bpu_misfetch`/`bpu_trap`/`bpu_reset_trained` PASS; L1 `bp_smoke` PASS
   (`BPU_SVA_SUMMARY L1 failures=0`); L2 `bpu_safe` PASS (full-trap + 1 MiB memory).
 
@@ -426,15 +452,16 @@ CFG-08 (BTFN+BTB+RVIUN+RVCLO)**. Re-run at HEAD `20dada3` (`0d7c20a`) on the
 
 | Item | Status | Evidence / note |
 |---|---|---|
-| TP-055 (BPU off == baseline; BTFN; BHT; BTB; RAS; full) | **Closed** | CFG-02/03/04/05/06/01 + all 37 combos (incl. BTFN+RAS-only CFG-15-02, BHT-only, BTB+IBTB, etc.): all build+directed PASS on the 53-test re-run (CFG-01/02/09/12 53/53, others 10/10, combos 6/6), ISS full-trap + memory clean, stream identical; CFG-02 is architecturally identical and expectedly slower (1093 vs 696 cycles on bpu_safe; +26.8% on p05_lfsr for queue4) |
-| TP-056 (BHT 16/128/1024/4096, BTB 16/64/256, RAS 2/4/8, queue 2/4) | **Closed for build+smoke+directed+key micro** | CFG-10/09/01/11 (BHT), CFG-10/09/01 (BTB), CFG-10/01/RAS8 (RAS), CFG-12/01 (queue); RAS 2/4/8 also formal FV-006; not every value × 53-test suite (only key configs run full 53) |
+| TP-055 (BPU off == baseline; BTFN; BHT; BTB; RAS; full) | **Closed** | CFG-02/03/04/05/06/01 + all 37 combos (incl. BTFN+RAS-only CFG-15-02, BHT-only, BTB+IBTB, etc.): all build+directed PASS on the 55-test re-run (CFG-01/02/09/12 55/55, others 10/10, combos 6/6), ISS full-trap + memory clean, stream identical; CFG-02 is architecturally identical and expectedly slower (1093 vs 696 cycles on bpu_safe; +26.8% on p05_lfsr for queue4) |
+| TP-056 (BHT 16/128/1024/4096, BTB 16/64/256, RAS 2/4/8, queue 2/4) | **Closed for build+smoke+directed+key micro** | CFG-10/09/01/11 (BHT), CFG-10/09/01 (BTB), CFG-10/01/RAS8 (RAS), CFG-12/01 (queue); RAS 2/4/8 also formal FV-006; not every value × 55-test suite (only key configs run full 55) |
 | TP-060 (sweet spot 128/64/64/4, gshare off) | **Closed** | CFG-09 cycles identical to CFG-01 on all 7 workloads; −20.32% p0 agg vs CFG-02 |
-| CG-09 | **31/34 config-matrix merged** (all size/queue/RAS + 5 off CP + 6 reachable crosses; 3 structural crosses remain as proposed waivers, not approved) | §3.6; re-run at `20dada3` 13/13 PASS (6 all-on + CFG-02..08), all-on `sva_state=full`, RM-01 0 mismatches; merged 31/34; default 67-run stays 12/34 |
-| CFG-14 (4-state xsim) | **Executed (sim)** | `run_x4.sh` all-on 4-state X-injection at `20dada3`: 59/59 core runs PASS, 52/53 tests (`bpu_stress` excluded), aggregate X-check/xfail=0; [`x4_xcheck.md`](x4_xcheck.md); formal 4-state open |
+| CG-09 | **31/34 config-matrix merged** (all size/queue/RAS + 5 off CP + 6 reachable crosses; 3 structural crosses remain as proposed waivers, not approved) | §3.6; cycle-6 re-run at `c1f4793`/`e08ca8d` 13/13 PASS (6 all-on + CFG-02..08), all-on `sva_state=full`, RM-01 0 mismatches; merged 31/34; default 69-run stays 12/34 |
+| CFG-14 (4-state xsim) | **Executed (sim)** | `run_x4.sh` all-on 4-state X-injection at `c1f4793`/`e08ca8d`: **61/61** core runs PASS, **54/55** tests (`bpu_stress` excluded), 116 110 instr, 143 883 cycles, 1 425 835 X-checks, xfail=0; [`x4_xcheck.md`](x4_xcheck.md); formal 4-state open. Historical: 59/59 at `20dada3` |
 | CFG-16 (no-decode, F18) | **Excluded** | known incompatibility F18; not built |
-| CFG-15 (37 combos) | **Closed for build + 6-test directed** | all 37 combos build+smoke+directed PASS; full 53-test/ISA regression per combo not run (plan requires build+smoke+directed) |
-| CFG-13 (RVC off) | **Closed for 25 RVC-free tests** | 25/25 PASS on the 53-test re-run; 25 `c.*` sources + 3 `.word 0xE009` (`bpu_misfetch`, `bpu_misfetch_rvi`, `bpu_misfetch_occ`) + `bpu_overlap_rvi` (halfword-aligned entry `base+2`; rv32im build fails L2 by construction) excluded; full 53 not applicable |
-| M6/C29 re-run (53-test set, HEAD `20dada3`, `0d7c20a`) | **Closed for matrix + CG-09 + codecov + X-sweep** | `run_cfg.sh`: 52/52 configurations build+smoke, `failures=0`, 223 s, CFG-01/02/09/12 53/53, CFG-13 25/25; `run_cfg_cg09.sh`: 13/13 PASS, merged 31/34, `failures=0`, 4m09s; code coverage 109/109 (53 BPU + 56 ISA) in [`code_coverage.md`](code_coverage.md); `run_x4.sh`: 59/59 PASS in [`x4_xcheck.md`](x4_xcheck.md); imem sweep 315/318 (see [`verification_report.md`](verification_report.md) §4.3: `bpu_overlap_rvi` fails 3/6 I-side wait patterns) |
+| CFG-15 (37 combos) | **Closed for build + 6-test directed** | all 37 combos build+smoke+directed PASS; full 55-test/ISA regression per combo not run (plan requires build+smoke+directed) |
+| CFG-13 (RVC off) | **Closed for 25 RVC-free tests** | 25/25 PASS on the 55-test re-run; excluded 30 of 55: 25 `c.*` sources + 3 `.word 0xE009`-only (`bpu_misfetch`, `bpu_misfetch_rvi`, `bpu_misfetch_q4`) + `bpu_overlap_rvi` + `bpu_straddle_pair` (halfword/RVC halves embedded; rv32im builds fail L2 by construction); full 55 not applicable |
+| Cycle-6 re-run (55-test set, HEAD `c1f4793`, `e08ca8d`) | **Closed for matrix + CG-09 + codecov + X-sweep** | `run_cfg.sh`: 52/52 configurations build+smoke, `failures=0`, 228 s, CFG-01/02/09/12 55/55, CFG-13 25/25; `run_cfg_cg09.sh`: 13/13 PASS, merged 31/34, `failures=0`, 3m27s; code coverage 111/111 (55 BPU + 56 ISA) in [`code_coverage.md`](code_coverage.md); `run_x4.sh`: 61/61 PASS in [`x4_xcheck.md`](x4_xcheck.md); imem sweep 327/330 (54/55 ×6 = 324/324; `bpu_overlap_rvi` fails 3/6 I-side wait patterns; new tests pass all 6; see [`verification_report.md`](verification_report.md) §4.3/§5.1) |
+| Historical M6/C29 re-run (53-test set, `20dada3`, `0d7c20a`) | **Historical** | 52/52, 53/53, 223 s; CG-09 13/13 → 31/34; codecov 109/109; X-sweep 59/59; 67-run 704/962; imem 315/318 |
 
 ## 5. Suggested changes to existing files (not made)
 

@@ -4,7 +4,7 @@
 |---|---|
 | **Scope** | 56 self-checking RISC-V ISA pretests (`rv32ui` / `rv32mi` / `rv32um` / `rv32uc`) |
 | **Plan refs** | §4.3 T-C26, §12.1 M3; BPU-F-019/024 (L2 architectural equivalence) |
-| **Result** | **56/56 PASS, 0 mismatches, 0 failed memory compares**; BPU L2 regression **41/41 PASS** на момент `484eee4` (28 старых + 13 directed); на 48-наборе — **48/48** (L2 full-trap + memory, `0e6c52c`/`914889b`); **текущий 53-тестовый набор — 53/53** (L2 full-trap + memory, `2a91266`; M6/C29 re-run `0d7c20a` — 53/53) |
+| **Result** | **56/56 PASS, 0 mismatches, 0 failed memory compares** (re-confirmed cycle 6: 31 s, 14 592 instr, 68 trap, 56/56 memory, HEAD `c1f4793`, `ALLOW_COMMIT_MISMATCH=1`); BPU L2 regression **41/41 PASS** на момент `484eee4` (28 старых + 13 directed); на 48-наборе — **48/48** (L2 full-trap + memory, `0e6c52c`/`914889b`); 53-тестовый набор — 53/53 (`2a91266`; M6/C29 re-run `0d7c20a` — 53/53); **текущий 55-тестовый набор — 55/55** (L2 full-trap + memory, cycle 6, data commit `e08ca8d`) |
 | **Verified build** | ISS/scripts committed in `02f6327`; ISA 56/56 and BPU 41/41 verified at `484eee4`; RTL baseline unchanged (`scr1/src/**` untouched) |
 | **Toolchain** | `riscv-none-elf-gcc` 15.2.0 (xpack), riscv-tests at `5f8a4918c6482e65c67a2b7decd5c2af3e3fe0e5` |
 
