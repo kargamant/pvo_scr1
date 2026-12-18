@@ -245,3 +245,14 @@ RTL в `<repo-root>/pvo_verif_bpd` не менялся; мутации внос�
    `bpu_misfetch`; random (`bpu_rand1/3/4/5/6`) также даёт `unaligned>0` (rand2=0).
    **A-028 hold-ветка** также закрыта I-side wait fix (`req_no_ack>0`, fails=0);
    A-035/A-028 закрыты.
+
+10. **D-01/OI-11 (OPEN, S2) — safe-class BTB steer при входе в слово с high half под I-side wait:**
+    существующие SVA (36 ID, включая A-017/A-033/A-034/A-035/A-036/A-028) этот сценарий не
+    ловят: `bpu_overlap_rvi` проходит default L2/core/X-sweep с `BPU_SVA_SUMMARY CORE failures=0`,
+    но под `IMEM_PATTERN ∈ {55555555, AAAAAAAA, 00000000}` архитектурно расходится с ISS
+    (imem 315/318; корень — `scr1_pipe_ifu.sv:1059`, у safe-класса нет `~entered_high_ff`).
+    **Предложенная A-037 (пока НЕ добавлена как hard assertion, т.к. baseline RTL её нарушает):**
+    `safe_class && btb_steer_req && entered_high |-> !btb_steer_req` / подавление safe-steer при
+    `entered_high=1` до fix/decision design owner; после RTL-фикса добавить SVA + safe-аналог
+    `bpu_entered_high`. До этого «36/36 SVA fail-free» не означает отсутствие дефекта; регрессия —
+    `bpu_overlap_rvi` с I-side wait (`imem 315/318`).

@@ -78,7 +78,7 @@ memory image 1 MiB; legacy envelope — `FULL_TRAPS=0`); см. [scripts](./tb/sc
 Все 7 PASS в core UVM (`UVM_ERROR/UVM_FATAL=0`, `BPU_SVA_SUMMARY CORE failures=0`,
 `sb_l2 0 mismatches`) и **7/7 PASS в L2 full-trap** (0 mismatches, memory image 1 MiB
 идентичен; включая `bpu_redirect_prio` и `bpu_trap_p2` — по 1 trap-record).
-L2 полный на цикле 2: **48/48 PASS**; sweep 6×48 = **288/288 PASS**; ISA 56/56 PASS. После цикла 4 (52 теста): L2 **52/52 PASS**, sweep 6×52 = **312/312 PASS**; после цикла 5 (53 теста): L2 **53/53 PASS**, sweep 6×53 = **318/318 PASS** (см. ниже).
+L2 полный на цикле 2: **48/48 PASS**; dmem sweep 6×48 = **288/288 PASS**; ISA 56/56 PASS. После цикла 4 (52 теста): L2 **52/52 PASS**, dmem sweep 6×52 = **312/312 PASS**; после цикла 5 (53 теста): L2 **53/53 PASS**, dmem sweep 6×53 = **318/318 PASS**; полный imem sweep 6×53 = **315/318** (`bpu_overlap_rvi` FAIL 3/6: `55555555`, `AAAAAAAA`, `00000000` — **D-01/OI-11**, подтверждённый дефект baseline RTL, см. `verification_report.md` §5.1) (см. ниже).
 
 | Тест | Конкретные условия | Профиль / что проверяется |
 |---|---|---|
@@ -97,7 +97,7 @@ L2 полный на цикле 2: **48/48 PASS**; sweep 6×48 = **288/288 PASS*
 `sb_l2 0 mismatches`) и в L2 full-trap. Два trap-теста содержат ровно один trap, потому
 что окно сравнения core scoreboard (`sb_l2`) заканчивается на первом reference trap и
 запрещает повторный trap в tail (`bpu_trap_q0`, `bpu_trap_q4` — по 1 trap-record).
-L2 полный (цикл 4): **52/52 PASS**; после цикла 5 — **53/53 PASS**; sweep 6×53 = **318/318 PASS** (dmem; 6 паттернов); imem-подмножество новых тестов — 6 паттернов × 4 = **24/24 PASS**.
+L2 полный (цикл 4): **52/52 PASS**; после цикла 5 — **53/53 PASS**; dmem sweep 6×53 = **318/318 PASS** (6 паттернов); imem-подмножество новых тестов цикла 4 — 6 паттернов × 4 = **24/24 PASS** (исторически); полный imem sweep 6×53 (M6/C29 re-run) = **315/318** — 52/53 тестов × 6 = 312/312, `bpu_overlap_rvi` FAIL 3/6 (`55555555`, `AAAAAAAA`, `00000000`; **D-01/OI-11**, подтверждённый дефект baseline RTL, не waiver).
 
 | Тест | Конкретные условия | Профиль / что проверяется |
 |---|---|---|
@@ -114,7 +114,7 @@ Overlap-слово содержит два RVI-перехода по `base` и `
 (`pair_cond_rvi`, `pair_jal`, `pair_call`) дают BTB update `update×{cond_rvi,jal,call}` и
 `x_rvc_pc1_class: rvi×p1×btb_safe`; завершение через `SIM_EXIT` (`a0=0` из `_start`), проверка —
 строгий ISS lock-step / core UVM scoreboard.
-Результат: L2 full-trap **PASS** (92 инструкции на xpack 15.2.0 / 91 на system gcc 13.2; 0 mismatches, 0 trap, memory image 1 MiB identical), core UVM **PASS** (93 инструкции, SVA failures=0, 0 mismatches). Self-check = `a0==0`/`SIM_EXIT` + строгий ISS lock-step; исполнение всех трёх пар подтверждено trace/coverage. L2 полный: **53/53 PASS**;
+Результат: L2 full-trap **PASS** (92 инструкции на xpack 15.2.0 / 91 на system gcc 13.2; 0 mismatches, 0 trap, memory image 1 MiB identical), core UVM **PASS** (93 инструкции, SVA failures=0, 0 mismatches). Self-check = `a0==0`/`SIM_EXIT` + строгий ISS lock-step; исполнение всех трёх пар подтверждено trace/coverage. **D-01/OI-11:** под I-side wait (`IMEM_PATTERN=55555555/AAAAAAAA/00000000`) тест архитектурно расходится с ISS (high-half RVI на `0x2002`/`0x2102`; причина — safe-class steer при `entered_high=1`, baseline RTL; imem 315/318; см. report §5.1); default/FFFFFFFF и X-sweep проходят. L2 полный: **53/53 PASS**;
 sweep 6×53 = **318/318 PASS** (dmem; 6 паттернов).
 
 Хуки core UVM (по умолчанию выключены, существующие прогоны не меняются):

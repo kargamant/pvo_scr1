@@ -108,10 +108,26 @@ SWEEP_IMEM=1 bash scr1/sim/bpu_l2/run_l2_sweep.sh         # дополнител
 
 `run_l2_sweep.sh` прогоняет 6 dmem-паттернов (`FFFFFFFF`, `55555555`, `AAAAAAAA`,
 `7FFFFFFF`, `FFFFFEFE`, `00000000` — immediate-ack, чередования, burst+stall, stall+burst,
-random-ack) по 53 тестам (6×53 = 318 прогонов) через тот же строгий full-trap lock-step-гейт; архитектурный retire-поток должен быть
-идентичен при любых wait states. `IMEM_PATTERN` по умолчанию `FFFFFFFF` (I-side sweep
-включается `SWEEP_IMEM=1`, см. план §4.1/T-C27). Полный 6×53 sweep (312 прогонов) — регрессионный
-прогон (несколько минут).
+random-ack) по 53 тестам (6×53 = 318 прогонов) через тот же строгий full-trap lock-step-гейт;
+архитектурный retire-поток должен быть идентичен при любых wait states. Текущий результат:
+**dmem 318/318 PASS** (6×53; 53/53 на каждом паттерне). `IMEM_PATTERN` по умолчанию
+`FFFFFFFF`.
+
+**Полный I-side sweep (6 imem × 53, dmem=FFFFFFFF):**
+
+```bash
+ALLOW_COMMIT_MISMATCH=1 SWEEP_IMEM=1 SWEEP_PATTERNS="FFFFFFFF" \
+  SWEEP_IMEM_PATTERNS="FFFFFFFF 55555555 AAAAAAAA 7FFFFFFF FFFFFEFE 00000000" \
+  bash scr1/sim/bpu_l2/run_l2_sweep.sh -b scr1/build/l2 -t scr1/build/bpu_tests
+```
+
+M6/C29 re-run (`20dada3`/`0d7c20a`, build `2e8b8ff` RTL identical, `ALLOW_COMMIT_MISMATCH=1`,
+3m05s): **315/318 PASS** — 52/53 тестов проходят все 6 паттернов (312/312); `bpu_overlap_rvi`
+PASS 3/6 (`FFFFFFFF`, `7FFFFFFF`, `FFFFFEFE`) и **FAIL 3/6** (`55555555`, `AAAAAAAA`,
+`00000000`): архитектурный mismatch DUT/ISS (high-half RVI на halfword-aligned PC при
+I-side stall; §4.6.4 `verification_report.md`). Это открытая аномалия, **не waiver**;
+`imem 318/318` не заявляется. Исторические 288/288 (6×48) + 24/24 (6×4) — подмножество
+(в него не входил `bpu_overlap_rvi`).
 
 ## ISA pretests (T-C26): `build_isa_tests.sh`, `run_isa.sh`
 
@@ -128,7 +144,11 @@ bash scr1/sim/bpu_l2/run_isa.sh         # 56 ISA: DUT vs ISS в full-trap реж
 **всех** записей, включая handler-инструкции и все trap-записи), `mem_compare.py` для 1 MiB
 образа, TB PASS (`a0==0`) и commit-check. Результат: **56/56 PASS**, 14 592 инструкции,
 68 trap-записей, 0 mismatches, 56/56 memory images идентичны; детали и ограничения —
-[isa_tests.md](../../../../../bpd_docs/isa_tests.md). `run_l2.sh` для 53 BPU-тестов (default `FULL_TRAPS=1`) — **53/53 PASS** full-trap + memory; `FULL_TRAPS=0` оставляет legacy envelope.
+[isa_tests.md](../../../../../bpd_docs/isa_tests.md). В M6/C29 re-run ISA переподтверждён на
+текущем дереве (31 с; build `2e8b8ff`, RTL identical, `ALLOW_COMMIT_MISMATCH=1`
+`bash scr1/sim/bpu_l2/run_isa.sh -b scr1/build/l2 -t scr1/build/isa_tests`): **56/56 PASS**,
+те же 14 592 инструкции / 68 trap / 56 memory. `run_l2.sh` для 53 BPU-тестов (default
+`FULL_TRAPS=1`) — **53/53 PASS** full-trap + memory; `FULL_TRAPS=0` оставляет legacy envelope.
 
 ## Тесты
 
@@ -160,6 +180,43 @@ CG. Также поддержаны `SKIP_TESTS`, `COV_EXTRA_RUNS` и плюса
 (55.41% бинов, score 65.28) → 704/962 (73.18% бинов, score 85.799; 67 записей = 58 уникальных
 hex, 49 обычных + 18 специальных; 53 теста); 138 proposed waivers + 120 remaining, adjusted 85.4%; CG-02/03 100%, CG-04 95.5%, CG-06 95/97 = 97.9%, CG-10 41/136 (`-a` 44/136; off-only 25/136; off-union 59/136 = `-a` 68 on + 8 off; default 67 on + 8 off = 57/136).
 M2 по бинам не закрыт.
+
+## M6/C29 re-run на 53-тестовом наборе (`20dada3` / `0d7c20a`)
+
+```bash
+bash scr1/sim/run_cfg.sh -p 4 -j 5            # 52 конфигурации, 223 с, failures=0
+bash scr1/sim/run_cfg_cg09.sh -p 3            # 13 конфигов CG-09, 4m09s, merged 31/34
+bash scr1/sim/run_codecov.sh --with-isa       # 53 BPU + 56 ISA = 109, 3m35s
+./scr1/sim/run_x4.sh all --build --jobs 4 --out-base /tmp/x4_m6c   # 59/59, 2m48s
+```
+
+- **Config matrix:** 52/52 конфигурации build+smoke PASS (`failures=0`); CFG-01/02/09/12
+  **53/53** + 7 micro, CFG-13 **25/25** RVC-free (исключены 25 `c.*` + 3 `.word 0xE009` +
+  `bpu_overlap_rvi`, т.к. `.option norvc` не убирает переход на `base+2`; rv32im-сборка
+  падает L2: dut=117/ref=92, `/tmp/m6c/overlap_rv32im_l2.log`), directed 10/10, CFG-15
+  6/6×37, `micro_bad=0`; CFG-12 anomaly против CFG-Q2OFF (−16.38% all agg) — queue-depth,
+  не BPU-регрессия. Артефакты — `scr1/build/cfg/`; лог `/tmp/m6c/run_cfg.log`.
+- **CG-09:** 13/13 PASS, `failures=0`, merged **31/34** (3 structural proposed waivers,
+  не одобрены; default 67-run = 12/34, не смешивается); all-on `sva_state=full` (6/6),
+  off/partial `disabled` (7/7). Артефакты — `scr1/build/cfg_uvm/`.
+- **Code coverage:** **109/109 L2 PASS** (53 BPU + 56 ISA), `build_info.txt` HEAD `20dada3`;
+  новые 5 тестов закрыли **1 line + 1 branch point** в `scr1_pipe_idu.sv` (BRANCH
+  illegal/default decode, line 358, `bpu_trap_q0`), toggle +26 overall / +24 в scope; BPU toggle **49.42%** (2141/4332),
+  IFU 74.67% (1919/2570), EXU 76.57% (2536/3312), scope 64.58% (6596/10214); line/branch/expr
+  в BPU/IFU/EXU без изменений (`uncovered.txt` sha256 `6e73a966…`); targets §5.3 не met,
+  FSM/MC/DC не измерены. Артефакты — `scr1/build/codecov/work/`.
+- **X-sweep (C29/CFG-14):** L1 X-bench 130/0 + core **59/59** (49 plain + 10 special; 52/53
+  теста, `bpu_stress` исключён); 115 782 инструкции, 141 475 тактов, 1 409 229 X-проверок,
+  0 ошибок X/SVA/UVM/ISS; инъекция 141 617 тактов; все 59 `# xsim` command lines = плану;
+  новые строки: `bpu_redirect_occ` 103/138/1 196, `bpu_trap_q0` 56/238/1 995,
+  `bpu_trap_q4` 71/254/2 151, `bpu_misfetch_occ` 257/316/2 803, `bpu_overlap_rvi`
+  92/141/1 179 (instr/cycles/xchecks, все PASS, xfail=0). Артефакты — `/tmp/x4_m6c/`.
+- **imem sweep / ISA:** полный imem 6×53 = **315/318** (`bpu_overlap_rvi` 3/6 FAIL — открытая
+  аномалия); ISA **56/56** (31 с). dmem 318/318. Логи — `/tmp/m6c/run_imem_sweep.log`,
+  `/tmp/m6c/run_isa.log`.
+- **Не изменилось:** default coverage **704/962 = 73.18%**, score **85.7986**, 138 proposed
+  waivers, 120 remaining, adjusted **704/824 = 85.4%**; 53 теста / 67 прогонов. M6 остаётся
+  PARTIAL, M7 NOT READY.
 
 ## Что важно помнить
 

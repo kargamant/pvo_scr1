@@ -144,7 +144,11 @@ I-side wait-state и A-028 закрыты TB `imem_hready` fix), L1 leaf-тес�
 добавлены (B12 default 1M: PASS 12 355 091 проверка; `bp_smoke` перезапущен — PASS 2568
 проверок, L1 SVA 0), L2-компаратор строгий (trap/tail envelope для BPU, full-trap для ISA),
 memory-image compare, **53/53 BPU** (full-trap), 56/56 ISA (full-trap, 0 mismatches),
-**sweep dmem 318/318 (6×53) + imem 288/288 (6×48) + imem 24/24 (6×4 новых)**, A-016/A-035/A-028 directed.
+**sweep dmem 318/318 (6×53) + imem 315/318 full 6×53** (52/53 тестов × 6 = 312/312;
+`bpu_overlap_rvi` FAIL 3/6: `55555555`, `AAAAAAAA`, `00000000` — подтверждённый дефект baseline RTL
+D-01/OI-11 (safe-class BTB steer при `entered_high=1` под I-side wait; `scr1_pipe_ifu.sv:1059`;
+BPU-off CFG-02 PASS; RTL не исправлялся — design-owner fix/decision; не waiver; report §5.1);
+исторически 288/288 (6×48) + 24/24 (6×4)), A-016/A-035/A-028 directed.
 Модель покрытия 13 CG реализована (`bp_cov_pkg.sv`); merged xcrg на **67 прогонах** (49 обычных +
 18 специальных: 12 прежних + 6 on-бенчмарков; 58 уникальных hex, stress исключён) даёт **704/962 = 73.18% бинов** (score 85.799;
 adjusted 704/824 = **85.4%**), **138 proposed waivers** (130 цикла 1 — вкл. 1 валидный `x_rvc_pc1_class` после отзыва 5-бин обоснования; 3 цикла 2: CG-05
@@ -175,16 +179,24 @@ adjusted 704/824 = 85.4%; 67 прогонов, 53 теста, 58 уникаль�
 обоснование `x_rvc_pc1_class` отозвано (per-word BTB counterexample), валидный waiver —
 `rvi×p0×rvclo_low`; W1/W2 — proposed waivers (см. `bp_coverage.md`).
 M5 in-scope: P01–P05/P08, cycles −20.32% vs BPU-off, **CG-10 41/136** (`cp_workload` 7/10, `x_delta` 9/50, `x_mpki` 12/60; `-a` 44/136; off-union 59/136 = `-a` 68 on + 8 off, off-only 25/136, default 67 on + 8 off = 57/136); M6:
-config matrix 52/52 PASS (48-test re-run; сейчас 53 теста), code coverage 104/104 (48 BPU-срез, не перезапускался), BPU line 95.35/branch 95.12/expr 92.45/toggle 49.10,
-FSM не измерен; targets §5.3 не полностью достигнуты. Formal M4: листовые
+config matrix **52/52 конфигурации PASS** на текущем 53-тестовом наборе (`20dada3`/`0d7c20a`;
+CFG-01/02/09/12 53/53, CFG-13 25/25, `failures=0`; CG-09 13/13 PASS, merged 31/34),
+code coverage **109/109** (53 BPU + 56 ISA; новые 5 тестов закрыли 1 line + 1 branch point в
+IDU BRANCH illegal/default, `bpu_trap_q0`; toggle +26), BPU line 95.35/branch 95.12/expr 92.45/toggle **49.42**,
+IFU 94.57/93.79/90.35/74.67, EXU 91.21/88.00/79.43/76.57, scope 93.36/91.96/85.97/64.58,
+FSM/MC-DC не измерены; targets §5.3 не met; X-sweep **59/59** (52/53 теста, 1 409 229
+X-check, xfail=0); imem 315/318 (`bpu_overlap_rvi` 3/6 FAIL — open). Formal M4: листовые
 FV-001..006/013 доказаны unbounded на малых конфигурациях (RAS 2/4/8; `P_DEPTH=2` — артефакт
 Yosys, не RTL), FV-012 partial; в целевом `CFG_RV32IMC_MAX` IFU-интеграция FV-007/008/009(IFU)/
-011/014(IFU) bounded PASS на глубинах 6..10 (covers 13/13 на depth 10); ранний depth-8 FAIL —
-artifact несогласованного обучения EXU↔IMEM (снят A-env-7), дефект target baseline не
-подтверждён; F18/`NO_DEC_STAGE` excluded config — отдельный counterexample; **FV-010** —
-bounded PASS (EXU harness depth 4/5, covers 29/29, 5/5 mutations; не unbounded) + EXU-side
-FV-009/F-018/F-019 bounded; FV-016 target-mismatch/IRQ-нюанс, default размеры, 4-state X и
-FV-014 safe-class — открыты (см. `bpd_docs/formal/REPORT.md`). I-side wait-state и A-028 закрыты (TB `imem_hready` fix; `req_no_ack>0`, fails=0), C29/CFG-14
+011/014(IFU) bounded PASS на глубинах 6..10 (covers **17/17** на depth 10; IFU mutations 2/2;
+FV-014 расширено SAFE/RVCLO/STRADDLE commit/priority); ранний depth-8 FAIL — artifact
+несогласованного обучения EXU↔IMEM (снят A-env-7), дефект target baseline не подтверждён;
+F18/`NO_DEC_STAGE` excluded config — отдельный counterexample; **FV-010/FV-016/EXU-side
+FV-009/F-018/F-019** — bounded PASS (EXU harness depth 4/5, covers **32/32**, mutations **7/7**;
+не unbounded); **FV-016 coherent direct-target learning PROVEN bounded + limitation witness**
+(EXU не сравнивает corrupt target) — **не закрыт**, owner decision/waiver BPU-A-025/F-016;
+default размеры, 4-state X, FV-014 unbounded/GSHARE, FV-009 composition и assumptions — открыты
+(см. `bpd_docs/formal/REPORT.md`). I-side wait-state и A-028 закрыты для 52/53 тестов (TB `imem_hready` fix; `req_no_ack>0`, fails=0), но **D-01/OI-11** — подтверждённый S2-дефект baseline RTL (safe-class BTB steer при `entered_high=1` под I-side wait; `bpu_overlap_rvi` 3/6 imem FAIL, imem 315/318; BPU-off CFG-02 PASS; RTL не исправлялся; см. report §5.1) — открыт; C29/CFG-14
 закрыты на уровне 4-state симуляции (`run_x4.sh`); остаются trap-tail envelope, default-formal-size,
 формальный 4-state (FV-012), C31/B10; A-035/A-028 закрыты.
 

@@ -141,6 +141,8 @@ Cross-имена в Appendix B не заданы, в коде использов
     смешивается с all-on default). CoreMark/Embench (P06/P07) — out-of-scope; per-workload cross
     (51) требуют другого CFG/P09-sweep.
 
+**D-01/OI-11 note:** покрытие/covdb 704/962 и 67 прогонов относятся к default I-side (без wait); `bpu_overlap_rvi` легален и закрывает CG-03/CG-04 бины, но под I-side wait-state (imem 315/318; `bpu_overlap_rvi` 3/6 FAIL) проявляется подтверждённый дефект baseline RTL D-01/OI-11 (safe-class BTB steer при `entered_high=1`; см. `verification_report.md` §5.1). На I-side wait CG-03 closure не распространяется; RTL не исправлялся — design-owner fix/decision.
+
 ## Merged-покрытие (M6): команды, baseline и итог
 
 Скрипт [`core/run_cov.sh`](../../../core/run_cov.sh) собирает core, гоняет набор тестов,
