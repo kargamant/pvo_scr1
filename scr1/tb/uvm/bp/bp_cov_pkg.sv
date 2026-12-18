@@ -1008,7 +1008,11 @@ package bp_cov_pkg;
                     f2_dir = (vif.bp_any_taken === 1'b1);
                     f2_src = src;
                     f2_steered = steered;
-                    f2_high = (vif.entered_high === 1'b1);
+                    // Per-head high-half indicator: `entered_high` is the alignment of the
+                    // *current* fetch address, not of the word this head came from (the next
+                    // fetch may already have updated it before head_consumed).  A head is in
+                    // the high half exactly when its PC has bit[1] set.
+                    f2_high = (vif.head_pc[1] === 1'b1);
                     if (vif.bp_steer_commit === 1'b1) f2_action = 2;
                     else if (vif.bp_steer_misfetch === 1'b1) f2_action = 3;
                     else if (vif.bp_redirect_req === 1'b1) f2_action = 1;

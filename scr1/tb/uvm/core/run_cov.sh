@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
 # run_cov.sh - core UVM coverage regression + xcrg merge (M2/M6 support).
 #
-# Default test set: every scr1/build/bpu_tests/*.hex EXCEPT bpu_stress (which does
-# not fit the core UVM 500 us timeout; stress is verified in L2, see docs). Run
-# with -a / --all (or STRESS=1) to include bpu_stress. SKIP_TESTS="t1 t2" skips
+# Default test set: every scr1/build/bpu_tests/*.hex EXCEPT bpu_stress. When the
+# M5 performance images exist ($PERF_TESTS_DIR, default scr1/build/perf/tests,
+# built by scr1/sim/run_perf.sh) the six fast CG-10 benchmark runs (P01-P05,
+# lfsr) are added automatically; -a / --all (or STRESS=1) also adds the long
+# bpu_stress run (needs TEST_TIMEOUT_NS=4000000; it times out at the 500 us
+# default, so it is covered here with a 4 ms timeout; the six fast runs pass
+# TEST_TIMEOUT_NS=900000/1200000). SKIP_TESTS="t1 t2" skips
 # named tests. Some tests run with per-test plusargs (wait-state, mid-run reset,
-# DUT-only trap tail); entries are "label=test:ARG1,ARG2" (default special runs
-# are appended automatically when their hex exists; COV_EXTRA_RUNS adds more).
+# DUT-only trap tail, BPU-off base cycles); entries are "label=test:ARG1,ARG2"
+# (default special runs are appended automatically when their hex exists;
+# COV_EXTRA_RUNS adds more).
 #
 # Each run keeps its own log and xsim.covdb; xcrg merges them and writes
 # $WORK/report/xcrg_func_cov_report.txt. The script prints and saves the exact
@@ -47,6 +52,7 @@ OUT=$(mkdir -p "$OUT" && cd "$OUT" && pwd)
 [ -n "$WORK" ] || WORK=$OUT/cov_work
 WORK=$(mkdir -p "$WORK" && cd "$WORK" && pwd)
 TESTS_DIR=${TESTS_DIR:-$SCR1/build/bpu_tests}
+PERF_TESTS_DIR=${PERF_TESTS_DIR:-$SCR1/build/perf/tests}
 
 if [ "$NOBUILD" = 0 ]; then
   echo "=== build core (OUT=$OUT) ==="
@@ -72,11 +78,50 @@ SPECIALS=(
 # run, not a replacement).  Negative misaligned tests need +SB_ALLOW_DUT_TRAP and so
 # are special-only.
 PLAIN_ALSO=" bpu_safe bpu_ras bpu_reset_trained bpu_reset_steered bpu_fencei "
+
+# CG-10 benchmark runs (M5 P01-P05/lfsr/stress): real benchmark images with
+# +BPU_WORKLOAD=<name> and +BPU_BASE_CYCLES=<BPU-off cycles> from
+# bpd_docs/performance.md section 4 (Verilator BPU-off L2 baseline; the core UVM
+# counters are +1 cycle, delta changes by <0.01%). The six fast ones are added
+# automatically when the images exist; stress is added by -a/--all/STRESS=1.
+# Every benchmark needs an explicit TEST_TIMEOUT_NS: the core UVM default
+# watchdog is 500 us = 50000 cycles, while sort (59509) and lfsr (52092) exceed
+# it; use 1200000 for sort/lfsr (2x margin) and 900000 for the rest.
+BENCH_RUNS=(
+  "wl_loops=p01_loops:BPU_WORKLOAD=loops,BPU_BASE_CYCLES=44250,TEST_TIMEOUT_NS=900000"
+  "wl_pattern=p02_pattern:BPU_WORKLOAD=pattern,BPU_BASE_CYCLES=32480,TEST_TIMEOUT_NS=900000"
+  "wl_callret=p03_callret:BPU_WORKLOAD=callret,BPU_BASE_CYCLES=44764,TEST_TIMEOUT_NS=900000"
+  "wl_sort=p04_sort:BPU_WORKLOAD=sort,BPU_BASE_CYCLES=73889,TEST_TIMEOUT_NS=1200000"
+  "wl_lfsr=p05_lfsr:BPU_WORKLOAD=lfsr,BPU_BASE_CYCLES=61152,TEST_TIMEOUT_NS=1200000"
+  "wl_mix=p05_mix:BPU_WORKLOAD=mix,BPU_BASE_CYCLES=30842,TEST_TIMEOUT_NS=900000"
+)
+BENCH_STRESS="wl_stress=bpu_stress:BPU_WORKLOAD=stress,BPU_BASE_CYCLES=482604,TEST_TIMEOUT_NS=4000000"
+BENCH_TESTS=" p01_loops p02_pattern p03_callret p04_sort p05_lfsr p05_mix bpu_stress "
+# Real BPU-off baseline cycles for three default ("isa"-labelled) runs, measured
+# with the BPU-off core UVM build (build-local src copy, BPU enables undefined as
+# in run_perf.sh P08): bpu_rvc_loop 48107, bpu_alias_loop 354, bpu_misfetch 121.
+# They add the isa x delta crosses / middle delta bins; no extra runs (the plain
+# run is replaced by the same run with +BPU_BASE_CYCLES).
+ISA_BENCH_BASE=(
+  "bpu_rvc_loop=bpu_rvc_loop:BPU_BASE_CYCLES=48107"
+  "bpu_alias_loop=bpu_alias_loop:BPU_BASE_CYCLES=354"
+  "bpu_misfetch=bpu_misfetch:BPU_BASE_CYCLES=121"
+)
+if [ -f "$PERF_TESTS_DIR/p01_loops.hex" ] || [ -f "$TESTS_DIR/p01_loops.hex" ]; then
+  SPECIALS+=("${BENCH_RUNS[@]}")
+fi
+if [ "$INCLUDE_STRESS" = 1 ]; then
+  SPECIALS+=("$BENCH_STRESS")
+fi
+for s in "${ISA_BENCH_BASE[@]}"; do
+  t=${s#*=}; t=${t%%:*}
+  [ -f "$TESTS_DIR/$t.hex" ] && SPECIALS+=("$s")
+done
 SPECIAL_TESTS=""
 for s in "${SPECIALS[@]}"; do
   t=${s#*=}; t=${t%%:*}
   case "$PLAIN_ALSO" in *" $t "*) continue ;; esac
-  [ -f "$TESTS_DIR/$t.hex" ] && SPECIAL_TESTS="$SPECIAL_TESTS $t"
+  { [ -f "$TESTS_DIR/$t.hex" ] || [ -f "$PERF_TESTS_DIR/$t.hex" ]; } && SPECIAL_TESTS="$SPECIAL_TESTS $t"
 done
 for s in ${COV_EXTRA_RUNS:-}; do SPECIALS+=("$s"); done
 
@@ -86,12 +131,12 @@ if [ -n "$ONLY" ]; then names=$ONLY; else
     [ -f "$f" ] || continue
     t=$(basename "$f" .hex)
     case " $SPECIAL_TESTS " in *" $t "*) continue ;; esac
-    if [ "$t" = "bpu_stress" ] && [ "$INCLUDE_STRESS" != 1 ]; then continue; fi
+    case "$BENCH_TESTS" in *" $t "*) continue ;; esac
     names="$names $t"
   done
   for s in "${SPECIALS[@]}"; do
     t=${s#*=}; t=${t%%:*}
-    [ -f "$TESTS_DIR/$t.hex" ] && names="$names $s"
+    { [ -f "$TESTS_DIR/$t.hex" ] || [ -f "$PERF_TESTS_DIR/$t.hex" ]; } && names="$names $s"
   done
 fi
 # Apply SKIP_TESTS (matches the plain test name or the label).
@@ -122,7 +167,8 @@ for e in $names; do
   args=$(printf '%s' "$args" | tr ',' ' ')
   echo "$label $test $args" >> "$WORK/tests.list"
   hex="$TESTS_DIR/$test.hex"
-  if [ ! -f "$hex" ]; then echo "run_cov: missing $hex" >&2; fail=$((fail+1)); failed="$failed $label"; continue; fi
+  [ -f "$hex" ] || hex="$PERF_TESTS_DIR/$test.hex"
+  if [ ! -f "$hex" ]; then echo "run_cov: missing $TESTS_DIR/$test.hex (or in $PERF_TESTS_DIR)" >&2; fail=$((fail+1)); failed="$failed $label"; continue; fi
   rm -rf "$OUT/xsim.covdb"
   # shellcheck disable=SC2086
   OUT=$OUT timeout 900 "$HERE/run.sh" run "$hex" PRELOAD $args BPU_COV_VERBOSE > "$WORK/logs/$label.log" 2>&1
