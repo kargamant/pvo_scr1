@@ -225,7 +225,7 @@ build_config() { # $1=work $2=enables ... $8=rvc
   {
     for f in $(cat "$src/core.files") $(cat "$src/ahb_top.files"); do echo "$src/$f"; done
     echo "$src/core/pipeline/scr1_tracelog.sv"
-    echo "$src/tb/scr1_memory_tb_ahb.sv"
+    echo "$SCR1/tb/uvm/core/scr1_memory_tb_ahb.sv"
     echo "$SCR1/sim/bpu_l2/tb_l2.sv"
     echo "$SCR1/sim/bpu_l2/rvfi_tap.sv"
   } > "$work/files.f"

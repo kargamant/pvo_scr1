@@ -56,6 +56,8 @@ fi
 # Tests that need extra plusargs (replacing their plain run).
 SPECIALS=(
   "bpu_ras_dmemwait=bpu_ras:DMEM_STALL=1"
+  "bpu_ras_imemwait=bpu_ras:IMEM_STALL=55555555"
+  "bpu_ras_imem_dmemwait=bpu_ras:IMEM_STALL=55555555,DMEM_STALL=1"
   "bpu_reset_trained_mid=bpu_reset_trained:MID_RESET_AT_CYCLE=100,MID_RESET_LEN=4"
   "bpu_reset_steered_mid=bpu_reset_steered:MID_RESET_AT_CYCLE=80,MID_RESET_LEN=4"
   "bpu_reset_early=bpu_safe:MID_RESET_AT_CYCLE=8,MID_RESET_LEN=4"

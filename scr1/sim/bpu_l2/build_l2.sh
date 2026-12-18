@@ -16,7 +16,7 @@ rm -rf "$OUT/verilator"
     echo "$SCR1/src/$f"
   done
   echo "$SCR1/src/core/pipeline/scr1_tracelog.sv"
-  echo "$SCR1/src/tb/scr1_memory_tb_ahb.sv"
+  echo "$SCR1/tb/uvm/core/scr1_memory_tb_ahb.sv"
   echo "$HERE/tb_l2.sv"
   echo "$HERE/rvfi_tap.sv"
 } > "$OUT/files.f"

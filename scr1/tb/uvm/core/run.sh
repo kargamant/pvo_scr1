@@ -19,7 +19,7 @@ build() {
     local files=()
     while read -r f; do files+=("$SCR1/src/$f"); done < <(cat "$SCR1/src/core.files" "$SCR1/src/ahb_top.files")
     files+=("$SCR1/src/core/pipeline/scr1_tracelog.sv"
-            "$SCR1/src/tb/scr1_memory_tb_ahb.sv"
+            "$SCR1/tb/uvm/core/scr1_memory_tb_ahb.sv"
             "$SCR1/tb/uvm/core/prog_if.sv"
             "$SCR1/tb/uvm/core/rip_if.sv"
             "$SCR1/tb/uvm/bp/bp_ref_pkg.sv"

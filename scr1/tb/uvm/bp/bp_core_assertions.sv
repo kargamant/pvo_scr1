@@ -633,6 +633,12 @@ module bp_core_assertions (
     // BPU-A-028: fetch handshake protocol: a response requires an outstanding (or
     //            same-cycle) request; a request stalled without ack is held with a
     //            stable address until acknowledged (when not redirected/stopped).
+    //            I-side wait-state note: a redirect/stop arriving in the cycle AFTER
+    //            the stalled request legitimately replaces the presented address
+    //            (the stalled request was never accepted: ack=0 at the stall cycle,
+    //            and the IFU muxes pc_new_i2 into ifu2imem_addr_o immediately). The
+    //            exclusion therefore also applies to the consequent cycle; without
+    //            I-side wait states this branch is never exercised.
     property p_bpu_a_028_resp_needs_req;
         @(posedge clk) disable iff (!pred.rst_n)
         pred.imem_resp_received |-> ((pred.imem_pend_cnt != 0) || pred.handshake);
@@ -643,7 +649,8 @@ module bp_core_assertions (
     property p_bpu_a_028_req_held;
         @(posedge clk) disable iff (!pred.rst_n)
         (pred.imem_req && !pred.imem_ack && !pred.pc_new_req_i2 && !pred.stop_fetch) |=>
-            (pred.imem_req && (pred.imem_addr == $past(pred.imem_addr)));
+            (pred.pc_new_req_i2 || pred.stop_fetch ||
+             (pred.imem_req && (pred.imem_addr == $past(pred.imem_addr))));
     endproperty
     ap_bpu_a_028_hold: assert property (p_bpu_a_028_req_held)
         else begin fail_c[28]++; total_fail++;
