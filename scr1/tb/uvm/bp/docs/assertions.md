@@ -103,7 +103,7 @@ hits/fails).
 | BPU-A-025 | Ядро: `mispredict`, `jb_taken/new_pc`, `exu_bp_predicted_taken`, `exu_bp_ras_vd/target`, `exu_bp_ibtb_vd/target`, `exu_queue_vd` | `mispredict` = (направление не совпало) & ~(совпала цель RAS) & ~(совпала цель IBTB); маски подавляют ложный target-mispredict; неверная взятая цель RAS даёт промах | SVA (4 свойства) | `cp_bpu_a_025` + `cov_c[25]`, исправные/ras_hit/ibtb_hit | 209/0; 209/0; 209/0; 29/0 |
 | BPU-A-026 | Ядро: события предсказателя, `exu_queue_vd`, `mprf_w_req`, `csr_w_req`, `dmem_wr`, `instret`, `csr_access_init` | При predictor-only активности (EXU пуст) нет архитектурных записей; записи GPR/CSR/DMEM возможны только при валидной инструкции в EXU | SVA (4 свойства) | `cp_bpu_a_026` + `cov_c[26]`, pred_only_idle | 211/0; 211/0; 408/0; 47/0 (idle=4..12) |
 | BPU-A-027 | Ядро: EXU branch-mispredict redirect, `bp_redirect_req`, `pc_new_req_i2`, `q_is_empty`, `head_consumed` | Нет цикла редиректов: после EXU-редиректа промаха следующий такт без редиректа (предсказательного/EXU), очередь пуста, голова не потребляется | SVA | `cp_bpu_a_027` + `cov_c[27]` | 3/0; 3/0; 3/0; 11/0 |
-| BPU-A-028 | Ядро: `imem_req/ack/addr`, `imem_resp_received`, `imem_pend_cnt`, `handshake`, `pc_new_req_i2`, `stop_fetch` | Ответ IMEM требует незавершённого (или того же такта) запроса; запрос без ack удерживается с неизменным адресом (если не redirect/stop) | SVA (2 свойства) | `cp_bpu_a_028` + `cov_c[28]`, hs/req_no_ack | 487/0; 486/0; 684/0; 169/0; `req_no_ack=0` |
+| BPU-A-028 | Ядро: `imem_req/ack/addr`, `imem_resp_received`, `imem_pend_cnt`, `handshake`, `pc_new_req_i2`, `stop_fetch` | Ответ IMEM требует незавершённого (или того же такта) запроса; запрос без ack удерживается с неизменным адресом, **кроме** redirect/stop в том же **или следующем** такте (непринятый запрос легально заменяется); hold-ветка exercised I-side wait | SVA (2 свойства) | `cp_bpu_a_028` + `cov_c[28]`, hs/req_no_ack | 487/0; 486/0; 684/0; 169/0; default `req_no_ack=0`; I-side wait `req_no_ack=471..14604`, fails=0 |
 | BPU-A-029 | Ядро: `btb_steer_req \| btb_straddle_arm`, `pc_new_req_i2`, `exu_redirect`, `straddle_pend`, `q_flush_req`, `stop_fetch` | Steer/arm не выдаётся для уже сброшенного слова / при pending-редиректе, остановке или отложенном straddle | SVA | `cp_bpu_a_029` + `cov_c[29]`, conflict | 200/0; 200/0; 199/0; 10/0 |
 | BPU-A-030 | Ядро: локальные `perf_cycles/instret/branch/mispred`; `instret`, `exu_branch_req/jump_req`, `mispredict`, `rvfi_valid`, `instret_d1/d2` | TB-счётчики монотонны и согласованы с retired-потоком; `instret`-счётчик сверяется с независимым RVFI-потоком (задержка 2 такта) | SVA (4 свойства) + fallback-счётчики (т.к. `SCR1_BP_PROFILE` не включён в сборке) | `cp_bpu_a_030` + `cov_c[30]`, `BPU_SVA_PERF` | 667/0; 667/0; 867/0; 123/0 |
 | BPU-A-031 | L1: `bp.ibtb_query_pc`, `state.ibtb_valid/tag/target`, `bp.ibtb_hit/target` | `hit` ⇔ valid & совпадение полусловного тега (PC[31:7], индекс PC[6:1]); цель = хранимая | SVA (2 свойства) | `cp_bpu_a_031` + `cov_l1[31]`, halfword/tag_miss | smoke 0; directed 5/0 (halfword_query=3, tag_miss=19) |
@@ -210,14 +210,18 @@ RTL в `<repo-root>/pvo_verif_bpd` не менялся; мутации внос�
    их поддерживают (формальные/покрытийные flow). Это планируемый fallback A-07/A-08.
 2. **BPU-A-016 (steer misfetch)** — покрыто directed-тестом `bpu_misfetch` (hits=1, fails=0). Механизм — не BHT-алиас, а halfword/BHT-index bit1 mismatch: слово 0x2000 перекрывает RVI-ветвь T (safe, stored bht_index с bit1=0) и RVC-ветвь A в старшей половине (head PC 0x2002, индекс с bit1=1); цепочка BTB-steer через JAL забирает слово с entered_high и pc_new_req=0, A предсказывается NT на голове при taken на fetch → `bp_steer_misfetch`. Алиасный flip между fetch и head невозможен: MSB BHT меняет только mispredict-ветвь, её EXU-редирект флашит очередь в том же такте, что и BHT-write. Подробности — в шапке `bpu_misfetch.S`.
 
-3. **BPU-A-028, ветка «запрос удерживается до ack»**: `req_no_ack=0` во всех обязательных
-   прогонах, т.к. TB-модель памяти в core-окружении всегда отвечает ack (`imem_req_ack_stall =
-   0xFFFFFFFF`). Условие «ответ требует запроса» проверяется и покрыто (`A-028 hits>0`);
-   удержание запроса при stall требует прогона core UVM с wait-state. Попытка добавить
-   `+IMEM_STALL=<hex>` в core TB (xsim) показала, что при ненулевых I-side паттернах
-   core-прогон останавливается/деградирует (stall-модель AHB в xsim-окружении не
-   заработала; L2 Verilator dmem-sweep 6×48=288 проходит). Остаток: I-side wait-state в
-   core-окружении разобрать отдельно (план T-C27 / §4.1).
+3. **BPU-A-028, ветка «запрос удерживается до ack» — ЗАКРЫТА (I-side wait fix, `1d5d84d`).**
+   В default-прогонах `req_no_ack=0` (TB всегда ack). Корневая причина прежнего дедлока —
+   **TB-баг** `scr1_memory_tb_ahb.sv`: `imem_hready` имел default `1` и в `DATA` при
+   `imem_req_ack==0` не опускался в 0 (в отличие от dmem): мастер видел `HREADY=1/OKAY` и
+   брал `HRDATA='x`. TB-only фикс — копия `tb/uvm/core/scr1_memory_tb_ahb.sv` (`imem_hready=0`
+   по умолчанию, 1 в IDLE и в DATA при ack=1), используется core/L2/cfg/perf/codecov;
+   `scr1/src/**` не изменён. Свойство `p_req_held` было over-constrained: при stall в такте T
+   redirect/stop в T+1 легально заменяет непринятый адрес; consequent теперь допускает
+   `pc_new_req_i2 || stop_fetch`, иначе требует `req && addr stable`. Результаты: L2 imem
+   sweep 6×48 = **288/288 PASS** (и dmem 288/288); core xsim `bpu_safe/ras/misfetch/trap` с
+   `IMEM_STALL=55555555/AAAAAAAA/7FFFFFFF/00000000/1/3` PASS, `req_no_ack=471..14604`,
+   `A-028 fails=0`; default `FFFFFFFF` бит-в-бит эквивалентен. Ветка **exercised, не вакуумна**.
 4. **BPU-A-026**: проверяется отсутствие архитектурных записей при predictor-only
    активности (EXU пуст) и гейтирование записей валидной инструкцией; атрибуция записи
    конкретному предсказательному событию при одновременном retiring-инструменте
@@ -239,5 +243,5 @@ RTL в `<repo-root>/pvo_verif_bpd` не менялся; мутации внос�
    в high half (`entered_high=1`), `A035[unaligned]=1`, `fails=0` (5 SVA-свойств A-035
    активны, `A036[rvclo]`=3). Ранее было `A035[unaligned]=0` в `bpu_rvclo`/`bpu_safe`/
    `bpu_misfetch`; random (`bpu_rand1/3/4/5/6`) также даёт `unaligned>0` (rand2=0).
-   Остаётся только **A-028 hold-ветка** (`req_no_ack=0`, вакуумна: core TB всегда
-   отвечает ack; `+IMEM_STALL` в xsim дедлочит AHB-модель).
+   **A-028 hold-ветка** также закрыта I-side wait fix (`req_no_ack>0`, fails=0);
+   A-035/A-028 закрыты.

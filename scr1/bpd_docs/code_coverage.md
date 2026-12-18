@@ -174,7 +174,7 @@ the triage below is unchanged; only `uncovered_toggle.txt` moved (see each block
   both parameters tied to `1'b1` (`scr1_pipe_ifu.sv:1195-1196`), so these outcomes
   are constant-unreachable. → **waiver candidate**.
 * `scr1_pipe_bht.sv`, `scr1_pipe_btb.sv`, `scr1_pipe_ibtb.sv`: 100% line/branch/expr.
-* **Toggle (BPU 49.10%, 2127/4332; was 48.45% on the 97-test run):** the 7 round-2
+* **Toggle (BPU 49.10%, 2127/4332; was 48.45% before coverage round 2):** the 7 round-2
   tests added +28 BPU toggle points (PC/target/tag bits: `bpred` `bp_pc_i[]`
   30→32/64; BTB `rvclo_q[]` 63→65/512, `btb_query_pc_i[]`/`btb_target_o[]` 28→30/64,
   `btb_upd_pc_i[]` 30→32/64, `rd_tag[]`/`wr_tag[]` 12→14/44; IBTB `valid_q[]`

@@ -157,8 +157,8 @@ CG. Также поддержаны `SKIP_TESTS`, `COV_EXTRA_RUNS` и плюса
 `MID_RESET_AT_CYCLE/MID_RESET_LEN` (CG-11), `SB_ALLOW_DUT_TRAP` (misaligned core UVM),
 `DMEM_STALL` (CG-08/04 dmem wait-state), `BPU_WORKLOAD`/`BPU_BASE_CYCLES` (CG-10).
 Текущий итог и **proposed waivers** — [bp_coverage](./bp_coverage.md); baseline 533/962
-(55.41% бинов, score 65.28) → 660/962 (68.61% бинов, score 81.477; 54 записи = 47 уникальных
-hex, 44 обычных + 10 специальных); 137 proposed waivers + 165 remaining, adjusted 80.0%.
+(55.41% бинов, score 65.28) → 666/962 (69.23% бинов, score 83.556; 56 записей = 47 уникальных
+hex, 44 обычных + 12 специальных); 137 proposed waivers + 159 remaining, adjusted 80.7%.
 M2 по бинам не закрыт.
 
 ## Что важно помнить

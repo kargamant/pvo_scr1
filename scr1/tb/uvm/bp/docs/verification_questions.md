@@ -140,22 +140,24 @@ DUT с переопределёнными параметрами `SCR1_BP_*` и 
 микробенчмарки и `bpu_stress`), прерывания (открытый пункт, окружение их не генерирует).
 На момент текущего состояния: SVA-набор BPU-A-001..036 реализован (L1 + ядро, 0 отказов;
 A-016 покрыт `bpu_misfetch`, **A-035 directed gap закрыт `bpu_rvclo_odd` (`A035[unaligned]=1`)**,
-A-028 hold-ветка остаётся вакуумной в core xsim), L1 leaf-тесты B02–B04/B07/B09/B11/B12
+I-side wait-state и A-028 закрыты TB `imem_hready` fix), L1 leaf-тесты B02–B04/B07/B09/B11/B12
 добавлены (B12 default 1M: PASS 12 355 091 проверка; `bp_smoke` перезапущен — PASS 2568
 проверок, L1 SVA 0), L2-компаратор строгий (trap/tail envelope для BPU, full-trap для ISA),
 memory-image compare, **48/48 BPU** (full-trap), 56/56 ISA (full-trap, 0 mismatches),
-**sweep 6×48=288/288**, A-016/A-035 directed.
-Модель покрытия 13 CG реализована (`bp_cov_pkg.sv`); merged xcrg на **54 прогонах** (44 обычных +
-10 специальных, 47 уникальных hex, stress исключён) даёт **660/962 = 68.61% бинов** (score 81.477;
-adjusted 660/825 = **80.0%**), **137 proposed waivers** (134 цикла 1 + 3 цикла 2: CG-05
-`cp_wrong_path_update.yes`, CG-08 `x_stall_flush dmem×yes`, CG-11 `late×clean`) + **165 remaining**;
+**sweep dmem 288/288 + imem 288/288**, A-016/A-035/A-028 directed.
+Модель покрытия 13 CG реализована (`bp_cov_pkg.sv`); merged xcrg на **56 прогонах** (44 обычных +
+12 специальных, 47 уникальных hex, stress исключён) даёт **666/962 = 69.23% бинов** (score 83.556;
+adjusted 666/825 = **80.7%**), **137 proposed waivers** (134 цикла 1 + 3 цикла 2: CG-05
+`cp_wrong_path_update.yes`, CG-08 `x_stall_flush dmem×yes`, CG-11 `late×clean`) + **159 remaining**;
 M2-цель ≥95% не достигнута — открыты directed/waiver по CG-02/03/04/06/08/10/12, CG-10 (17/136),
 B10 trace replay; CG-09 config-matrix merged (13 сборок) = 31/34 (3 structural — proposed waivers).
 Закрыто в цикле 2: CG-07 все 5 remaining (`bpu_alias_mix`), CG-03 `jalr×none`
 (`bpu_jalr_static`), CG-02 `cond_rvi×steer_misfetch` + CG-06 `steer_misfetch×p0`
 (`bpu_misfetch_rvi`), CG-06 `exu_ret/trap/flush × exu_and_bpu` (`bpu_redirect_prio`),
-`trap×p2` (`bpu_trap_p2`), CG-11 `late` 4/5 (`+LATE_RESET_AT_END` прогоны). M5 in-scope: P01–P05/P08, cycles −20.32% vs BPU-off, CG-10 17/136; M6:
-config matrix 52/52 PASS, code coverage BPU line 95.35/branch 95.12/expr 92.45/toggle 48.45,
+`trap×p2` (`bpu_trap_p2`), CG-11 `late` 4/5 (`+LATE_RESET_AT_END` прогоны).
+Цикл 3 (I-side wait TB fix + `bpu_ras_imemwait`/`bpu_ras_imem_dmemwait`): закрыто
+6 бинов (CG-04 +2, CG-08 +2, CG-12 +2; CG-12 13/13); remaining 165→159; 56 прогонов. M5 in-scope: P01–P05/P08, cycles −20.32% vs BPU-off, CG-10 17/136; M6:
+config matrix 52/52 PASS (48-test re-run), code coverage 104/104, BPU line 95.35/branch 95.12/expr 92.45/toggle 49.10,
 FSM не измерен; targets §5.3 не полностью достигнуты. Formal M4: листовые
 FV-001..006/013 доказаны unbounded на малых конфигурациях (RAS 2/4/8; `P_DEPTH=2` — артефакт
 Yosys, не RTL), FV-012 partial; в целевом `CFG_RV32IMC_MAX` IFU-интеграция FV-007/008/009(IFU)/
@@ -164,9 +166,9 @@ artifact несогласованного обучения EXU↔IMEM (снят 
 подтверждён; F18/`NO_DEC_STAGE` excluded config — отдельный counterexample; **FV-010** —
 bounded PASS (EXU harness depth 4/5, covers 29/29, 5/5 mutations; не unbounded) + EXU-side
 FV-009/F-018/F-019 bounded; FV-016 target-mismatch/IRQ-нюанс, default размеры, 4-state X и
-FV-014 safe-class — открыты (см. `bpd_docs/formal/REPORT.md`). A-028 hold-ветка (вакуумна,
-`req_no_ack=0`), trap-tail envelope и default-formal-size остаются открытыми пунктами;
-A-035 directed gap снят.
+FV-014 safe-class — открыты (см. `bpd_docs/formal/REPORT.md`). I-side wait-state и A-028 закрыты (TB `imem_hready` fix; `req_no_ack>0`, fails=0), C29/CFG-14
+закрыты на уровне 4-state симуляции (`run_x4.sh`); остаются trap-tail envelope, default-formal-size,
+формальный 4-state (FV-012), C31/B10; A-035/A-028 закрыты.
 
 Ограничение RAS (вопрос 10) — осознанное, не дефект.
 

@@ -562,7 +562,7 @@ create a result.
 | Integrated predictor directed | Real IFU/EXU programs for steer classes (safe/rvc_low/rvi_unaligned), commit/misfetch, wrong-path recovery, head priority, alias loops; checked by the core predictor harness + SVA | `sim/tests/bpu` programs in the CO-01 mapping (§4.3) | L2 predictor harness |
 | Trace-driven replay | Real fetch/resolve traces captured from core simulation replayed into RM-01 and compared with DUT block outputs | Trace dump + replay sequence (B10, P2) | L1 |
 | Configuration sweep | Same programs across parameter values and enable combinations | Matrix §9 | L6 |
-| Environment sweep | Data-memory wait-state patterns (6 patterns × programs); instruction wait-state patterns once platform limitation is resolved | `run_l2_sweep.sh` | L2 |
+| Environment sweep | Data-memory and instruction-memory wait-state patterns (6 patterns × programs each), after TB `imem_hready` fix (`tb/uvm/core/scr1_memory_tb_ahb.sv`) | `run_l2_sweep.sh` | L2 |
 | Negative | Illegal/misaligned/trap instructions, out-of-range/odd targets where architecturally reachable, malformed handshakes at block level | ISA tests, directed, assertion stimulus | L1/L2 |
 
 ### 3.5 Checking strategy
@@ -613,7 +613,7 @@ create a result.
 | `run_xsim_full.sh` | xsim/full-regression wrapper | Pending (M6/M7) |
 | `run_perf.sh`, `perf_metrics.py` | M5 microbenchmarks P01–P05 + BPU-off P08 | Implemented (M5 in-scope); CG-10 partial; P06/P07 out, P09 deferred |
 | `run_cfg.sh`, `run_cfg_cg09.sh` | Config matrix 52 configs + CG-09 core UVM merge | Implemented (M6): 52/52 PASS; CG-09 config-matrix merged 31/34 (13 configs; 3 structural proposed waivers) |
-| `run_codecov.sh`, `codecov_report.py` | Verilator code coverage (line/branch/expr/toggle) | Implemented (M6): 97/97 L2; targets partial; FSM not measured |
+| `run_codecov.sh`, `codecov_report.py` | Verilator code coverage (line/branch/expr/toggle) | Implemented (M6): 104/104 L2; targets partial; FSM not measured |
 | `bpu_checker`, `bpu_cov` (white-box) | Diagnostic internal checker and coverage counters | Diagnostic only, not gates |
 | `bpu_coverage` / black-box scenario coverage | Core-level coverage of control-flow scenarios | Auxiliary diagnostics |
 | Formal miters (`bpd_docs/formal`) | L4 FPV (BHT/BTB/RAS/IBTB/arbiter/IFU/EXU) | Partial M4: leaf FV-001..006, FV-013 proven unbounded (small configs; RAS 2/4/8); FV-012 leaf + bounded IFU/EXU reset; target-config IFU FV-007/008/009(IFU)/011/014 bounded PASS depths 6..10 (covers 13/13 depth 10); **FV-010 bounded PASS** (EXU harness depth 4/5, covers 29/29, 5/5 mutations; not unbounded) + EXU-side FV-009/F-018/F-019; earlier depth-8 counterexample = incoherent-training artifact (A-env-7); F18 config counterexample excluded; default sizes/4-state/FV-016/F-014 safe-class open |
@@ -787,9 +787,9 @@ report, not in this baseline.
 | BPU-T-C14..C25 | `bpu_rand1..12.S` | 12 random self-terminating control-flow programs | all | ISS lock-step | P1 | Implemented (verified) |
 | (extra) | `bpu_alias_loop.S`, `bpu_misfetch.S`, `bpu_trap.S`; 13 coverage-directed (`bpu_callret_kinds`, `bpu_alias_deep`, `bpu_trap_ebreak/illegal_*`, `bpu_trap_misalign_*`, `bpu_fencei`, `bpu_reset_trained/steered`) | runtime alias loop; A-016 steer-misfetch; trap/illegal/misaligned; RAS kinds/deep alias; mid-run reset | F-012/019/020/022 | ISS full-trap + SVA | P1 | Implemented (verified) |
 | BPU-T-C26 | ISA pre-tests (56) | standard RISC-V ISA incl. traps/illegal/misaligned | F-019/024 | ISS lock-step | P1 | Implemented (56/56 verified) |
-| BPU-T-C27 | data wait-state sweep | 41 programs × 6 dmem patterns | F-021/024 | ISS lock-step | P1 | Implemented (41×6 full-trap + memory; imem sweep open) |
-| BPU-T-C28 | UVM core env | directed/random programs through UVM env | all | ISS scoreboard | P1 | Implemented: **48 programs (36 directed + 12 random)** verified in core UVM/coverage (54 прогона: 44 обычных + 10 специальных) + L2 full-trap (48/48); cycle 2 added `bpu_alias_mix`, `bpu_jalr_static`, `bpu_wrong_path_ras`, `bpu_rvclo_odd`, `bpu_misfetch_rvi`, `bpu_redirect_prio`, `bpu_trap_p2`; C29/C31 still open |
-| BPU-T-C29 | 4-state X run | programs in xsim (4-state), X monitor | F-022 | X monitor | P1 | Open (4-state xsim runs used; dedicated X-injection sweep not formalized) |
+| BPU-T-C27 | wait-state sweep | 48 programs × 6 dmem patterns + 48 × 6 imem patterns | F-021/024 | ISS lock-step | P1 | Implemented: **dmem 288/288 + imem 288/288** full-trap + memory; I-side TB `imem_hready` fix (`1d5d84d`); core `+IMEM_STALL` PASS, A-028 hold exercised |
+| BPU-T-C28 | UVM core env | directed/random programs through UVM env | all | ISS scoreboard | P1 | Implemented: **48 programs (36 directed + 12 random)** verified in core UVM/coverage (56 прогонов: 44 обычных + 12 специальных) + L2 full-trap (48/48); cycle 2 added `bpu_alias_mix`, `bpu_jalr_static`, `bpu_wrong_path_ras`, `bpu_rvclo_odd`, `bpu_misfetch_rvi`, `bpu_redirect_prio`, `bpu_trap_p2`; cycle 3 I-side wait specials; C29 sim closed; C31 open |
+| BPU-T-C29 | 4-state X run | programs in xsim (4-state), X monitor | F-022 | X monitor | P1 | Implemented: `run_x4.sh`/`bp_x_leaf_tb.sv`/`x4_core_hook.svh`; L1 X-bench 130/0; core all-on 54/54 (47/48 tests, `bpu_stress` excluded), 1 383 631 X-check, xfail=0; CFG-14 executed; formal 4-state (FV-012) open — [`x4_xcheck.md`](x4_xcheck.md) |
 | BPU-T-C30 | trap/exception directed | branch+trap/ecall sequences, epc/cause, no training | F-019 | ISS lock-step | P1 | Implemented (bpu_trap + 56 ISA traps + ebreak/illegal/misaligned directed) |
 | BPU-T-C31 | interrupt tests | timer/external interrupt during prediction | F-019 | ISS lock-step | P2 | Open issue OI-03 (P2) |
 | BPU-T-C32 | mid-run / late reset test | reset injected during active loop or after program completion | F-022 | ISS/PASS | P2 | Implemented hooks `+MID_RESET_AT_CYCLE/LEN` (`bpu_reset_early/trained/steered/midclean`) и **`+LATE_RESET_AT_END`** (`bpu_late_trained=bpu_fencei`, `bpu_late_steered=bpu_safe`); CG-11: `late`, `warm×late`, `late×trained`, `late×steered` закрыты; `late×clean` — proposed waiver (20/25 covered, 0 remaining) |
@@ -820,7 +820,7 @@ report, not in this baseline.
 | Suite | Trigger | Content | Runtime budget | Pass criterion |
 |---|---|---|---|---|
 | **Smoke** | Every change / PR | 4 directed programs + 2 random seeds + block smoke + build of one matrix config | ≤ 5 min | 100% pass, 0 UVM errors |
-| **Nightly** | Nightly | All directed (36), 12 random seeds, ISA (56), wait-state sweep (6×48=288), L1 directed + block random (≥5 seeds), 4-state subset, microbenchmark/synthetic performance baseline, coverage merge | ≤ 2 h | 100% pass, no new holes |
+| **Nightly** | Nightly | All directed (36), 12 random seeds, ISA (56), wait-state sweep (dmem 6×48 + imem 6×48 = 576), L1 directed + block random (≥5 seeds), 4-state subset/X sweep, microbenchmark/synthetic performance baseline, coverage merge | ≤ 2 h | 100% pass, no new holes |
 | **Weekly** | Weekly | Nightly + formal regression (all FV), full config/enable matrix (selected tests per config), microbenchmark/synthetic performance suite, additional random seeds (e.g., 100 core seeds, 20 block seeds) | ≤ 8 h | 100% pass, coverage targets on track |
 | **Release/Sign-off** | Milestone | Full matrix × full tests, microbenchmark/synthetic performance suite, full formal, coverage closure report, bug backlog review | planned in schedule | All §12 criteria met |
 
@@ -1130,7 +1130,9 @@ Enable column notation: `BPRED/DYN/BTB/RAS/IBTB/RVIUN/RVCLO` (1 = enabled, 0 = d
 Every configuration: build check (must compile), smoke test, selected directed/random suite,
 parameter-dependent coverage bins (`CG-09`). Full regression sets run on `CFG-01`, `CFG-02`,
 `CFG-09`, `CFG-12`; `CFG-15` runs build + smoke + directed across all 37 valid enable combinations
-(`CFG-01` is one of them). `CFG-14` runs the directed set in 4-state mode.
+(`CFG-01` is one of them). `CFG-14` executed via `run_x4.sh` — 54/54 all-on 4-state X-injection runs
+(47/48 tests, `bpu_stress` excluded), 1 383 631 X-check, xfail=0; formal 4-state open — see
+[`x4_xcheck.md`](x4_xcheck.md).
 
 ### 9.2 Parameter sweep strategy
 
@@ -1264,7 +1266,7 @@ must not be used to bypass an S1/S2 defect.
 | `OI-05` | Formal properties/miters (BHT, BTB, IBTB, RAS, steer classes, arbiter, IFU/EXU) to be implemented | Verification | Partial (M4): leaf FV-001..006/013 proven (RAS 2/4/8); target IFU FV-007/008/009(IFU)/011/014 bounded PASS depth 6..10 (covers 13/13 depth 10); FV-010 + EXU-side FV-009/F-018/F-019 bounded PASS depth 4/5 (covers 29/29, 5/5 mutations; not unbounded); default sizes/4-state/FV-016/F-014 safe-class/A-env-1..7/A-exu-1..5 open |
 | `OI-06` | SVA suite (BPU-A-001..036) to be implemented | Verification | Implemented (36 IDs, 0 failures) |
 | `OI-07` | Final memory image compare and end-of-test memory compare to be implemented | Verification | Implemented (full-trap L2: 48/48 + 56/56 memory images identical) |
-| `OI-10` | M2 exit metric ambiguity: plan §12.1 says ≥95% for CG-01..07/09/11..13 without specifying xcrg `Coverage Score` (CP/cross average) vs explicit bin coverage; under approved waivers. Needs lead/owner decision and plan clarification (change order if needed) | Verification lead / owner | Open (decision); current evidence reports both metrics (**660/962 bins = 68.61%**; adjusted **660/825 = 80.0%** with **137 proposed waivers / 165 remaining**; xcrg Score **81.477**; CG-09 config-matrix merged 31/34 with 3 structural proposed waivers; A-035 directed gap закрыт, A-028 hold-ветка вакуумна) |
+| `OI-10` | M2 exit metric ambiguity: plan §12.1 says ≥95% for CG-01..07/09/11..13 without specifying xcrg `Coverage Score` (CP/cross average) vs explicit bin coverage; under approved waivers. Needs lead/owner decision and plan clarification (change order if needed) | Verification lead / owner | Open (decision); current evidence reports both metrics (**666/962 bins = 69.23%**; adjusted **666/825 = 80.7%** with **137 proposed waivers / 159 remaining**; xcrg Score **83.556**; CG-09 config-matrix merged 31/34 with 3 structural proposed waivers; A-035/A-028 закрыты, I-side wait TB fix) |
 | `OI-08` | Coverage implementation tooling: native SFC where available; procedural bin counters otherwise | Verification | Open |
 | `OI-09` | RAS flush/restore improvement candidate for a future release (flush or snapshot/restore on EXU redirect) | Design owner | Candidate (future release) |
 

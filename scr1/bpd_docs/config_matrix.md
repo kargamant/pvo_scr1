@@ -34,6 +34,13 @@ BPU default). The 48 hex images under `scr1/build/bpu_tests` reproduce
 byte-for-byte from HEAD with `sim/build_bpu_tests.sh` (system
 `riscv64-unknown-elf-gcc` 13.2.0).
 
+**TB memory-model note:** after the M6 re-run, `1d5d84d` added the TB copy
+`tb/uvm/core/scr1_memory_tb_ahb.sv` (I-side `imem_hready` fix; default `FFFFFFFF` is
+bit-identical because ack is always 1) and switched the build scripts to it. The 48-test
+matrix/codecov numbers above are from `9232b25` before that TB copy; default behavior is
+equivalent (post-fix spot checks and coverage/default verification PASS). A full release
+re-run on the final commit remains condition (f).
+
 CG-09 closure changes (previous commit, unchanged by the re-run) touch **no repository
 RTL** (`scr1/src/**` is unchanged) and no existing tests/scripts other than the CG-09
 flow below:
@@ -367,8 +374,9 @@ config), `BPU_COV_CG id=CG-09 … samples=1`.
     [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md) (not yet approved).
 * **Default-run vs config-matrix merged (not mixed):** the default all-on functional
   run (`core/run_cov.sh`) samples only the current build config; after coverage round
-  2 it is **54/54 PASS** over 47 unique hex (48 tests except `bpu_stress`), merged
-  **660/962 = 68.61%**, score **81.477**, CG-09 default-run **12/34**. That default
+  2 it is **56/56 PASS** over 47 unique hex (48 tests except `bpu_stress`), merged
+  **666/962 = 69.23%**, score **83.556**, CG-09 default-run **12/34** (I-side wait specials
+  added in `1d5d84d`). That default
   run is unchanged by this M6 re-run (no RTL/test changes); the M6 config-matrix
   merged value for the M2 CG-09 goal is **31/34** (0 reachable remaining; 3 structural
   proposed waivers).
@@ -379,8 +387,8 @@ config), `BPU_COV_CG id=CG-09 … samples=1`.
 * **Default all-on regression after the guard changes (no regressions):** at the time
   of the CG-09 closure the default `run_cov.sh` regression was 41/41 PASS (merged
   642/962, score 79.962, CG-09 12/34). After coverage round 2 the default run is
-  **54/54 PASS** over 47 unique hex (48 tests except `bpu_stress`), merged
-  **660/962 = 68.61%**, score **81.477**, CG-09 default-run **12/34** (config-matrix
+  **56/56 PASS** over 47 unique hex (48 tests except `bpu_stress`), merged
+  **666/962 = 69.23%**, score **83.556**, CG-09 default-run **12/34** (config-matrix
   merged **31/34**). Key runs `bpu_safe`/`bpu_misfetch`/`bpu_trap`/`bpu_reset_trained`
   PASS; L1 `bp_smoke` PASS (`BPU_SVA_SUMMARY L1 failures=0`); L2 `bpu_safe` PASS
   (full-trap + 1 MiB memory).
@@ -392,8 +400,8 @@ config), `BPU_COV_CG id=CG-09 … samples=1`.
 | TP-055 (BPU off == baseline; BTFN; BHT; BTB; RAS; full) | **Closed** | CFG-02/03/04/05/06/01 + all 37 combos (incl. BTFN+RAS-only CFG-15-02, BHT-only, BTB+IBTB, etc.): all build+directed PASS on the 48-test re-run (CFG-01/02 48/48, others 10/10, combos 6/6), ISS full-trap + memory clean, stream identical; CFG-02 is architecturally identical and expectedly slower (1093 vs 696 cycles on bpu_safe; +26.8% on p05_lfsr for queue4) |
 | TP-056 (BHT 16/128/1024/4096, BTB 16/64/256, RAS 2/4/8, queue 2/4) | **Closed for build+smoke+directed+key micro** | CFG-10/09/01/11 (BHT), CFG-10/09/01 (BTB), CFG-10/01/RAS8 (RAS), CFG-12/01 (queue); RAS 2/4/8 also formal FV-006; not every value × 48-test suite (only key configs run full 48) |
 | TP-060 (sweet spot 128/64/64/4, gshare off) | **Closed** | CFG-09 cycles identical to CFG-01 on all 7 workloads; −20.32% p0 agg vs CFG-02 |
-| CG-09 | **31/34 config-matrix merged** (all size/queue/RAS + 5 off CP + 6 reachable crosses; 3 structural crosses remain as proposed waivers, not approved) | §3.6; re-run 13/13 PASS (6 all-on + CFG-02..08), all-on `sva_state=full`, RM-01 0 mismatches; merged 31/34; default 54-run stays 12/34 |
-| CFG-14 (4-state xsim) | **Not run** | outside this task (xsim 2023.2 4-state run); M6 remaining |
+| CG-09 | **31/34 config-matrix merged** (all size/queue/RAS + 5 off CP + 6 reachable crosses; 3 structural crosses remain as proposed waivers, not approved) | §3.6; re-run 13/13 PASS (6 all-on + CFG-02..08), all-on `sva_state=full`, RM-01 0 mismatches; merged 31/34; default 56-run stays 12/34 |
+| CFG-14 (4-state xsim) | **Executed (sim)** | `run_x4.sh` all-on 4-state X-injection: 54/54 PASS, 47/48 тестов (`bpu_stress` исключён), 1 383 631 X-check, xfail=0; [`x4_xcheck.md`](x4_xcheck.md); формальный 4-state открыт |
 | CFG-16 (no-decode, F18) | **Excluded** | known incompatibility F18; not built |
 | CFG-15 (37 combos) | **Closed for build + 6-test directed** | all 37 combos build+smoke+directed PASS; full 48-test/ISA regression per combo not run (plan requires build+smoke+directed) |
 | CFG-13 (RVC off) | **Closed for 24 RVC-free tests** | 24/24 PASS on the 48-test re-run; 22 `c.*` sources + `bpu_misfetch`/`bpu_misfetch_rvi` (RVC high-half word) excluded by construction; full 48 not applicable |
