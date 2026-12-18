@@ -246,7 +246,9 @@ bash sim/bpu_l2/run_isa.sh -b build/perf/l2_on -t build/isa_tests
   Δcycles не является репрезентативной оценкой для произвольного ПО. `mix` намеренно
   содержит полиморфный jump table (1025 indirect mispredicts) как стресс I-BTB.
 - CG-10: один sample на прогон (`7/136` бинов, `cov=11.72%`); merged **41/136** в default
-  67-прогоне (`-a` 44/136; отдельный BPU-off merge 59/136); 24 бина CoreMark/Embench
+  67-прогоне (`cp_workload` 7/10, `x_delta` 9/50, `x_mpki` 12/60; `-a` 44/136 = 8/10,
+  10/50, 13/60); off-only 25/136; off-union 59/136 (`-a` 68 on + 8 off; default 67 on + 8 off =
+  57/136); 24 бина CoreMark/Embench
   out-of-scope, 2 structural, 51 per-workload cross — другой CFG/P09; 15 off-baseline и 3
   stress-бина. Полная закрытость CG-10 не достигалась и в M2 не требуется.
 - M5-артефакты закоммичены в `17910f6`; L2-числа не зависят от `tb/uvm/**`. UVM-билд для
