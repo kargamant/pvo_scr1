@@ -161,8 +161,10 @@ FV-001..006/013 доказаны unbounded на малых конфигурац�
 Yosys, не RTL), FV-012 partial; в целевом `CFG_RV32IMC_MAX` IFU-интеграция FV-007/008/009(IFU)/
 011/014(IFU) bounded PASS на глубинах 6..10 (covers 13/13 на depth 10); ранний depth-8 FAIL —
 artifact несогласованного обучения EXU↔IMEM (снят A-env-7), дефект target baseline не
-подтверждён; F18/`NO_DEC_STAGE` excluded config — отдельный counterexample; FV-010, default
-размеры — открыты (см. `bpd_docs/formal/REPORT.md`). A-028 hold-ветка (вакуумна,
+подтверждён; F18/`NO_DEC_STAGE` excluded config — отдельный counterexample; **FV-010** —
+bounded PASS (EXU harness depth 4/5, covers 29/29, 5/5 mutations; не unbounded) + EXU-side
+FV-009/F-018/F-019 bounded; FV-016 target-mismatch/IRQ-нюанс, default размеры, 4-state X и
+FV-014 safe-class — открыты (см. `bpd_docs/formal/REPORT.md`). A-028 hold-ветка (вакуумна,
 `req_no_ack=0`), trap-tail envelope и default-formal-size остаются открытыми пунктами;
 A-035 directed gap снят.
 

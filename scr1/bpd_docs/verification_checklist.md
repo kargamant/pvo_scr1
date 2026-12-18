@@ -4,7 +4,7 @@
 |---|---|
 | **Plan** | [`verification_plan.md`](verification_plan.md) Rev. 1.1 (CO-01), §12.1–12.3 |
 | **Report** | [`verification_report.md`](verification_report.md) |
-| **Baseline / commit** | `bpd@8b25359` / verification commit `fd739c4` (последний data/artifact коммит до M7; RTL `scr1/src/**` не изменён); отчёт/checklist — следующий коммит |
+| **Baseline / commit** | `bpd@8b25359` / data/verification commit `0e6c52c` (formal EXU `e733db5`; RTL `scr1/src/**` не изменён); отчёт/checklist обновлены следующим коммитом |
 | **Дата** | 2026-12-18 |
 | **Статус** | **NOT SIGNED OFF — DO NOT SIGN OFF** |
 
@@ -49,13 +49,14 @@ waivers не одобрены, остальные CG и общий remaining н�
 - [x] LEAF covers 39/39; мутации 4/4 CAUGHT; IFU covers 13/13 на depth 10 (~301 с) — §4.4
 - [x] Target IFU FV-007/008/009(IFU)/011/014 **BOUNDED PASS depth 6..10** (A-env-1..7) — §4.4
 - [x] Depth-8 контрпример закрыт как artifact (A-env-7); дефект target baseline не подтверждён; F18 counterexample — excluded config (A-02/OI-02) — §4.4, §5.2
-- [x] FV-012 partial: leaf reset PROVEN (2-state) + IFU reset bounded — §4.4
-- [ ] **FV-010** (EXU/training) — NOT PROVEN; **default sizes** BHT 1024 / BTB 256 / IBTB 64 (малые конфигурации, таймауты z3) — §4.4
-- [ ] **EXU-сторона FV-009**; FV-014 safe-class; 4-state X formal; EXU reset — §4.4
-- [ ] **Unbounded/k-induction для IFU** или формальное обоснование bound — §4.4
-- [ ] **Approval assumptions** A-env-1..7 на ревью — §4.4
+- [x] FV-012 partial: leaf reset PROVEN (2-state) + IFU reset bounded + EXU reset bounded — §4.4
+- [x] **FV-010** (EXU/training) — **BOUNDED PASS** (EXU harness BMC depth 4/5; covers 29/29; 5/5 mutations; не unbounded) — §4.4; [`formal/REPORT.md`](formal/REPORT.md)
+- [x] **EXU-сторона FV-009 / F-018 / F-019** — BOUNDED PASS depth 4/5 (redirect/mispredict/priority, recovery, trap training suppression; IRQ/retire nuance recorded) — §4.4
+- [ ] **default sizes** BHT 1024 / BTB 256 / IBTB 64 (малые конфигурации, таймауты z3); параметрический аргумент — §4.4
+- [ ] **FV-014 safe-class**; **FV-016 target-mismatch** direct-BTB; 4-state X formal; unbounded/k-induction для IFU/EXU или обоснование bound — §4.4
+- [ ] **Approval assumptions** A-env-1..7 / A-exu-1..5 на ревью — §4.4
 
-**Итог M4: OPEN.** M4 sign-off не готов.
+**Итог M4: OPEN.** FV-010/EXU-side закрыты bounded; default sizes, unbounded, 4-state, FV-016/F-014 и утверждение assumptions остаются — M4 sign-off не готов.
 
 ## M5 — Performance closure (MET in-scope)
 
@@ -90,7 +91,7 @@ waivers не одобрены, остальные CG и общий remaining н�
 - [x] A-02/F18 recorded; OI-03 open; OI-09 future — §5.4
 - [ ] **CO-01 owner sign-off** — **pending** (Rev. 1.0 approval не покрывает CO-01; план §0.2/§0.2.1)
 - [ ] **Approve/close 137 proposed waivers + close 165 remaining** или change order по M2-цели — §4.2.1, §7.4(b)
-- [ ] **M4 disposition** (FV-010/default sizes/4-state/EXU-side) или approved waiver — §7.4(c)
+- [ ] **M4 disposition** (default sizes/4-state/unbounded/FV-016/FV-014/assumptions; FV-010/EXU-side bounded) или approved waiver — §7.4(c)
 - [ ] **M6 disposition** (code-coverage targets/exclusions, FSM/MC/DC, CG-09, CFG-14) или approved waiver — §7.4(d)
 - [ ] **M3 closure** (C29/C31/B10/I-side/A-028) или scope decision — §7.4(e)
 - [ ] **Final clean-tree regression** на release commit (48/48, 56/56, 288/288, 52/52, coverage, formal, codecov) — §7.4(f)
@@ -122,9 +123,9 @@ waivers не одобрены, остальные CG и общий remaining н�
    **или** выпустить change order с пересмотренной целью; подтвердить метрику (бины vs Score).
 2. **M3:** выполнить C29 (X-injection sweep) и CFG-14; починить I-side stall в core
    (A-028 hold-ветка); по C31/B10 — scope decision или закрытие (A-035 directed закрыт).
-3. **M4:** реализовать FV-010; доказать default sizes или дать параметрический аргумент;
-   закрыть EXU-сторону FV-009 и FV-014 safe-class; 4-state X; обосновать bound/unbounded;
-   утвердить A-env-1..7.
+3. **M4:** FV-010 и EXU-side FV-009/F-018/F-019 — bounded PASS (depth 4/5); доказать default
+   sizes или дать параметрический аргумент; закрыть FV-014 safe-class, FV-016 target-mismatch,
+   4-state X; обосновать bound/unbounded; утвердить A-env-1..7/A-exu-1..5.
 4. **M5:** одобрить CFG-12 waiver/decision; зафиксировать P06/P07 out и P09 partial.
 5. **M6:** закрыть toggle/IFU/EXU gaps или утвердить exclusions; измерить FSM (xsim `-cc`) и
    MC/DC; закрыть CG-09 (guarded taps) или waiver; запустить CFG-14.

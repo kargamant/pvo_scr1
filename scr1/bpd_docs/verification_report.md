@@ -5,7 +5,7 @@
 | **Document ID** | `SCR1-BPU-VR-001` |
 | **Plan** | [`verification_plan.md`](verification_plan.md) Rev. 1.1 (change order CO-01) |
 | **Design baseline** | `bpd@8b25359` (BTFN/BHT/BTB/IBTB/RAS + IFU/EXU integration) |
-| **Verification commit** | `fd739c4` — последний коммит с кодом/данными/доками до добавления этого отчёта и checklist (2026-12-18); RTL `scr1/src/**` не изменён (`git diff 8b25359 -- scr1/src` пуст). Отчёт/checklist добавлены следующим коммитом |
+| **Verification commit** | `0e6c52c` — последний коммит с кодом/данными до финальной синхронизации отчёта (2026-12-18; formal EXU-харнесс — `e733db5`); RTL `scr1/src/**` не изменён (`git diff 8b25359 -- scr1/src` пуст); отчёт/checklist добавлены/обновлены следующим коммитом |
 | **Result commits** | L2/ISA `484eee4`; coverage `84a2577`; M5 `17910f6`/`4d5a0a1`; config/codecov `84a2577`/`c32c8bf`; M6 fixes `45a8d88`; formal `fd739c4` (RTL identical во всех) |
 | **Date / Status** | 2026-12-18 / **NOT READY FOR SIGN-OFF** |
 | **Prepared by** | Verification lead, SCR1 BPU |
@@ -27,7 +27,7 @@
 | Wait-state sweep (T-C27) | **288/288** — 6 dmem-паттернов × 48, full-trap + memory | MET (dmem) |
 | Functional coverage | **660/962 = 68.61%** бинов (54 прогона), xcrg Score 81.477; adjusted 660/825 = **80.0%**; **137 proposed waiver (не одобрены) + 165 remaining** | **OPEN** |
 | SVA (L3) | 36/36 ID, **0 failures** в обязательных прогонах; A-016 hits=1; A-028 hold-ветка вакуумна; **A-035 directed gap закрыт** (`bpu_rvclo_odd`, `unaligned=1`) | PARTIAL (A-028) |
-| Formal (M4) | FV-001..006/013 **PROVEN unbounded** (малые конфигурации); FV-012 partial; IFU FV-007/008/009(IFU)/011/014 **bounded PASS depth 6..10** (covers 13/13 depth 10); **FV-010 не реализован**, default sizes не доказаны | **OPEN** |
+| Formal (M4) | FV-001..006/013 **PROVEN unbounded** (малые конфигурации); FV-012 partial; IFU FV-007/008/009(IFU)/011/014 **bounded PASS depth 6..10** (covers 13/13 depth 10); **FV-010 bounded PASS** (EXU harness depth 4/5, covers 29/29, 5/5 mutations; не unbounded) + EXU-side FV-009/F-018/F-019; default sizes/4-state/FV-016 target-mismatch open | **OPEN** |
 | Performance (M5) | P01–P05 Δcycles **−20.32%**, +stress **−23.98%**; IPC 0.615→0.771; MPKI 61.8; dir accuracy 77.3% vs 29.6% always-NT; 7/7 быстрее; P08 идентичен | MET (in-scope) |
 | Config matrix (M6) | **52/52 build+smoke PASS**; CFG-01/02/09/12 41/41, CFG-13 22/22, прочие 10/10, 37 комбинаций 6/6; CFG-09 == CFG-01 | MET (оговорки) |
 | CG-09 / code coverage | CG-09 **31/34** config-matrix merged (13 core-UVM конфигов; 3 structural cross — proposed waivers, не одобрены; default 54-run 12/34); 97/97 L2; BPU line 95.35 / branch 95.12 / expr 92.45 / toggle **48.45**; IFU 94.57/93.79/90.35/73.66; EXU 91.21/88.00/79.43/75.66; BPU+IFU+EXU 93.36/91.96/85.97/63.62; FSM и MC/DC не измерены | **OPEN** |
@@ -39,9 +39,11 @@ CG-09 cross перенесены в proposed waivers; config-matrix CG-09 merged
 не достигнута (CG-01/05/07/11/13 — 100% только при waivers; CG-02 96.1%, CG-03 97.5% — при waivers;
 CG-04 92.4%, CG-06 88.9%, CG-09 38.7% default-run / 91.2% config-matrix
 merged (31/34; 3 structural proposed waivers, не одобрены), CG-12 84.6%).
-(2) **M4:** FV-010 (EXU/training) не реализован; default BHT 1024/BTB 256/IBTB 64 не доказаны
-(таймауты z3); IFU только bounded depth 10; EXU-сторона FV-009, FV-014 safe-class, 4-state X
-и утверждение assumptions A-env-1..7 открыты. (3) **M6:** CG-09 config-matrix merged 31/34
+(2) **M4:** FV-010 реализован как **bounded PASS** (EXU harness, BMC depth 4/5; covers 29/29;
+5/5 мутаций; k-induction не индуктивен — не unbounded); EXU-сторона FV-009/F-018/F-019 —
+bounded. Остаются: default BHT 1024/BTB 256/IBTB 64 не доказаны (таймауты z3); IFU только
+bounded depth 10; FV-016 target-mismatch direct-BTB и IRQ/retire-нюанс (наблюдения F-019);
+FV-014 safe-class; 4-state X; утверждение assumptions A-env-1..7/A-exu-1..5 и unbounded/обоснование bound. (3) **M6:** CG-09 config-matrix merged 31/34
 (3 structural proposed waivers, не одобрены; default-run 12/34); code-coverage targets
 §5.3 не met (toggle 48.45%, IFU/EXU ниже целей, FSM не измерен — Verilator internal error,
 MC/DC не измерен); waiver/exclusion-файл не утверждён; CFG-14 (4-state) не запускался;
@@ -270,15 +272,16 @@ encodings не покрыты; wait-state sweep для ISA не выполнял
 | FV-006 | RAS LIFO/overflow/underflow/push+pop/flush = модель | **PROVEN unbounded**, `P_DEPTH=2,4,8` (BMC d12 + ind) | 10/10 ×3 | `P_DEPTH=2` FAIL — артефакт Yosys 0.71, не RTL; в IFU `flush=0` (A-05) |
 | FV-007 | Steer request ⇒ все условия; никогда при redirect | **BOUNDED PASS**, target config, depth 6..10 | 13/13 (d10) | не unbounded; BHT16/BTB8/IBTB8/RAS4; A-env-1..7 |
 | FV-008 | EXU redirect выигрывает у predictor redirect/steer | **BOUNDED PASS**, depth 6..10 | 13/13 | не unbounded; проверено на реальном IFU RTL |
-| FV-009 | Нет потерянного EXU redirect | **BOUNDED PASS** depth 6..10 — **только IFU-сторона** | 13/13 | EXU-сторона не формализована |
-| FV-010 | Training только на retired control transfer; индекс | **NOT PROVEN** | — | EXU harness не реализован; 0 covers |
+| FV-009 | Нет потерянного EXU redirect | **BOUNDED PASS**: IFU-сторона depth 6..10; EXU-сторона [`fv_exu.sv`](formal/fv_exu.sv) depth 4/5 | 13/13; EXU 29/29 | не unbounded; временная liveness EXU↔IFU не сшита формально |
+| FV-010 | Training только на retired control transfer; индекс | **BOUNDED PASS** (EXU harness, BMC depth 4 и 5; covers 29/29; 5/5 мутаций) | 29/29 | не unbounded (k-induction failed); BHT-таблица 1024 не инстанцирована (только выходы EXU); BTB/IBTB P_SIZE=8; A-exu-1..5; FV-016 target-mismatch/IRQ-нюанс открыт |
 | FV-011 | Head PC shadow consistency и границы очереди | **BOUNDED PASS** depth 6..10 (A-env-1..7) | 13/13 | ранее depth-8 FAIL — artifact (см. ниже) |
-| FV-012 | Reset очищает valid; 4-state X-free | **PARTIAL**: листовые reset — **PROVEN** (2-state); IFU reset — **BOUNDED PASS** d10 | 11/10/8/10; IFU 13/13 | EXU reset не формализован; 4-state X формально не проверялся |
+| FV-012 | Reset очищает valid; 4-state X-free | **PARTIAL**: листовые reset — **PROVEN** (2-state); IFU reset — **BOUNDED PASS** d10; EXU reset — **BOUNDED PASS** d4/5 | 11/10/8/10; IFU 13/13; EXU 29/29 | 4-state X формально не проверялся |
 | FV-013 | IBTB hit/tag/target/update = модель; нет false hit | **PROVEN unbounded**, `P_SIZE=8` (BMC d4 + ind) | 8/8 | default 64 не завершён; невалидные данные don't-care |
 | FV-014 | Steer-классы: gating, arm/apply, commit/squash | **BOUNDED PASS** depth 6..10 | 13/13 | не unbounded; безопасность safe-класса частична; straddle-commit cover — шаг 9 |
 
 **Сводка.** Листовые covers **39/39**; мутации **4/4 CAUGHT** (BHT saturation, BTB tag, IBTB
-tag, RAS push shift); IFU covers **13/13** на depth 10 (~301 с). Target config:
+tag, RAS push shift); IFU covers **13/13** на depth 10 (~301 с); EXU covers **29/29** на depth 5
+(10.7 с), мутации **5/5 CAUGHT** (BHT index/taken/non-control, BTB not-taken, IBTB direct). Target config:
 `-DSCR1_CFG_RV32IMC_MAX` (`SCR1_NO_DEC_STAGE` не определён), BHT16/BTB8/IBTB8/RAS4; BMC depth 6
 (15.2 с), 7 (41.9 с), 8 (43.8 с), 9 (95.7 с), 10 (215.8 с) — PASSED bounded. Assumptions:
 листовые — только начальный reset; IFU — A-env-1..7 (reset; IMEM отвечает только на pending;
@@ -291,8 +294,10 @@ tag, RAS push shift); IFU covers **13/13** на depth 10 (~301 с). Target confi
 `0x40004`); снят A-env-7, после чего depth 8 PASS; **дефект target baseline не подтверждён**.
 F18/`SCR1_NO_DEC_STAGE` — отдельный counterexample (`ifu_head_pc=0xb02b6`, `q_rptr=3 > q_wptr=2`),
 исключённая конфигурация A-02/OI-02. Нечётный PC `0x3` — A-env-5; `stop_fetch` вне контракта —
-A-env-6. **Не сделано:** FV-010; EXU-сторона FV-009; unbounded/k-induction IFU; bounds >10;
-default sizes; 4-state X; FV-014 safe-class; F18 formal; утверждение assumptions; мутация IFU.
+A-env-6. **Не сделано:** unbounded/k-induction (IFU и EXU: k-induction не индуктивен); bounds >10;
+default sizes BHT1024/BTB256/IBTB64; 4-state X; FV-014 safe-class; FV-016 target-mismatch
+direct-BTB и F-019 IRQ/retire-нюанс; F18 formal; утверждение assumptions A-env-1..7/A-exu-1..5;
+мутация IFU/EXU-харнесса.
 
 ### 4.5 M5 — performance, in-scope (MET)
 
@@ -456,7 +461,7 @@ OI-09 future; exit criteria §7.2 не выполнены; **sign-off не ре�
 |---|---|---|
 | RAS | Нет flush/restore на EXU redirect (`ras_flush=0`), wrong-path push/pop не откатываются (A-05/OI-09) | Архитектурная корректность подтверждена; качество возвратов не восстанавливается; future release |
 | 4-state X | C29 X-injection sweep нет; CFG-14 не запускался; formal 2-state; X-free только симуляция (A-004, CG-11) | X-устойчивость не доказана формально; X на гейтированных внутренних полях — benign |
-| Formal | FV-010 не реализован; default sizes не доказаны; IFU только bounded d10; EXU-сторона FV-009; FV-014 safe-class; A-env-1..7 не утверждены | Уверенность в training/EXU и параметрической корректности ограничена |
+| Formal | FV-010 bounded PASS (EXU d4/5, covers 29/29, 5/5 mutations; не unbounded); EXU-side FV-009/F-018/F-019 bounded; default sizes не доказаны; IFU только bounded d10; FV-016 target-mismatch/IRQ-нюанс; FV-014 safe-class; 4-state; A-env-1..7/A-exu-1..5 не утверждены | Уверенность в training/EXU повышена (bounded), но параметрическая/неограниченная корректность, 4-state и FV-016 остаются ограничены |
 | Functional / code coverage | 660/962 (68.61%), adjusted 80.0%; 137 proposed, 165 remaining; CG-09 config-matrix merged 31/34 (3 structural proposed waivers, default-run 12/34); CG-10 17/136; toggle BPU 48.45%, IFU/EXU ниже целей; FSM/MC-DC не измерены; exclusions не утверждены | Полнота сценариев и структурная полнота не подтверждены; M2/M6 не закрыты |
 | I-side wait-state / A-028 / A-035 | `+IMEM_STALL` в core xsim дедлочит AHB; A-028 hold-ветка вакуумна (`req_no_ack=0`); imem-sweep не выполнялся (dmem 288/288); **A-035 directed gap закрыт** (`bpu_rvclo_odd`, `A035[unaligned]=1`) | I-side backpressure в core не проверен; A-028 hold-ветка |
 | Trace replay / models / interrupts | B10 (P2) не реализован; TP-063/TP-064 не закрыты; RM-02 offline не перезапускалась; C31/OI-03 — окружение не генерирует прерывания | Нет trace-driven подтверждения RM-01; IRQ-редирект не проверен (P2) |
@@ -465,9 +470,10 @@ OI-09 future; exit criteria §7.2 не выполнены; **sign-off не ре�
 
 ### 5.5 Найденные расхождения в документации (исправлены при интеграции M7)
 
-1. **`verification_plan.md` §14, `OI-05`:** «target IFU bounded depth 7; depth-8/FV-010/default
-   sizes open» — устарело относительно [`formal/REPORT.md`](formal/REPORT.md) и `fd739c4`
-   (depth 6..10 PASS, depth-8 — artifact). **Исправлено:** OI-05 обновлён в плане.
+1. **`verification_plan.md` §14, `OI-05`:** ранее «target IFU bounded depth 7; depth-8/FV-010/default
+   sizes open» — устарело относительно [`formal/REPORT.md`](formal/REPORT.md). **Исправлено:**
+   OI-05 обновлён (IFU depth 6..10 PASS, FV-010/EXU-side bounded d4/5, depth-8 — artifact;
+   default sizes/4-state/FV-016/F-014 — open).
 2. **`formal/RESULTS_extra.log`:** в блоке «Как повторить» оставалась старая
    строка `DEPTH=8 ... FAIL/counterexample (open triage)`; **исправлено:** секция Reproduce
    обновлена (DEPTH=8/9/10 PASS; исторический след оставлен в HISTORY выше).
@@ -491,12 +497,12 @@ OI-09 future; exit criteria §7.2 не выполнены; **sign-off не ре�
 
 | Feature | Тесты / проверки | CG | SVA / FV | Статус |
 |---|---|---|---|---|
-| F-001/002 BTFN decode/target/static dir | B02/B03; C01–C12; harness; 56 ISA | 01/02/03 | A-015; FV-010 | V (FV-010 open) |
-| F-003/004/005/006 BHT structure/warm/sat/valid/ports/training | B03, B05, B11, B12; C08; rand | 03/07 | A-005/006/007/008/012/023; FV-001/002/010 | V* (CG-03/04 rem; FV-010 open) |
+| F-001/002 BTFN decode/target/static dir | B02/B03; C01–C12; harness; 56 ISA | 01/02/03 | A-015; FV-010 | V (FV-010 bounded) |
+| F-003/004/005/006 BHT structure/warm/sat/valid/ports/training | B03, B05, B11, B12; C08; rand | 03/07 | A-005/006/007/008/012/023; FV-001/002/010 | V* (CG-03/04 rem; FV-010 bounded) |
 | F-007/008/009/010 BTB structure/hit/steer/training | B05, B07; C09; `bpu_btb_alias`; harness; A-034..036 | 01/04/07 | A-009/010/011/012/013/014/024; FV-003/004/005/007/014 | V* (CG-04 rem; FV bounded) |
-| F-011/012 head prediction / steer commit-misfetch | B02/B05/B08/B13; C01; `bpu_misfetch` (A-016 hits=1); `bpu_rvc_loop` | 02/04/13 | A-015/016/033; FV-007/010 | V* (CG-02/04 rem; FV-010) |
+| F-011/012 head prediction / steer commit-misfetch | B02/B05/B08/B13; C01; `bpu_misfetch` (A-016 hits=1); `bpu_rvc_loop` | 02/04/13 | A-015/016/033; FV-007/010 | V* (CG-02/04 rem; FV-010 bounded) |
 | F-013/014/015 RAS structure/nesting/wrong-path | B04, B08, B11; C06/C10/C12; `bpu_callret_kinds`; rand | 05/06 | A-019/020; FV-006 | V* (A-05/OI-09; CG-05 rem) |
-| F-016/017/018 EXU resolve/mispredict/priority/recovery | B08/B11/B13; C07/C11/C12/C14–25; harness | 03/06/13 | A-017/018/025/027/032; FV-008/010 | V* (FV-010; CG-06 rem) |
+| F-016/017/018 EXU resolve/mispredict/priority/recovery | B08/B11/B13; C07/C11/C12/C14–25; harness | 03/06/13 | A-017/018/025/027/032; FV-008/010 | V* (FV-016 target-mismatch observation; CG-06 rem) |
 | F-019 traps/exceptions | C26 56/56; C30; `bpu_trap*`, `bpu_fencei` | 12 | A-026 | V* (CG-12 rem; C31 IRQ open P2) |
 | F-020/028/029 RVC/alignment; RVIUN; RVCLO | B06/B14/B15; C02–C05/C10; `bpu_straddle`/`rvclo`/`entered_high`/`rvclo_odd`; C02–C05/C10 | 01/02/04/08 | A-034/035/036; FV-003/014 | V* (A-035 закрыт; CG-04/08 rem; FV bounded) |
 | F-021 IFU integration | B06/B08; C05; C27 288/288 | 08 | A-013/014/021/022; FV-011 | V* (I-side wait-state; CG-08 rem; FV bounded) |
@@ -541,7 +547,7 @@ OI-09 future; exit criteria §7.2 не выполнены; **sign-off не ре�
 - **CG-01..13:** покрытие/adjusted/remaining — таблица §4.2.1. Статусы: CG-01/13 — 100% только при 8 proposed waivers; CG-03/05 — ≥95% при 66 waivers; CG-02/04/06/07/09/11/12 — <95%; CG-08 89.5%, CG-10 12.5% — M3/M5 partial; CG-09 M6 config-matrix merged = 31/34 (3 structural
 proposed waivers; default-run 12/34). Первичные тесты и обоснования — [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md).
 - **SVA BPU-A-001..036:** 36/36 ID, 0 failures; L1 A-001..011/019/031/032 (`bp_assertions.sv`), core A-012..018/020..030/032..036 (`bp_core_assertions.sv`); A-016 hits=1; A-028 hold-ветка вакуумна; A-035 directed gap закрыт (`bpu_rvclo_odd`, `unaligned=1`); L1 `bp_smoke` PASS; cover fallback; мутации — [`assertions.md`](../tb/uvm/bp/docs/assertions.md).
-- **FV-001..014:** FV-001/002 BHT, FV-003/004/005 BTB, FV-006 RAS, FV-013 IBTB — PROVEN unbounded; FV-007/008/009/011/014 IFU — BOUNDED PASS d6..10; FV-012 partial; FV-010 not proven; covers 39/39 + 13/13, мутации 4/4 — §4.4 и [`formal/REPORT.md`](formal/REPORT.md).
+- **FV-001..014:** FV-001/002 BHT, FV-003/004/005 BTB, FV-006 RAS, FV-013 IBTB — PROVEN unbounded; FV-007/008/009(IFU)/011/014 IFU — BOUNDED PASS d6..10; FV-010 + EXU-side FV-009/F-018/F-019 — BOUNDED PASS d4/5; FV-012 partial (leaf + IFU/EXU reset); covers 39/39 + 13/13 + 29/29, мутации 4/4 + 5/5; default sizes/4-state/FV-016/F-014 safe-class open — §4.4 и [`formal/REPORT.md`](formal/REPORT.md).
 
 ---
 
@@ -556,7 +562,7 @@ proposed waivers; default-run 12/34). Первичные тесты и обос�
 | M1 Plan & environment | **MET** | L1/L2/core UVM, RM-01/ISS, SVA, coverage model, formal harness |
 | M2 Block-level closure | **OPEN** | coverage 660/962; 137 proposed waivers не одобрены; 165 remaining; CG-04/06/09/10/12 <95% adjusted (CG-09 config-matrix 31/34, 31/31 adjusted при 3 waivers) |
 | M3 Core-level functional closure | **PARTIAL** | 48/48 + 56/56 + 288/288 + 36+12 + A-016 + A-035 + B12 1M; C29/C31/B10/I-side/A-028/4-state/RAS open |
-| M4 Formal closure | **OPEN** | leaf FV proven; IFU bounded; FV-010/EXU-side/default sizes/4-state/assumptions open |
+| M4 Formal closure | **OPEN** | leaf FV proven; IFU bounded d6..10; FV-010 bounded d4/5 (not unbounded); EXU-side FV-009/F-018/F-019 bounded; default sizes/4-state/FV-016/F-014 safe-class/assumptions open |
 | M5 Performance closure | **MET (in-scope)** | P01–P05/P08/stress; CFG-12 waiver pending; claims unconfirmed; P06/P07 out, P09 partial |
 | M6 Coverage closure | **PARTIAL** | 52/52; CG-09 31/34 config-matrix (3 structural proposed waivers, not approved; default-run 12/34); codecov targets not met; waivers not approved; CFG-14 not run |
 | M7 Release sign-off | **OPEN** | CO-01 owner pending; exit criteria not met |
@@ -569,7 +575,7 @@ proposed waivers; default-run 12/34). Первичные тесты и обос�
 | 2 | Coverage 100% bins or approved waivers (waiver log) | **OPEN** | 660/962; adjusted 80.0%; 137 proposed + 165 remaining (CG-09 matrix 31/34, 3 structural proposed) | Approve/close 137 + close 165 or change order; lead + design owner |
 | 3 | Code coverage targets met; exclusions reviewed/signed | **OPEN** | BPU 95.35/95.12/92.45/**48.45**; IFU 94.57/93.79/90.35/73.66; EXU 91.21/88.00/79.43/75.66; FSM/MC-DC not measured | Close toggle/IFU/EXU gaps or approve exclusions; FSM (xsim -cc), MC/DC; lead + design owner |
 | 4 | All SVA fail-free; cover properties hit | **PARTIAL** | 36/36 ID, 0 failures; A-016 hits=1; A-035 directed gap закрыт; cover fallback; A-028 vacuous | Fix I-side stall/A-028; decide cover-fallback acceptance; lead |
-| 5 | Formal: P1 proven/bounded, no open CEX, assumptions reviewed | **OPEN** | FV-001..006/013 PROVEN; IFU bounded; FV-010 not proven; defaults not proven; FV-012 partial | FV-010, EXU-side FV-009, default sizes/parametric argument, 4-state, unbounded/bound justification, approve A-env-1..7; formal engineer + lead |
+| 5 | Formal: P1 proven/bounded, no open CEX, assumptions reviewed | **OPEN** | FV-001..006/013 PROVEN; IFU bounded d6..10; FV-010 + EXU-side FV-009/F-018/F-019 bounded d4/5; defaults not proven; FV-016/F-014 safe-class/4-state open | default sizes/parametric argument, 4-state, unbounded/bound justification, FV-016/F-014, approve A-env-1..7/A-exu-1..5; formal engineer + lead |
 | 6 | Regression 100% on release tree hash clean checkout, full matrix, no flakes | **PARTIAL** | 48/48, 56/56, 288/288, 52/52, 97/97; coverage на `e733db5` (RTL=`a5a8128`), L2/ISA/sweep на `build/l2` (RTL идентичен); repeat_match=yes | Final clean-tree regression at release commit; CFG-14/15 scope; flake check; lead |
 | 7 | Reference models validated (mutation + cross-model); ISA validated | **PARTIAL** | formal 4/4, L2 12 negative controls, 3 manual SVA mutations; RM-01/RM-02 cross-check & model-mutation not documented | Script SVA mutations; RM-01↔RM-02/model-mutation; lead/L1 |
 | 8 | Performance validated; §8.5 met or waived; benchmark out of scope | **PARTIAL** | P01–P05/P08/stress −20.32/−23.98%; 7/7 faster; deterministic; claims unconfirmed; CFG-12 +14.61% vs CFG-02 | CFG-12 decision; record P09 partial/P06-P07 out; lead/performance |
@@ -589,9 +595,10 @@ proposed waivers; default-run 12/34). Первичные тесты и обос�
 - **(a) CO-01 owner approval** — project owner подписывает CO-01 (Rev. 1.1); Rev. 1.0 не покрывает.
 - **(b) M2 closure** — approve 137 proposed waivers (lead + design owner, §5.5/§12.3) и закрыть
   165 remaining **или** change order по M2-цели; подтвердить метрику (бины vs Score).
-- **(c) M4 disposition** — FV-010, default sizes/параметрический аргумент, 4-state X, EXU-сторона
-  FV-009, FV-014 safe-class, unbounded IFU или обоснование bound, approval A-env-1..7 — **или**
-  formal waiver. Formal engineer + lead + design owner.
+- **(c) M4 disposition** — default sizes/параметрический аргумент, 4-state X, unbounded IFU/EXU или
+  обоснование bound, FV-016 target-mismatch/IRQ-нюанс, FV-014 safe-class, approval
+  A-env-1..7/A-exu-1..5 (FV-010 и EXU-side FV-009 уже bounded PASS) — **или** formal waiver.
+  Formal engineer + lead + design owner.
 - **(d) M6 disposition** — §5.3 targets (toggle/IFU/EXU) или versioned exclusions; FSM (xsim `-cc`)
   и MC/DC; CG-09 31/34 config-matrix (approve 3 structural waivers — guarded taps/off-конфиги
   уже закрыты); CFG-14. Lead + L1/L2 + design owner.
@@ -609,7 +616,7 @@ proposed waivers; default-run 12/34). Первичные тесты и обос�
 | # | Риск | Вероятность / влияние | Остаточный риск / рекомендация |
 |---|---|---|---|
 | R1 | Functional coverage не закрыт; 137 waivers не одобрены (M2) | В / В | Sign-off необоснован; приоритет 1 — закрыть remaining/approve waivers или change order; не выдавать 80.0% adjusted за 100% |
-| R2 | Formal-пробелы: FV-010, default sizes, bounded IFU, 4-state, assumptions | С / В | Непроверенные training/EXU и параметрическая корректность; приоритет 2 — FV-010 + EXU-side FV-009 + параметрический аргумент; явно указать bound/assumptions |
+| R2 | Formal-пробелы: default sizes, bounded IFU/EXU, 4-state, FV-016/F-014, assumptions | С / В | FV-010/EXU-side закрыты bounded; параметрическая/неограниченная корректность и 4-state не доказаны; приоритет 2 — параметрический аргумент + 4-state + утверждение assumptions |
 | R3 | Code coverage: toggle 48.45%, IFU/EXU ниже целей, FSM/MC-DC нет | В / С | Структурная полнота не подтверждена; приоритет 3 — exclusions + xsim FSM/MC-DC или waiver |
 | R4 | M3-остатки: 4-state X (C29), IRQ (OI-03), trace replay (B10), I-side/A-028 | С / С | X-устойчивость/IRQ/wait-state не проверены; приоритет 4 — X-sweep + I-side fix; scope decision по P2 |
 | R5 | Claims не воспроизведены; CFG-12 queue2; P09 partial | В / С | Не ссылаться на Embench/CoreMark/87.9%/BHT4096 как на подтверждённые; приоритет 5 — CFG-12 decision; отделить reference targets |
@@ -682,5 +689,5 @@ sign-off** и не может использоваться как подтвер
 открыты; M3 и M5 закрыты не полностью/с оговорками; CO-01 owner sign-off отсутствует;
 137 proposed waiver не одобрены; 165 бинов coverage не закрыты (default 54-прогон; CG-09
 config-matrix merged 31/34, 0 reachable remaining); code-coverage targets не
-достигнуты; FV-010/default sizes/4-state открыты; финальный clean-tree regression на release
+достигнуты; FV-010 bounded d4/5 (не unbounded), default sizes/4-state/FV-016/F-014 safe-class открыты; финальный clean-tree regression на release
 commit не выполнялся. Sign-off рекомендуется **отложить** до выполнения §7.4 (a)–(g).
