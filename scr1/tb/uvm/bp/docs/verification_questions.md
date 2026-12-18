@@ -164,9 +164,10 @@ CG-09 19, CG-10 95; CG-01/02/03/05/07/11/12/13 — 0). **Цикл 6:** 2 directe
 (`bpu_straddle_pair`, `bpu_misfetch_q4`) закрыли 3 бина: CG-04
 `rvi×p0×rviun_straddle` (hit=2) и `rvc×p0×rviun_straddle` (hit=1); CG-06
 `steer_misfetch×q4` (hit=16); новых waivers нет. 3 remaining-бина — кандидаты в
-waiver/решение владельца (не proposed waivers; SMC/timing caveat): CG-04
-`rvc×p1×rviun_straddle` (hit=0), CG-06 `steer_misfetch×halfword` (hit=0), CG-08
-`imem×yes` (hit=0). Per-CG: CG-04 **66/74 (89.2%, score 94.35, adjusted 66/67 = 98.5%)**,
+waiver/решение владельца (не proposed waivers; D-02/SMC): CG-04 `rvc×p1×rviun_straddle`
+(hit=0; SMC-прототип `bpu_smc_rvc_p1` даёт hit=2, не интегрирован, зависит от stale BTB), CG-06
+`steer_misfetch×halfword` (hit=0; SMC не снимает — stored/head BHT index совпадают), CG-08
+`imem×yes` (hit=0; timing invariant). Per-CG: CG-04 **66/74 (89.2%, score 94.35, adjusted 66/67 = 98.5%)**,
 CG-06 **96/122 (78.7%, score 89.32, adjusted 96/97 = 99.0%)**, CG-02 77/92 (100% при 15
 waivers), CG-03 122/181 (100% при 59), CG-08 36/39 (97.3% при 2, вне M2), CG-09 12/34
 default-run (config-matrix 31/34), CG-10 41/136 (`-a` 44/136; off-union 59/136 = `-a` 70

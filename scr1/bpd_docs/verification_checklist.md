@@ -5,7 +5,7 @@
 | **Plan** | [`verification_plan.md`](verification_plan.md) Rev. 1.1 (CO-01), §12.1–12.3 |
 | **Report** | [`verification_report.md`](verification_report.md) |
 | **Baseline / commit** | `bpd@8b25359` / data/verification commit `e08ca8d` (cycle-6 re-run на 55-тестовом наборе: matrix 52/52 конфигурации, CFG 55/55, CFG-13 25/25, CG-09 13/13→31/34, codecov 111/111, X-sweep 61/61, imem 327/330, dmem 330/330, coverage 707/962, 117 remaining; historical `0d7c20a` 53-test re-run 52/52 / CG-09 31/34 / codecov 109/109 / X-sweep 59/59 / imem 315/318; `2a91266`/`48b93a4`; 48-test `9232b25`; I-side `1d5d84d`; X-sweep fix `5312897`; formal EXU `e733db5`; RTL `scr1/src/**` не изменён) |
-| **Дата** | 2026-12-18 |
+| **Дата** | 2026-12-19 |
 | **Статус** | **NOT SIGNED OFF — DO NOT SIGN OFF** |
 
 Обозначения: `[x]` — критерий выполнен (с указанным evidence); `[ ]` — не выполнен / выполнен
@@ -27,7 +27,8 @@
 цели. CG-09 config-matrix merged 31/34 (0 reachable remaining; 3 structural — proposed
 waivers), но waivers не одобрены, остальные CG и общий remaining не закрыты; 3 remaining-бина
 (`rvc×p1×rviun_straddle`, `steer_misfetch×halfword`, `imem×yes`) — кандидаты в
-waiver/решение владельца (SMC/timing caveat), **не proposed waivers**.
+waiver/решение владельца (D-02/SMC: `rvc×p1` — SMC-прототип не интегрирован; `halfword` SMC не
+снимает; `imem` timing invariant), **не proposed waivers**.
 
 ## M3 — Core-level functional closure (PARTIAL)
 
@@ -112,7 +113,7 @@ waiver/решение владельца (SMC/timing caveat), **не proposed wa
 | Пункт | Кол-во / статус | Кто утверждает | Evidence |
 |---|---|---|---|
 | Proposed functional waivers | **138** (130 цикла 1 — вкл. 1 валидный `x_rvc_pc1_class`; 3 structural CG-09 cross; 2 CG-06 q0 head-redirect; 3 CG-04 W1/W2), не одобрены | verification lead + design owner (§5.5/§12.3) | [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md) |
-| Remaining functional bins | **117** default 69-прогон (CG-04 1, 06 1, 08 1, 09 19, 10 95; CG-01/02/03/05/07/11/12/13 — 0); CG-09 config-matrix merged: 0 reachable remaining (3 structural → proposed waivers). **3 remaining-кандидата в waiver (не proposed; SMC/timing caveat):** CG-04 `rvc×p1×rviun_straddle`, CG-06 `steer_misfetch×halfword`, CG-08 `imem×yes` | lead / тестировщики / design owner | [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md) |
+| Remaining functional bins | **117** default 69-прогон (CG-04 1, 06 1, 08 1, 09 19, 10 95; CG-01/02/03/05/07/11/12/13 — 0); CG-09 config-matrix merged: 0 reachable remaining (3 structural → proposed waivers). **3 remaining-кандидата в waiver (не proposed; D-02/SMC):** CG-04 `rvc×p1×rviun_straddle` (SMC-прототип не интегрирован; зависит от stale BTB), CG-06 `steer_misfetch×halfword` (SMC не снимает — stored/head BHT index совпадают), CG-08 `imem×yes` (timing invariant) | lead / тестировщики / design owner | [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md) |
 | OI-12 / cycle-6 directed-тесты | **Integrated:** `bpu_straddle_pair`, `bpu_misfetch_q4` (55 тестов / 69 прогонов; 3 бина закрыты; 117 remaining; 138 waivers без изменений) | closed | [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md) |
 | Code-coverage exclusions/waivers | не оформлены/не утверждены | lead + design owner | [`code_coverage.md`](code_coverage.md) |
 | **D-02/OI-13 (S2; S1 если SMC продукт, OPEN)** | **подтверждённый дефект baseline RTL:** SMC + `fence.i` stale BTB target (direct JAL/cond/RVC-low; EXU не сравнивает BTB target — FV-016 limitation); CFG-02 PASS, CFG-01/06/15-03/15-21/15-22 FAIL; минимальный репро `/tmp/smc_diag/bpu_smc_btb` (L2 mismatch); RTL не исправлялся; диагностические `bpu_smc_btb*` не в default; SMC-прототип `bpu_smc_rvc_p1` не интегрирован | design owner (BTB flush на `fence.i` или EXU target compare; SMC scope/severity) + lead | [`verification_report.md`](verification_report.md) §5.1; `/tmp/smc_report.md` |
@@ -131,7 +132,8 @@ waiver/решение владельца (SMC/timing caveat), **не proposed wa
 1. **M2:** approve/отклонить 138 waivers (с обоснованиями и expiry) + закрыть **117 remaining**
    **или** выпустить change order с пересмотренной целью; подтвердить метрику (бины vs Score);
    3 remaining-кандидата в waiver/решение владельца (`rvc×p1×rviun_straddle`,
-   `steer_misfetch×halfword`, `imem×yes`; SMC/timing caveat).
+   `steer_misfetch×halfword`, `imem×yes`; D-02/SMC: `rvc×p1` — прототип не интегрирован;
+   `halfword` SMC не снимает; `imem` timing invariant).
 2. **M3:** C29/CFG-14 (4-state sim), I-side wait для 54/55 и A-028/A-035 закрыты; **D-01/OI-11 — проверенный proposal фикса доступен (не применён): owner должен принять RTL fix + contract change (safe & `~entered_high`; RM/A-012/A-037/FV-007/FV-014) + re-baseline coverage (−3 бина на 53-наборе) / 55-набор и полный re-run, либо дать решение/waiver**; **D-02/OI-13 — owner должен принять BTB flush на `fence.i` или EXU target compare + регрессию `bpu_smc_btb*` + SMC scope/severity (S1 если SMC продукт), либо scope decision/waiver; SMC-прототип `bpu_smc_rvc_p1` (709/962/137/116) не интегрирован**; по C31/B10 — scope decision или закрытие; формальный 4-state (FV-012) и RAS flush остаются. Цикл 6 интегрировал `bpu_straddle_pair`/`bpu_misfetch_q4` (3 бина закрыты; 117 remaining; 138 waivers без изменений).
 3. **M4:** FV-010/FV-016(EXU)/EXU-side FV-009/F-018/F-019 — bounded PASS (depth 4/5, covers 32/32, mut 7/7); FV-014 расширено (covers 17/17, mut 2/2); доказать default sizes или дать параметрический аргумент; **FV-016 — owner decision/waiver (limitation); FV-014 unbounded/GSHARE**; 4-state X; обосновать bound/unbounded; утвердить A-env-1..7/A-exu-1..5.
 4. **M5:** одобрить CFG-12 waiver/decision; зафиксировать P06/P07 out и P09 partial.

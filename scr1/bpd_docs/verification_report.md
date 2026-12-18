@@ -6,8 +6,8 @@
 | **Plan** | [`verification_plan.md`](verification_plan.md) Rev. 1.1 (change order CO-01) |
 | **Design baseline** | `bpd@8b25359` (BTFN/BHT/BTB/IBTB/RAS + IFU/EXU integration) |
 | **Verification commit** | `e08ca8d` — данные/изменения cycle-6 re-run на текущем **55-тестовом** наборе (43 рукописных + 12 random; +`bpu_straddle_pair`, `bpu_misfetch_q4`): 52-config matrix (55/55, CFG-13 25/25), CG-09 (13 конфигов, 31/34), code coverage 111/111, X-sweep 61/61, L2 55/55, dmem 330/330, imem 327/330, coverage 707/962 (69 прогонов: 51 обычный + 18 специальных, 60 уникальных hex); RTL `scr1/src/**` не изменён (`git diff 8b25359 -- scr1/src` пуст). Прогоны выполнены на HEAD `c1f4793` + 4 новых файла тестов + правка `run_cfg.sh` (CFG-13 exclusion); `e08ca8d` — реальный data-коммит цикла 6 (4 новых теста + 3 скрипта, без доков), синхронизация доков — `7e484a4`. Исторические: 53-test re-run `0d7c20a` (52-config, CG-09 31/34, codecov 109/109, X-sweep 59/59, imem 315/318, 704/962); циклы 4–5 `2a91266` (67 прогонов) и `48b93a4`; HEAD на момент тех прогонов — `20dada3` |
-| **Result commits** | L2/ISA `484eee4`; coverage round1 `84a2577`; M5 `17910f6`/`4d5a0a1`; config/codecov `84a2577`/`c32c8bf`; M6 fixes `45a8d88`; formal retriage `fd739c4`; M7 report `eddb118`; CG-09 `a5a8128`; formal EXU `e733db5`; coverage round2/A-035 `0e6c52c`; formal sync `b15de4d`; M6 48-test re-run `9232b25`; I-side TB fix/A-028 `1d5d84d`; C29/CFG-14 X-sweep `914889b`; reviewer-9 fixes `2e8b8ff`; цикл 4/5 coverage closure `2a91266`; M6/C29 re-run на 53-тестовом наборе `0d7c20a`; cycle-6 re-run `e08ca8d` (RTL identical во всех) |
-| **Date / Status** | 2026-12-18 / **NOT READY FOR SIGN-OFF** (D-01/OI-11 open) |
+| **Result commits** | L2/ISA `484eee4`; coverage round1 `84a2577`; M5 `17910f6`/`4d5a0a1`; config/codecov `84a2577`/`c32c8bf`; M6 fixes `45a8d88`; formal retriage `fd739c4`; M7 report `eddb118`; CG-09 `a5a8128`; formal EXU `e733db5`; coverage round2/A-035 `0e6c52c`; formal sync `b15de4d`; M6 48-test re-run `9232b25`; I-side TB fix/A-028 `1d5d84d`; C29/CFG-14 X-sweep `914889b`; reviewer-9 fixes `2e8b8ff`; цикл 4/5 coverage closure `2a91266`; M6/C29 re-run на 53-тестовом наборе `0d7c20a`; cycle-6 re-run `e08ca8d`; `afad928` — D-02 triage docs (RTL identical во всех) |
+| **Date / Status** | 2026-12-19 / **NOT READY FOR SIGN-OFF** (D-01/OI-11, D-02/OI-13 open) |
 | **Prepared by** | Verification lead, SCR1 BPU |
 
 > **Verdict: NOT READY FOR SIGN-OFF.** Обнаружены **2 подтверждённых дефекта RTL baseline**:
@@ -37,7 +37,7 @@
 | L2 BPU | **55/55 PASS** full-trap (`FULL_TRAPS=1`), **55/55** memory images (1 MiB); 43 рукописных + 12 random; новые `bpu_straddle_pair` (109 instr) и `bpu_misfetch_q4` (217 instr) | MET |
 | ISA (T-C26) | **56/56 PASS**, 14 592 инструкции, 68 trap-записей, 0 mismatches, 56/56 memory (31 с) | MET |
 | Wait-state sweep (T-C27) | **dmem 330/330** (6×55) + **imem 327/330** full 6×55 (54/55 тестов проходят все 6 паттернов = 324/324; `bpu_overlap_rvi` 3/6 — FAIL на `55555555`, `AAAAAAAA`, `00000000`; новые `bpu_straddle_pair`/`bpu_misfetch_q4` проходят все 6, включая три проблемных; affected tests = `bpu_overlap_rvi` only; ранее 315/318 (6×53), 288/288 (6×48) + 24/24 (6×4)), full-trap + memory; I-side TB `imem_hready` fix; A-028 hold-ветка exercised | MET (dmem/legacy imem) · **OPEN (подтверждённый дефект baseline D-01/OI-11)** |
-| Functional coverage | **707/962 = 73.49%** бинов (69 прогонов: 51 обычный + 18 специальных, 60 уникальных hex), xcrg Score **85.8847**; adjusted **707/824 = 85.80%**; **138 proposed waiver (не одобрены) + 117 remaining** (CG-04 1, 06 1, 08 1, 09 19, 10 95; 3 remaining-кандидата в waiver — не proposed, SMC/timing caveat) | **OPEN** |
+| Functional coverage | **707/962 = 73.49%** бинов (69 прогонов: 51 обычный + 18 специальных, 60 уникальных hex), xcrg Score **85.8847**; adjusted **707/824 = 85.80%**; **138 proposed waiver (не одобрены) + 117 remaining** (CG-04 1, 06 1, 08 1, 09 19, 10 95; 3 remaining-кандидата в waiver — не proposed; D-02/SMC: `rvc×p1` — SMC-прототип не интегрирован/зависит от stale BTB, `halfword` SMC не снимает, `imem` timing invariant) | **OPEN** |
 | SVA (L3) | 36/36 ID, **0 failures** в обязательных прогонах (69/69 coverage, 55/55 L2, новые тесты SVA 0); A-016 hits=1; **A-028 hold-ветка exercised** (I-side wait; `req_no_ack>0`: `bpu_safe`=473, `bpu_ras`=136/124, `IMEM_STALL=1`=14604; fails=0; свойство исправлено: next-cycle redirect/stop легален); **A-035 directed gap закрыт** (`bpu_rvclo_odd`, `unaligned=1`) | MET (cover fallback) |
 | Formal (M4) | FV-001..006/013 **PROVEN unbounded** (малые конфигурации); FV-012 partial; IFU FV-007/008/009(IFU)/011/014 **bounded PASS depth 6..10**, covers **17/17** depth10, IFU mutations 2/2; **FV-010/FV-016/F-009/F-018/F-019 EXU bounded PASS** depth 4/5, covers **32/32**, mutations **7/7**; **FV-016** — bounded coherent direct-target learning + limitation witness (EXU не сравнивает corrupt target; НЕ закрыт, owner decision); FV-014 safe/rvclo/straddle classes extended (bounded); **FV-016 limitation подтверждён SMC-репро D-02 (owner decision)**; default sizes/4-state/unbounded/FV-016/FV-014 assumptions open | **OPEN** |
 | Performance (M5) | P01–P05 Δcycles **−20.32%**, +stress **−23.98%**; IPC 0.615→0.771; MPKI 61.8; dir accuracy 77.3% vs 29.6% always-NT; 7/7 быстрее; P08 идентичен | MET (in-scope) |
@@ -52,8 +52,11 @@ design owner, §5.5/§12.3), **117** достижимых бинов не зак
 hit=1 — `bpu_straddle_pair`; CG-06 `steer_misfetch×q4` hit=16 — `bpu_misfetch_q4`;
 3 structural CG-09 cross + 2 CG-06 q0 head-redirect + 3 CG-04 model-audit W1/W2 + 1 valid
 `rvi×p0×rvclo_low` остаются в proposed waivers; 3 remaining-бина — `rvc×p1×rviun_straddle`,
-`steer_misfetch×halfword` (SMC caveat: BTB не флашится по `fence.i`), `imem×yes` (timing
-invariant) — кандидаты в waiver/решение владельца, **не proposed waivers**; config-matrix
+`steer_misfetch×halfword` (SMC не снимает барьер: stored/head BHT index совпадают;
+`bpu_smc_misfetch_half` PASS, но `bp_steer_hit=0`), `imem×yes` (timing invariant) — кандидаты
+в waiver/решение владельца, **не proposed waivers**; `rvc×p1×rviun_straddle` — SMC-прототип
+`bpu_smc_rvc_p1` (не интегрирован; зависит от stale BTB D-02) даёт hit=2, selective 709/962/137/116;
+config-matrix
 CG-09 merged 31/34); M2-цель ≥95% по CG-01..07/09/11..13 не достигнута только по CG-09
 default-run (CG-01/05/07/11/13 — 100% при waivers; CG-12 — 13/13=100% без waivers;
 CG-02 100% (77/77), CG-03 100% (122/122), **CG-04 98.5% (66/67, score 94.35)**, **CG-06
@@ -217,8 +220,10 @@ CG-04 `x_rvc_pc1_class`: `rvi×p0×rviun_straddle` (**hit=2**) и `rvc×p0×rviu
 adjusted 64/67→**66/67 = 98.5%**, remaining 3→**1**; CG-06 95→**96/122 (78.7%)**, score
 89.09→**89.32**, adjusted 95/97→**96/97 = 99.0%**, remaining 2→**1**. 3 remaining-бина
 (`rvc×p1×rviun_straddle` hit=0, `steer_misfetch×halfword` hit=0, `imem×yes` hit=0) —
-кандидаты в waiver/решение владельца (SMC/timing caveat: BTB не флашится по `fence.i`;
-timing invariant), **не proposed waivers** (см. `bp_coverage.md`).
+кандидаты в waiver/решение владельца (D-02/SMC: `rvc×p1` достижим SMC-прототипом
+`bpu_smc_rvc_p1` только при stale BTB — не интегрирован; `steer_misfetch×halfword` SMC не
+снимает — stored/head BHT index совпадают; `imem×yes` — timing invariant), **не proposed
+waivers** (см. `bp_coverage.md`).
 История циклов 2–5: цикл 2 +7 directed-тестов и late-reset хук (`+LATE_RESET_AT_END`),
 +18 бинов; цикл 3 I-side wait (+2 спецпрогона, +6 бинов); цикл 4 4 directed-теста,
 +7 бинов CG-06 `x_reason_occ` (+2 proposed waivers), 56→60 прогонов, 48→52 теста;
@@ -766,6 +771,9 @@ verification/formal contract block), `/tmp/d01fix_patch_rtl_only.diff` (5.2 КБ
   compare — остаётся). `steer_misfetch×halfword` остаётся недостижимым и при SMC (попытка
   `bpu_smc_misfetch_half` PASS, но `bp_steer_hit=0`; proof усилен: stored/head BHT index
   совпадают для RVC-low/RVI-high); `imem×yes` — timing invariant без изменений.
+- **Provenance:** L2 56/56 и core-логи прототипа сняты на HEAD `26e3aeb` (core xsim snapshot build
+  `63d875c`); RTL идентичен (`git diff 8b25359..afad928 -- scr1/src` пуст); selective merge =
+  69 baseline covdbs + новый covdb; диагностические прогоны D-02 — на baseline L2.
 - **Не проверено:** RVC-high stale target исполнением; все 37 CFG-15; полный 70-прогон core UVM
   (только selective merge); фикс RTL не реализовывался/не валидировался.
 ### 5.2 Исследованные и отклонённые находки (triage)
@@ -790,9 +798,10 @@ verification/formal contract block), `/tmp/d01fix_patch_rtl_only.diff` (5.2 КБ
   off/cross бинов (31/34; 0 reachable remaining; 3 structural — proposed waivers); что нужно —
   там же и в покрытии. Цикл 6 закрыл 3 бина (CG-04 `rvi×p0×rviun_straddle` hit=2,
   `rvc×p0×rviun_straddle` hit=1; CG-06 `steer_misfetch×q4` hit=16); **3 remaining-бина —
-  кандидаты в waiver/решение владельца, НЕ proposed waivers** (SMC/timing caveat):
-  CG-04 `rvc×p1×rviun_straddle` (hit=0), CG-06 `steer_misfetch×halfword` (hit=0),
-  CG-08 `imem×yes` (hit=0).
+  кандидаты в waiver/решение владельца, НЕ proposed waivers**:
+  CG-04 `rvc×p1×rviun_straddle` (hit=0; SMC-прототип `bpu_smc_rvc_p1` даёт hit=2, не
+  интегрирован — зависит от stale BTB D-02), CG-06 `steer_misfetch×halfword` (hit=0; SMC не
+  снимает — stored/head BHT index совпадают), CG-08 `imem×yes` (hit=0; timing invariant).
 - **Code coverage:** versioned waiver/exclusion-файла нет; кандидаты (RAS pop+push в IFU, IFU
   469/553, bpred constant-param expr, toggle storage/tied/config nets) перечислены в
   [`code_coverage.md`](code_coverage.md) §5–6, но **не утверждены**.
@@ -940,7 +949,7 @@ verification/formal contract block), `/tmp/d01fix_patch_rtl_only.diff` (5.2 КБ
 - **(b) M2 closure** — approve 138 proposed waivers (lead + design owner, §5.5/§12.3) и закрыть
   **117 remaining** **или** change order по M2-цели; подтвердить метрику (бины vs Score); решить
  3 remaining-кандидата в waiver (`rvc×p1×rviun_straddle`, `steer_misfetch×halfword`, `imem×yes`;
- SMC/timing caveat).
+ D-02/SMC: `rvc×p1` — прототип не интегрирован; `halfword` SMC не снимает; `imem` timing invariant).
 - **(c) M4 disposition** — default sizes/параметрический аргумент, 4-state X, unbounded IFU/EXU или
   обоснование bound, FV-016 target-mismatch/IRQ-нюанс, FV-014 safe-class, approval
   A-env-1..7/A-exu-1..5 (FV-010 и EXU-side FV-009 уже bounded PASS) — **или** formal waiver.
@@ -959,7 +968,7 @@ verification/formal contract block), `/tmp/d01fix_patch_rtl_only.diff` (5.2 КБ
 
 | # | Риск | Вероятность / влияние | Остаточный риск / рекомендация |
 |---|---|---|---|
-| R1 | Functional coverage не закрыт; 138 waivers не одобрены (M2) | В / В | Sign-off необоснован; приоритет 1 — approve/close 138 + **117 remaining** или change order; не выдавать 85.80% adjusted за 100%; 3 remaining-кандидата в waiver (не proposed; SMC/timing caveat) |
+| R1 | Functional coverage не закрыт; 138 waivers не одобрены (M2) | В / В | Sign-off необоснован; приоритет 1 — approve/close 138 + **117 remaining** или change order; не выдавать 85.80% adjusted за 100%; 3 remaining-кандидата в waiver (не proposed; D-02/SMC: `rvc×p1` — прототип не интегрирован, зависит от stale BTB; `halfword` SMC не снимает; `imem` timing invariant) |
 | R2 | Formal-пробелы: default sizes, bounded IFU/EXU, 4-state, FV-016 limitation, FV-014 unbounded, assumptions | С / В | FV-014 расширено (covers 17/17, mut 2/2); FV-010/FV-016/EXU-side bounded (covers 32/32, mut 7/7); FV-016 coherent learning доказано, limitation/owner decision остаётся и **эмпирически подтверждён D-02 (SMC)**; параметрическая/неограниченная корректность и 4-state не доказаны; приоритет 2 — параметрический аргумент + 4-state + owner decision FV-016/D-02 + утверждение assumptions |
 | R3 | Code coverage: toggle 49.65%, IFU/EXU ниже целей, FSM/MC-DC нет | В / С | Структурная полнота не подтверждена; приоритет 3 — exclusions + xsim FSM/MC-DC или waiver |
 | R4 | M3-остатки: формальный 4-state (C29 sim закрыт), IRQ (OI-03), trace replay (B10), RAS flush; **D-01/OI-11 (`bpu_overlap_rvi` 3/6 imem FAIL)**; **D-02/OI-13 (SMC + fence.i stale BTB target)** | С–В / В | X-устойчивость проверена в 4-state симуляции (X-injection, 61/61, xfail=0); формальный 4-state/IRQ не проверены; D-01 — подтверждённый baseline RTL дефект, проверенный proposal фикса (не применён); D-02 — подтверждённый baseline RTL дефект (design-owner fix/decision, R12); новые тесты D-01 не затрагивают (проходят все 6); scope decision по P2 |
@@ -994,7 +1003,7 @@ sign-off не рекомендуется.
 - `perf/{perf_runs.csv,perf_summary.md,build_info.txt,src_off.patch}` + `uvm_cg10/`; `l2/`, `bpu_tests/` (55 hex), `isa_tests/`, `uvm_bp/`, `uvm_core/`.
 - Временные `/tmp/cg06_cov`, `/tmp/cg06_cov_work`, `/tmp/cg10_patch_work`, `/tmp/cov_final2`, `/tmp/cov_final2_work`, `/tmp/bp_stress_1m.log` — не tracked; ключевые числа зафиксированы в отчётах/логах.
 
-**Коммиты:** `e08ca8d` — cycle-6 data/verification commit (4 новых теста `bpu_straddle_pair.S/.ld`, `bpu_misfetch_q4.S/.ld`, `sim/run_cfg.sh` CFG-13 exclusion, `run_codecov/run_x4` комментарии; RTL identical); `7e484a4` — cycle-6 docs (55/69/707/962, M6/C29 55-test, D-01 fix proposal validation); `8b25359` baseline; `ee03f65`/`2a9dd7e`/`5921c5e`/`ae40691`/`c6a7cea` — M1/M2 env, RM-01, harness, SVA; `63d875c`/`02f6327`/`0b609a5` — coverage model, ISS CSR/trap, B12 1M; `5aef547`/`484eee4` — A-016, coverage closure, 13 directed, full-trap L2; `17910f6`/`4d5a0a1` — M5; `bd76e6b`/`c32c8bf`/`45a8d88` — M6, formal RAS/IFU; `84a2577`/`dc97c65` — clean coverage/41-test/246 sweep docs; `81947cd`/`a062fde`/`42b7820` — reviewer-5/links; `fd739c4` — formal retriage; `eddb118` — M7 report/checklist; `a5a8128` — CG-09 config-aware; `e733db5` — formal EXU FV-010; `0e6c52c` — coverage round2/A-035; `b15de4d` — formal sync; `9232b25` — M6 48-test re-run; `1d5d84d` — I-side TB fix/A-028; `914889b` — C29/CFG-14 X-sweep; `2e8b8ff` — reviewer-9 fixes; `2a91266` — цикл 4/5 coverage closure (4+1 directed-тест, CG-10 benchmarks, model fix, 67-прогон; RTL identical); `0d7c20a` — M6/C29 re-run на 53-тестовом наборе (52-config matrix, CG-09, codecov 109/109, X-sweep 59/59, imem 315/318); `fdcadb5` — D-01/OI-11 triage, M6/C29 53-test docs, formal FV-016/FV-014; `c1f4793` — reviewer-12 minor/nit; `7e484a4` — cycle-6 docs.
+**Коммиты:** `e08ca8d` — cycle-6 data/verification commit (4 новых теста `bpu_straddle_pair.S/.ld`, `bpu_misfetch_q4.S/.ld`, `sim/run_cfg.sh` CFG-13 exclusion, `run_codecov/run_x4` комментарии; RTL identical); `7e484a4` — cycle-6 docs (55/69/707/962, M6/C29 55-test, D-01 fix proposal validation); `8b25359` baseline; `ee03f65`/`2a9dd7e`/`5921c5e`/`ae40691`/`c6a7cea` — M1/M2 env, RM-01, harness, SVA; `63d875c`/`02f6327`/`0b609a5` — coverage model, ISS CSR/trap, B12 1M; `5aef547`/`484eee4` — A-016, coverage closure, 13 directed, full-trap L2; `17910f6`/`4d5a0a1` — M5; `bd76e6b`/`c32c8bf`/`45a8d88` — M6, formal RAS/IFU; `84a2577`/`dc97c65` — clean coverage/41-test/246 sweep docs; `81947cd`/`a062fde`/`42b7820` — reviewer-5/links; `fd739c4` — formal retriage; `eddb118` — M7 report/checklist; `a5a8128` — CG-09 config-aware; `e733db5` — formal EXU FV-010; `0e6c52c` — coverage round2/A-035; `b15de4d` — formal sync; `9232b25` — M6 48-test re-run; `1d5d84d` — I-side TB fix/A-028; `914889b` — C29/CFG-14 X-sweep; `2e8b8ff` — reviewer-9 fixes; `2a91266` — цикл 4/5 coverage closure (4+1 directed-тест, CG-10 benchmarks, model fix, 67-прогон; RTL identical); `0d7c20a` — M6/C29 re-run на 53-тестовом наборе (52-config matrix, CG-09, codecov 109/109, X-sweep 59/59, imem 315/318); `fdcadb5` — D-01/OI-11 triage, M6/C29 53-test docs, formal FV-016/FV-014; `c1f4793` — reviewer-12 minor/nit; `7e484a4` — cycle-6 docs; `26e3aeb` — reviewer-13 minor/nit; `afad928` — D-02/OI-13 triage, SMC-прототип (не интегрирован), FV-016 limitation reachable.
 
 **Команды воспроизведения** (из корня; детали — [`scripts.md`](../tb/uvm/bp/docs/tb/scripts.md)):
 
@@ -1049,7 +1058,7 @@ baseline `bpd@8b25359` / verification data commit `e08ca8d` (cycle-6 re-run на
 исторические data-коммиты: 53-тестовый re-run `0d7c20a` (52-config, CG-09 31/34, codecov
 109/109, X-sweep 59/59, imem 315/318, 704/962), циклы 4–5 `2a91266`/`48b93a4`, HEAD `20dada3`;
 M6 48-test re-run `9232b25`; I-side `1d5d84d`; X-sweep fix `5312897`; formal EXU `e733db5`;
-2026-12-18). Он **не является sign-off** и не может использоваться как подтверждение
+2026-12-19). Он **не является sign-off** и не может использоваться как подтверждение
 готовности релиза: M2, M4, M6, M7 открыты; M3 и M5 закрыты не полностью/с оговорками;
 CO-01 owner sign-off отсутствует; 138 proposed waiver не одобрены; **117** бинов coverage не
 закрыты (default 69-прогон; CG-04 66/67 = 98.5% при 7 waivers; CG-06 96/97 = 99.0% при 25
