@@ -30,6 +30,14 @@ exactly once; the diff is shown/logged by run_formal.sh):
           harness with small alias-friendly predictor tables (BHT 16, BTB 8,
           IBTB 8; RAS stays 4).  Only the four *unit-scope* config parameters
           used by scr1_pipe_ifu are changed; no RTL logic is touched.
+  search_ms1: copy of scr1_search_ms1.svh (pulled in by scr1_pipe_ialu.sv)
+          with Yosys-0.71-unsupported syntax rewritten representationally:
+          unpacked helper-local arrays -> packed, unpacked helper structs ->
+          packed, `return X;` -> function-name assignment, and `endfunction :
+          name` labels dropped.  The two helper functions are dead code in
+          this build (never called by scr1_pipe_ialu.sv or any other file);
+          their semantics are preserved verbatim.  Required only for the EXU
+          harness (scr1_pipe_ialu.sv is compiled there).
 
 All transforms are non-behavioural representation changes; no logic,
 condition, priority, or width is altered.
@@ -167,11 +175,40 @@ def prep_ifu_inc(src, dst):
         s = replace_once(s, old, new, "ifu_inc:" + old.split("=")[0].strip())
     open(dst, "w").write(s)
 
+def prep_search_ms1(src, dst):
+    """Yosys-0.71 syntax-only rewrite of the (dead) search_ms1 helper include.
+
+    scr1_pipe_ialu.sv includes scr1_search_ms1.svh, but never calls either
+    helper function.  Yosys 0.71 nevertheless parses the include and rejects
+    unpacked structs/arrays, `return` inside functions, and `endfunction :
+    label`.  The rewrites below are representation-only (packed containers,
+    function-name assignment, label removal) and preserve the helper
+    semantics; no RTL taken from this include contributes to the EXU logic.
+    """
+    s = open(src).read()
+    reps = [
+        ("typedef struct {\n    logic       vd;\n    logic       idx;\n} type_scr1_search_one_2_s;",
+         "typedef struct packed {\n    logic       vd;\n    logic       idx;\n} type_scr1_search_one_2_s;", "search_ms1.struct2"),
+        ("typedef struct {\n    logic           vd;\n    logic [4:0]     idx;\n} type_scr1_search_one_32_s;",
+         "typedef struct packed {\n    logic           vd;\n    logic [4:0]     idx;\n} type_scr1_search_one_32_s;", "search_ms1.struct32"),
+        ("logic           stage1_idx [15:0];", "logic [15:0]    stage1_idx;", "search_ms1.stage1_idx"),
+        ("logic [1:0]     stage2_idx [7:0];", "logic [7:0][1:0] stage2_idx;", "search_ms1.stage2_idx"),
+        ("logic [2:0]     stage3_idx [3:0];", "logic [3:0][2:0] stage3_idx;", "search_ms1.stage3_idx"),
+        ("logic [3:0]     stage4_idx [1:0];", "logic [1:0][3:0] stage4_idx;", "search_ms1.stage4_idx"),
+        ("    return  tmp;\nend\nendfunction : scr1_lead_zeros_cnt_2",
+         "    scr1_lead_zeros_cnt_2 = tmp;\nend\nendfunction", "search_ms1.return2"),
+        ("    return res;\nend\nendfunction : scr1_lead_zeros_cnt_32",
+         "    scr1_lead_zeros_cnt_32 = res;\nend\nendfunction", "search_ms1.return32"),
+    ]
+    for old, new, label in reps:
+        s = replace_once(s, old, new, label)
+    open(dst, "w").write(s)
+
 def main():
     kind, src, dst = sys.argv[1], sys.argv[2], sys.argv[3]
     fn = {"bht": lambda a,b: shutil.copyfile(a,b), "btb": prep_btb, "ibtb": prep_ibtb,
           "ras": prep_ras, "ras_inc": prep_ras_inc, "ifu": prep_ifu,
-          "ifu_inc": prep_ifu_inc}.get(kind)
+          "ifu_inc": prep_ifu_inc, "search_ms1": prep_search_ms1}.get(kind)
     if fn is None:
         raise SystemExit(f"unknown kind {kind}")
     fn(src, dst)

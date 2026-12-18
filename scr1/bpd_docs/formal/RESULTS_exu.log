@@ -1,0 +1,67 @@
+# EXU training harness run — BPU-FV-010 (bounded BMC, covers, mutations)
+# command: DEPTH=5 COV_DEPTH=5 ./run_exu_formal.sh
+# host: toaster  date_local=2026-12-18T04:10:19+03:00
+# committed RTL sha256 at run time:
+872f4bb4c56cf3ac46ffd61c65f52e1b03ea2f6d00a017a69a56e451ac414e47  scr1/src/core/pipeline/scr1_pipe_exu.sv
+ceac5f232972e909d2fe63f33b2fce2d8826455c51b47a27926a0dbb44ef681b  scr1/src/core/pipeline/scr1_pipe_idu.sv
+09b31bfa747857b892ff8a5ba6eef903dc8e06b4e702a2459f3947e9fb0da0f9  scr1/src/core/pipeline/scr1_pipe_ialu.sv
+97e4e6eda34cc2ce5b83de1143bcc774b9329243ac3784550af12d371b0ced79  scr1/src/core/pipeline/scr1_pipe_lsu.sv
+839a2b90d3995b1f4293fb29dd21380e9b024fe3bb3288cb06241bbaf380732b  scr1/src/core/pipeline/scr1_pipe_btb.sv
+82c7e36a7ee0f5cfbfc5027d89d2391f88b6c3c89a017f6f1fa8dcd0f113995e  scr1/src/core/pipeline/scr1_pipe_ibtb.sv
+84b72366fb5d8626ecaf3a78d2fa2998c0dd039c275774a80e42d16fbc6517a1  scr1/src/includes/scr1_arch_description.svh
+dd3b9a13ddf8fcdd4cacbd5954063b7198151e91d9806f774a23f1d92ef46ef1  scr1/src/includes/scr1_search_ms1.svh
+#
+== Building EXU training harness (BHT idx width 10; BTB8/IBTB8) ==
+build ok: 931327 bytes smt2; 2144ms
+yosys warnings: 605
+== BMC (bounded, depth 5; NOT unbounded) ==
+exu.BMC            PROVEN(B)  bounded BMC depth 5; 90806ms
+== Covers (depth 5) ==
+exu.COV            HIT        29/29 cover(s) reached depth 5; 10706ms
+== k-induction not attempted (WITH_IND=1 to try; -i -t 2) ==
+== Mutation checks (expected: FAIL / counterexample) ==
+mut.bht_index      CAUGHT     0:00:00  Assert failed in fv_exu: harness/fv_exu.sv:633.13-633.60 ($harness/fv_exu.sv:633$assert$975)
+mut.bht_taken      CAUGHT     0:00:00  Assert failed in fv_exu: harness/fv_exu.sv:634.13-634.59 ($harness/fv_exu.sv:634$assert$977)
+mut.btb_nt         CAUGHT     0:00:02  Assert failed in fv_exu: harness/fv_exu.sv:648.13-648.65 ($harness/fv_exu.sv:648$assert$999)
+mut.ibtb_direct    CAUGHT     0:00:02  Assert failed in fv_exu: harness/fv_exu.sv:673.13-673.67 ($harness/fv_exu.sv:673$assert$1047)
+mut.bht_nonctrl    CAUGHT     0:00:02  Assert failed in fv_exu: harness/fv_exu.sv:631.13-631.60 ($harness/fv_exu.sv:631$assert$966)
+
+== Provenance ==
+date_utc=2026-12-18T01:07:16Z
+repo_head=a5a81282f5c68a4b9fa65d3c98e6f6a8f115ab61
+yosys_version=Yosys 0.71 (git sha1 b4c586fd3, Release, Clang /workspace/YoWASP/yosys/wasi-sdk-33.0-x86_64-linux/share/cmake/../..//bin/clang++ 22.1.0)
+z3_version=Z3 version 5.4.1 - 64 bit
+python3_version=Python 3.12.3
+config=-DSCR1_CFG_RV32IMC_MAX; default include BHT=1024 (IDX_W=10), gshare off; BTB/IBTB instantiated P_SIZE=8 (IDX_W=3)
+== Result ==
+RUN_EXU_FORMAL: PASSED (bounded BMC, covers, mutations; NOT unbounded)
+
+# --- addendum: default run (DEPTH=4) — command: ./run_exu_formal.sh ---
+== Building EXU training harness (BHT idx width 10; BTB8/IBTB8) ==
+build ok: 931327 bytes smt2; 2341ms
+yosys warnings: 605
+== BMC (bounded, depth 4; NOT unbounded) ==
+exu.BMC            PROVEN(B)  bounded BMC depth 4; 3919ms
+== Covers (depth 5) ==
+exu.COV            HIT        29/29 cover(s) reached depth 5; 9540ms
+== k-induction not attempted (WITH_IND=1 to try; -i -t 2) ==
+== Mutation checks (expected: FAIL / counterexample) ==
+mut.bht_index      CAUGHT     0:00:00  Assert failed in fv_exu: harness/fv_exu.sv:633.13-633.60 ($harness/fv_exu.sv:633$assert$975)
+mut.bht_taken      CAUGHT     0:00:00  Assert failed in fv_exu: harness/fv_exu.sv:634.13-634.59 ($harness/fv_exu.sv:634$assert$977)
+mut.btb_nt         CAUGHT     0:00:02  Assert failed in fv_exu: harness/fv_exu.sv:648.13-648.65 ($harness/fv_exu.sv:648$assert$999)
+mut.ibtb_direct    CAUGHT     0:00:01  Assert failed in fv_exu: harness/fv_exu.sv:673.13-673.67 ($harness/fv_exu.sv:673$assert$1047)
+mut.bht_nonctrl    CAUGHT     0:00:02  Assert failed in fv_exu: harness/fv_exu.sv:631.13-631.60 ($harness/fv_exu.sv:631$assert$966)
+
+== Provenance ==
+date_utc=2026-12-18T01:12:21Z
+repo_head=a5a81282f5c68a4b9fa65d3c98e6f6a8f115ab61
+yosys_version=Yosys 0.71 (git sha1 b4c586fd3, Release, Clang /workspace/YoWASP/yosys/wasi-sdk-33.0-x86_64-linux/share/cmake/../..//bin/clang++ 22.1.0)
+z3_version=Z3 version 5.4.1 - 64 bit
+python3_version=Python 3.12.3
+config=-DSCR1_CFG_RV32IMC_MAX; default include BHT=1024 (IDX_W=10), gshare off; BTB/IBTB instantiated P_SIZE=8 (IDX_W=3)
+== Result ==
+RUN_EXU_FORMAL: PASSED (bounded BMC, covers, mutations; NOT unbounded)
+
+# --- addendum: k-induction attempt (same smt2, manual) ---
+# command: yosys-smtbmc -s z3 -i -t 2 exu.smt2
+# result: rc=1, 16.9s, 'Temporal induction failed!'; assert failed fv_exu.sv:649-650 (induction step from arbitrary state; not an unbounded proof)

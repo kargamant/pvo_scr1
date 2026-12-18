@@ -7,7 +7,8 @@
 
 Подробный отчёт, таблица FV-001..014, мутации, триаж RAS и ограничения:
 [`REPORT.md`](./REPORT.md). Логи: [`RESULTS.log`](./RESULTS.log) (листовой прогон),
-[`RESULTS_extra.log`](./RESULTS_extra.log) (триаж RAS, интеграция IFU, дефолтные размеры).
+[`RESULTS_extra.log`](./RESULTS_extra.log) (триаж RAS, интеграция IFU, дефолтные размеры),
+[`RESULTS_exu.log`](./RESULTS_exu.log) (EXU training harness: FV-010, EXU-side FV-009/F-016/F-018/F-019).
 
 ## Запуск
 
@@ -21,6 +22,10 @@ WITH_DEFAULT=1 ./run_formal.sh
 ./run_integration.sh           # IFU miter, target config (-DSCR1_CFG_RV32IMC_MAX), DEPTH=8 -> PASSED (bounded)
 DEPTH=6 ./run_integration.sh   # BMC depth 6 + covers -> PASSED (bounded, НЕ unbounded)
 DEPTH=9 ./run_integration.sh   # BMC depth 9 -> PASSED (bounded)
+
+./run_exu_formal.sh            # EXU training harness: BMC depth 4 + 29 covers (depth 5) + 5 мутаций (~1 мин)
+DEPTH=5 ./run_exu_formal.sh    # BMC depth 5 -> PASSED (bounded, ~96 с) + covers + мутации
+WITH_IND=1 ./run_exu_formal.sh # дополнительно попытаться k-induction (-i -t 2); не доказано
 ```
 
 Ожидаемый результат `./run_formal.sh`: `FORMAL_RUN: PASSED` (листовые BMC+induction,
@@ -39,9 +44,12 @@ cover straddle-commit достигнут на шаге 9). `COV_TIMEOUT` по у
 | [`fv_ibtb.sv`](./fv_ibtb.sv) | Miter/модель IBTB: FV-013, FV-012 (IBTB) |
 | [`fv_ras.sv`](./fv_ras.sv) | Miter/модель RAS: FV-006, FV-012 (RAS) |
 | [`fv_ifu.sv`](./fv_ifu.sv) | Интеграционный miter реального `scr1_pipe_ifu` (bounded): FV-007, FV-008, FV-009(IFU), FV-011, FV-014, reset-часть FV-012 |
-| [`rtl_prepare.py`](./rtl_prepare.py) | Представленческие/конфигурационные копии RTL в `/tmp` (RTL не меняется): `bht`, `btb`, `ibtb`, `ras`, `ras_inc`, `ifu`, `ifu_inc` |
+| [`fv_exu.sv`](./fv_exu.sv) | Harness реального `scr1_pipe_exu` + `scr1_pipe_idu` + IALU/LSU + малых BTB/IBTB (bounded): **FV-010** (training только на retired control transfer; инварианты индекса/полей BHT/BTB/IBTB), EXU-side FV-009/F-016/F-018/F-019, reset EXU |
+| [`rtl_prepare.py`](./rtl_prepare.py) | Представленческие/конфигурационные копии RTL в `/tmp` (RTL не меняется): `bht`, `btb`, `ibtb`, `ras`, `ras_inc`, `ifu`, `ifu_inc`, `search_ms1` (синтаксическая правка мёртвого include для EXU-сборки) |
 | [`run_formal.sh`](./run_formal.sh) | Листовые: сборка smt2, BMC, k-induction, covers, мутации |
 | [`run_integration.sh`](./run_integration.sh) | IFU miter: сборка smt2 с probe-шинами, BMC (bounded), covers, опционально `WITH_IND=1` |
+| [`run_exu_formal.sh`](./run_exu_formal.sh) | EXU harness: сборка smt2 (target config, default BHT idx width 10, BTB8/IBTB8), BMC, covers, 5 мутаций, опционально `WITH_IND=1` |
+| [`RESULTS_exu.log`](./RESULTS_exu.log) | Лог EXU-прогона: версии, provenance, BMC depth 4/5, covers, 5 мутаций |
 | [`RESULTS.log`](./RESULTS.log) | Лог эталонного листового прогона (версии, времена, статусы) |
 | [`RESULTS_extra.log`](./RESULTS_extra.log) | Триаж RAS `P_DEPTH=2`, IFU-контрпример, попытки дефолтных размеров |
 | [`REPORT.md`](./REPORT.md) | Отчёт: результаты, assumptions, ограничения, остатки M4 |
@@ -57,3 +65,13 @@ RAS `P_DEPTH=2/4/8`. Интеграционный IFU miter: BHT 16, BTB 8, IBTB
 контрпример, полученный до A-env-7, оказался artifact'ом несогласованного обучения
 BTB/IBTB (target ≠ фактическая цель инструкции; см. `REPORT.md` §5). F18-контрпример
 (custom config с `SCR1_NO_DEC_STAGE`) — исключённая конфигурация.
+
+EXU harness (`fv_exu.sv`, `run_exu_formal.sh`) — **bounded**: BMC depth 4 (3.8 с) и
+depth 5 (90.8 с) PASS; covers 29/29 на depth 5 (~11 с); 5/5 мутаций пойманы. Проверены
+FV-010 (BHT/BTB/IBTB training только на retired control transfer; `bht_upd_index ==
+PC[10:1]`; поля BTB; `btb_bht_index` stored = `PC[10:1]`; IBTB training/цель; запрет
+обучения на trap/исключениях/не-retired), EXU-side FV-009/F-016/F-018/F-019 и reset
+EXU. Это **не unbounded**; BHT-таблица (1024) в harness не инстанцируется; BTB/IBTB
+инстанцируются малыми (`P_SIZE=8`, IBTB tag/index `PC[3:1]/PC[31:4]`), дефолтная
+формула IBTB `PC[6:1]/PC[31:7]` следует из параметра RTL (формально на 64 записях не
+доказана); k-induction не доказан; 4-state X не проверялся. Подробности — `REPORT.md` §5b.

@@ -15,8 +15,15 @@ target `0x40004`, тогда как реальный JAL по `0x74` имеет 
 инструкций), после чего depth 8 PASS; **дефект target baseline не подтверждён**. Контрпример
 на depth 7 в custom-конфигурации (`SCR1_NO_DEC_STAGE` определён, `ifu_head_pc=0xb02b6`,
 bit0=0) относится к **исключённой конфигурации F18/OI-02** (план A-02/CFG-16), а не к
-целевому baseline. FV-010 (EXU) не реализован. Дефолтные размеры BHT/BTB/IBTB не доказаны
-(таймаут z3). M4 sign-off не готов — см. «Остатки до M4».
+целевому baseline. **FV-010** реализован как отдельный EXU-harness (`fv_exu.sv`, `run_exu_formal.sh`) на
+реальном `scr1_pipe_exu.sv` + `scr1_pipe_idu.sv` + IALU/LSU + малых BTB/IBTB: **bounded
+BMC PASS** на depth 4 (3.8 с) и depth 5 (90.8 с), covers 29/29 на depth 5 (10.7 с), 5/5
+мутаций пойманы; k-induction/unbounded **не доказан**. FV-010 покрывает training legality
+(BHT/BTB/IBTB), инвариант `bht_upd_index == PC[10:1]`, поля BTB и stored
+`btb_bht_index = PC[10:1]`, IBTB training/target, запрет обучения на trap/не-retired;
+попутно — EXU-side FV-009/F-016/F-018/F-019 и reset EXU. Это **не** unbounded-доказательство,
+BHT-таблица 1024 в harness не инстанцируется, дефолтные размеры BHT/BTB/IBTB по-прежнему
+не доказаны (таймаут z3). M4 sign-off не готов — см. «Остатки до M4».
 
 ## 1. База, инструменты, границы
 
@@ -25,7 +32,8 @@ bit0=0) относится к **исключённой конфигурации 
   Во время работы другие агенты двигали HEAD ветки (доки/скрипты/тесты вне `scr1/src`),
   поэтому `repo_head` в [`RESULTS.log`](./RESULTS.log) и [`RESULTS_extra.log`](./RESULTS_extra.log)
   — HEAD на момент каждого прогона; доказательства относятся к перечисленным ниже sha256
-  RTL-файлов.
+  RTL-файлов. EXU-прогон (`RESULTS_exu.log`) выполнен на HEAD `a5a8128` (ветка ушла вперёд
+  из-за параллельных агентов; `scr1/src/**` не менялся, sha256 проверяются в логе).
 - Инструменты (проверены реальным запуском):
   - `yosys` 0.71 (YoWASP/WASI wrapper `/home/toast/.local/bin/yosys`)
   - `z3` 5.4.1 (единственный установленный SMT-солвер: `boolector`, `bitwuzla`, `yices`,
@@ -57,10 +65,15 @@ cd <repo-root>/pvo_verif_bpd/scr1/bpd_docs/formal
 ./run_integration.sh               # IFU integration miter, target config, BMC depth 8 -> PASSED (bounded)
 DEPTH=6 ./run_integration.sh       # BMC depth 6 + covers -> PASSED (bounded)
 DEPTH=9 ./run_integration.sh       # BMC depth 9 -> PASSED (bounded), ~96 с
+
+./run_exu_formal.sh                # EXU training harness (FV-010): BMC depth 4 + covers depth 5 + 5 мутаций (~1 мин)
+DEPTH=5 ./run_exu_formal.sh        # BMC depth 5 (~96 с) + covers depth 5 + мутации -> PASSED (bounded)
+WITH_IND=1 ./run_exu_formal.sh     # дополнительно k-induction (-i -t 2); не доказано
 ```
 
 Полные логи: [`RESULTS.log`](./RESULTS.log) (листовой прогон), [`RESULTS_extra.log`](./RESULTS_extra.log)
-(триаж RAS, интеграционный IFU, дефолтные размеры). Скрипт `run_formal.sh` возвращает 0 только
+(триаж RAS, интеграционный IFU, дефолтные размеры), [`RESULTS_exu.log`](./RESULTS_exu.log)
+(EXU training harness, FV-010). Скрипт `run_formal.sh` возвращает 0 только
 если все доказательства/cover/мутации в ожидаемом статусе; временный каталог удаляется
 (`KEEP_WORK=1` оставляет). `run_integration.sh` возвращает 1, если BMC нашёл контрпример или
 cover не достигнут/не завершился; на depth 6..9 BMC проходит.
@@ -95,9 +108,13 @@ yosys-smtbmc -s z3 -c -t 8 btb8.smt2 # covers
   - `ras_inc` (новое) — копия `scr1_arch_description.svh` для RAS-сборки, в которой удалён
     **unit-scope** параметр `SCR1_RAS_DEPTH` (он затеняет одноимённый параметр модуля в
     Yosys 0.71; см. §6). Сам `scr1_pipe_ras.sv` и его параметр не тронуты;
-  - `ifu`/`ifu_inc` (новое, только для интеграционного harness) — unpacked массивы
+  - `ifu`/`ifu_inc` (только для интеграционного harness) — unpacked массивы
     очереди/steer-FIFO -> packed и assignment patterns -> `'0`; конфигурационная копия include
-    с малыми таблицами BHT=16, BTB=8, IBTB=8 (RAS=4). RTL-логика не меняется.
+    с малыми таблицами BHT=16, BTB=8, IBTB=8 (RAS=4). RTL-логика не меняется;
+  - `search_ms1` (только для EXU harness) — синтаксическая правка мёртвого include
+    `scr1_search_ms1.svh` (packed-контейнеры, `return` -> присваивание имени функции,
+    снятие меток `endfunction : name`); обе функции нигде не вызываются. Логика EXU не
+    меняется. Для EXU harness также используются `btb`/`ibtb` (unpacked -> packed).
   Каждая замена проверяется на ровно одно вхождение; diff печатается в provenance-лог.
 - **Assumptions (листовые):** единственное предположение в каждом harness — начальный сброс
   (`past_valid == 0 -> assume(!rst_n)`). Никаких ограничений на входные данные, индексы,
@@ -105,6 +122,9 @@ yosys-smtbmc -s z3 -c -t 8 btb8.smt2 # covers
   произвольны каждый такт. Свойства проверяются при `rst_n=1` (после сброса), reset-свойства —
   на следующем такте после `rst_n=0` (`rst_d`).
 - **Assumptions (интеграционный IFU):** см. §5 (A-env-1..7); все остальные входы произвольны.
+- **Assumptions (EXU training):** см. §5b (A-exu-1..5); IDU-команды — реальный декодер
+  `scr1_pipe_idu`, а не предположение; MPRF/CSR/IRQ/DMEM-данные произвольны (DMEM-ответ
+  только при активной транзакции).
 - **Vacuity/over-constraint:** все cover-свойства достигнуты под теми же assumptions; cover-
   режим `yosys-smtbmc -c` завершился `Status: PASSED`. Для листовой части ложных PROVEN
   из-за over-constraint нет.
@@ -129,17 +149,20 @@ BMC base + `yosys-smtbmc -i -t 2` (k-induction, `Temporal induction successful`)
 | BPU-FV-006 | RAS: LIFO, overflow (вытеснение нижней), underflow (pop empty), push+pop, flush = модели | [`fv_ras.sv`](./fv_ras.sv) строки 106–135 (модель 45–87) | **PROVEN unbounded** для `P_DEPTH=2` (BMC 12 3.0 с + ind 0.7 с), `P_DEPTH=4` (9.9 с + 1.2 с, дефолт), `P_DEPTH=8` (44.2 с + 3.5 с) | только нач. reset | 10/10 на каждой из 2/4/8 | `P_DEPTH=2` FAIL из прошлого прогона триажирован: артефакт Yosys (unit-scope параметр), не RTL-баг; исправлено в `ras_inc`, доказательство включено в `run_formal.sh` (§6). RAS в IFU вызывается с `flush=0` (ограничение A-05) |
 | BPU-FV-007 | Steer request ⇒ все условия steer, никогда при redirect | [`fv_ifu.sv`](./fv_ifu.sv): assert-блок FV-007/A-012/A-017; `run_integration.sh` | **BOUNDED PASS, target config** (`-DSCR1_CFG_RV32IMC_MAX`): BMC depth 6 (15.2 с), 7 (41.9 с), 8 (43.8 с), 9 (95.7 с), 10 (215.8 с) — PASS | A-env-1..7 (см. §5) | 13/13 на depth 10 (~301 с; straddle-commit cover на шаге 9) | Не unbounded; BHT16/BTB8/IBTB8/RAS4. Конфигурация F18 (NO_DEC_STAGE) исключена (A-02/OI-02); см. §5 |
 | BPU-FV-008 | EXU redirect выигрывает у predictor redirect/steer в том же такте | [`fv_ifu.sv`](./fv_ifu.sv): блок FV-008 | **BOUNDED PASS, target config** до depth 10 включительно | A-env-1..7 | 13/13 | Не unbounded; target mux/priority проверены на реальном IFU RTL |
-| BPU-FV-009 | Нет потерянного EXU redirect | [`fv_ifu.sv`](./fv_ifu.sv): временной блок (head_pc/fetch addr/очередь) | **BOUNDED PASS, target config** до depth 10 (IFU-сторона: head_pc/fetch addr/очередь после EXU redirect); EXU-сторона не формализована | A-env-1..7 | 13/13 | Не unbounded; «pending EXU redirect» в EXU не проверялся |
-| BPU-FV-010 | Training только на retired control transfer; инвариант индекса | — | **NOT PROVEN** | — | — | EXU harness не реализован (бюджет времени); см. §5 |
+| BPU-FV-009 | Нет потерянного EXU redirect | [`fv_ifu.sv`](./fv_ifu.sv): временной блок (head_pc/fetch addr/очередь); [`fv_exu.sv`](./fv_exu.sv): EXU-side redirect/priority | **BOUNDED PASS**: IFU-сторона — target config до depth 10; **EXU-сторона** — BMC depth 4 (3.8 с) и depth 5 (90.8 с): при разрешённом mispredict `exu2ifu_pc_new_req_o=1` в том же такте, цель = `jb_new_pc`/`inc_pc`, приоритет trap/irq/mret > wfi > fencei > mispredict | IFU: A-env-1..7; EXU: A-exu-1..5 (§5b) | IFU 13/13; EXU 29/29 (depth 5) | Не unbounded (ни EXU, ни IFU); временная liveness «pending redirect не потерян» между EXU и IFU формально не сшита (композиция bounded-свойств обеих сторон) |
+| BPU-FV-010 | Training только на retired control transfer; инвариант индекса | [`fv_exu.sv`](./fv_exu.sv) + [`run_exu_formal.sh`](./run_exu_formal.sh) (реальный `scr1_pipe_exu` + `scr1_pipe_idu` + IALU/LSU + BTB8/IBTB8) | **BOUNDED PASS** (BMC): depth 4 (3.8 с) и depth 5 (90.8 с); covers 29/29 (depth 5, 10.7 с); 5/5 мутаций. **Не unbounded** (`k-induction` `-i -t 2`: induction step failed за 16 с — инвариант очереди/IDU-контракта не индуктивен из произвольного состояния; bounded BMC остаётся) | A-exu-1..5: нач. reset; debug/TDU idle; метаданные IFU согласованы при enqueue (`bp_index == enq_pc[10:1]`, gshare off, классы RAS/IBTB/predicted-taken); CSR exception только на CSR-доступ и `csr_new_pc[0]=0`; DMEM-ответ только при LSU BUSY. См. §5b | 29/29 (BHT taken/NT/index, BTB cond/direct/safe/rvclo/NT/indirect, IBTB non-ret/return/direct, trap/exception, IRQ+retire, mispredict/redirect, ras/ibtb hit/miss, reset) | Bounded depth ≤5; BHT-таблица 1024 не инстанцируется (только выходы EXU; таблица — leaf FV-001/002 на `P_SIZE=16`); BTB/IBTB — `P_SIZE=8`; k-induction/unbounded не доказан; 4-state X нет; дефолтные размеры не доказаны |
 | BPU-FV-011 | Head PC shadow consistency и границы очереди | [`fv_ifu.sv`](./fv_ifu.sv): блок A-env-5/очереди/head-PC + временной блок | **BOUNDED PASS до depth 10** в target config (A-env-1..7); без A-env-7 depth 8 FAIL из-за несогласованного обучения BTB (artifact, §5) | A-env-1..7 | 13/13 | depth-8 контрпример — out-of-contract (несогласованное обучение EXU↔IMEM), не дефект baseline |
-| BPU-FV-012 | Reset очищает valid state; 4-state X-free | BHT: [`fv_bht.sv`](./fv_bht.sv):150–158; BTB: [`fv_btb.sv`](./fv_btb.sv):214–220; IBTB: [`fv_ibtb.sv`](./fv_ibtb.sv):141–147; RAS: [`fv_ras.sv`](./fv_ras.sv):139–146; IFU: [`fv_ifu.sv`](./fv_ifu.sv) reset-блок | **PARTIAL / PROVEN для листовых (2-state reset)**: BHT/BTB/IBTB/RAS — reset очищает valid (BHT также счётчики; RAS весь стек); `hit`/`valid_o`=0. IFU reset-часть (head_pc, очередь/указатели, straddle pend) — **BOUNDED PASS до depth 10** (target config). 4-state X — **не проверялось здесь** | только нач. reset + `rst_d` (+ A-env-1..7 для IFU) | 11/10/8/10; IFU 13/13 | EXU reset не формализован; 4-state X-проверки — симуляция (BPU-A-001..004, не перезапускалась). Данные BTB/IBTB не сбрасываются (валидность стробирует), что соответствует RTL |
+| BPU-FV-012 | Reset очищает valid state; 4-state X-free | BHT: [`fv_bht.sv`](./fv_bht.sv):150–158; BTB: [`fv_btb.sv`](./fv_btb.sv):214–220; IBTB: [`fv_ibtb.sv`](./fv_ibtb.sv):141–147; RAS: [`fv_ras.sv`](./fv_ras.sv):139–146; IFU: [`fv_ifu.sv`](./fv_ifu.sv) reset-блок; EXU: [`fv_exu.sv`](./fv_exu.sv) reset-блок | **PARTIAL / PROVEN для листовых (2-state reset)**: BHT/BTB/IBTB/RAS — reset очищает valid (BHT также счётчики; RAS весь стек); `hit`/`valid_o`=0. IFU reset-часть (head_pc, очередь/указатели, straddle pend) — **BOUNDED PASS до depth 10** (target config). EXU reset-часть (pc=RST_VECTOR, queue_vd=0, training=0, BTB/IBTB valid=0) — **BOUNDED PASS** depth 4/5. 4-state X — **не проверялось здесь** | только нач. reset + `rst_d` (+ A-env-1..7 для IFU; + A-exu-1..5 для EXU) | 11/10/8/10; IFU 13/13; EXU 29/29 | 4-state X-проверки — симуляция (BPU-A-001..004, не перезапускалась). Данные BTB/IBTB не сбрасываются (валидность стробирует), что соответствует RTL |
 | BPU-FV-013 | IBTB hit/tag/target/update = независимой модели; нет false hit при index/tag alias | [`fv_ibtb.sv`](./fv_ibtb.sv) строки 101–138 (модель 47–67) | **PROVEN unbounded**: BMC depth 4 (2.7 с) + induction (8.6 с), `P_SIZE=8` | только нач. reset | 8/8 (hit, alias miss, alias после train, aligned/odd halfword, reset) | BMC base depth 4; дефолт `64` не завершён; данные невалидных записей don't-care |
 | BPU-FV-014 | Steer-классы safe/rvc_low/straddle: arm/apply, приоритеты, commit/squash | [`fv_ifu.sv`](./fv_ifu.sv): блок FV-014 + временной блок | **BOUNDED PASS до depth 10** в target config (A-env-1..7): rvclo/straddle gating, arm/apply/pend, FIFO class flags, rvclo +2, straddle squash; cover straddle-commit достигнут на шаге 9 (depth 10) | A-env-1..7 | 13/13 (depth 10, ~301 с) | Не unbounded |
 
 Итог: FV-001..006, FV-013 — PROVEN unbounded (на указанных конфигурациях; RAS — 2/4/8),
-FV-012 — PROVEN для reset-состояния листовых блоков + bounded IFU reset; FV-007/008/009/011/014
-— **bounded PASS до depth 10 включительно** в целевом baseline `CFG_RV32IMC_MAX` (при A-env-1..7);
-FV-010 — not proven. Cover-трассы листовых: 39/39 (11+10+8+10); интеграционный IFU: 13/13 (depth 10).
+FV-012 — PROVEN для reset-состояния листовых блоков + bounded IFU reset + bounded EXU reset;
+FV-007/008/009/011/014 — **bounded PASS до depth 10 включительно** в целевом baseline
+`CFG_RV32IMC_MAX` (при A-env-1..7); **FV-010 — BOUNDED PASS** (EXU harness, depth 4 и 5,
+29/29 covers, 5/5 мутаций; не unbounded; A-exu-1..5, §5b). FV-016/F-018/F-019 формально
+закрыты только в EXU-части (§5b), не целиком. Cover-трассы листовых: 39/39 (11+10+8+10);
+интеграционный IFU: 13/13 (depth 10); EXU: 29/29 (depth 5).
 
 ## 5. Интеграция IFU (FV-007/008/009/011/014) — что сделано и что найдено
 
@@ -264,6 +287,152 @@ harness/окружение не строились); EXU-сторона FV-009; 
 cover straddle-commit под A-env-7 (см. выше); проверка FV-011/FV-014 в excluded F18
 конфигурации формально не завершена (только наблюдение по контрпримеру).
 
+## 5b. EXU training harness — FV-010 (и EXU-сторона FV-009/F-016/F-018/F-019)
+
+**Сделано.** Построен harness [`fv_exu.sv`](./fv_exu.sv) и скрипт
+[`run_exu_formal.sh`](./run_exu_formal.sh) на **реальном RTL**:
+`scr1_pipe_exu.sv` + `scr1_pipe_idu.sv` (комбинационный декодер, так что легальность
+команд IDU→EXU — это реальный контракт декодера, а не предположение) +
+`scr1_pipe_ialu.sv` + `scr1_pipe_lsu.sv`, а также реальные `scr1_pipe_btb.sv` и
+`scr1_pipe_ibtb.sv` (инстанцированы малыми `P_SIZE=8`, `IDX_W=3`), ведомые реальными
+training-выходами EXU. Конфигурация — целевая `-DSCR1_CFG_RV32IMC_MAX` (DBG/TDU присутствуют,
+но их входы удерживаются неактивными — A-exu-2); include — дефолтный (`BHT=1024` →
+`SCR1_BP_BHT_IDX_W=10`, gshare off). BHT-таблица 1024 записей в harness **не инстанцируется**
+(непрактично для BMC); импульс/индекс/значение BHT проверяются на границе EXU, а поведение
+таблицы — leaf-доказательством FV-001/002 (`fv_bht.sv`, `P_SIZE=16`).
+
+**Подготовка RTL (только представление/синтаксис, см. `rtl_prepare.py`).**
+BTB/IBTB — unpacked→packed (для probe-шин), как в листовых harness. Добавлен kind
+`search_ms1`: `scr1_pipe_ialu.sv` подключает `scr1_search_ms1.svh`, который Yosys 0.71 не
+парсит (unpacked struct/arrays, `return`, `endfunction : label`); обе функции в этом
+include — мёртвый код (нигде не вызываются), переписаны представленчески (packed,
+присваивание имени функции, снятие меток). Логика EXU/IDU/IALU/LSU не менялась; diff
+печатается в provenance. Probe-шины подключаются `connect -nomap` после `flatten`
+(важно: без `-nomap` Yosys 0.71 теряет связи для алиасных проводов EXU).
+
+**Что доказано (bounded BMC, depth 4 и depth 5).** Все свойства проверяются при
+`past_valid && rst_n`; для каждого такта входы IDU (`ifu2idu_instr_i`, `ifu_vd`,
+`imem_err`), MPRF/CSR/DMEM-данные, `csr2exu_irq_i`, `mstatus_mie_up` и направление ветвей
+произвольны (кроме A-exu-1..5 ниже).
+
+- **BHT training (FV-010, F-006/F-019):**
+  `exu2ifu_bp_upd_vd_o == (retire && branch_req)` (retire = `exu_queue_vd & exu_rdy` =
+  `exu2pipe_instret_o`), т.е. импульс ровно на retired conditional branch;
+  `exu2ifu_bp_upd_taken_o == IALU branch condition` (независимая модель сравнения
+  `op1/op2` по `ialu_cmd`, не выражение RTL); `exu2ifu_bp_upd_index_o == bp_index_ff`
+  (carried fetch index) и **инвариант индекса**: при `gshare off` для валидной очереди
+  `bp_index_ff == pc_curr_ff[10:1]`, а при обучении
+  `exu2ifu_bp_upd_index_o == pc_curr_ff[10:1]`. Нет обучения при
+  `!retire`/`!branch_req`/`exu_exc_req`/`take_exc`; коды BHT (taken/NT) покрыты covers.
+- **BTB training (F-010):** `exu2ifu_bp_btb_upd_vd_o == (retire && (branch_taken ||
+  (jump_req && sum2_op==PC_IMM)))` — только retired taken conditional branch или direct
+  jump (`jal`/`c.jal`/`c.j`); нет обучения для not-taken, indirect/return
+  (`sum2_op==REG_IMM`), trap/не-retired. Поля: `pc==pc_curr_ff`,
+  `target==jb_new_pc` (независимая адресная модель), `safe == ~(pc[1]^instr_rvc)`,
+  `is_cond == branch_req`, `rvclo == instr_rvc & ~pc[1]`, `safe & rvclo` несовместны.
+  **Stored entry (BTB8):** после импульса запись по `wr_idx=PC[4:2]` имеет
+  `valid=1`, `tag=PC[31:5]`, `target/safe/is_cond/rvclo` = переданным полям и
+  **`bht_index_q[wr_idx] == PC[10:1]`** (дефолтная ширина BHT-индекса 10 — буквально).
+  Без импульса состояние BTB не меняется (сравнение с предыдущим состоянием, все поля).
+- **IBTB training (F-010 / F-027):** `exu2ifu_bp_ibtb_upd_vd_o == (retire &&
+  jump_req && sum2_op==REG_IMM)`; `pc==pc_curr_ff`, `target==jb_new_pc`; нет обучения для
+  direct jump (`PC_IMM`), ветвей, trap, не-retired. **Наблюдение RTL:** IBTB обучается
+  на **всех** retired indirect jump, включая возвраты (`jalr`/`c.jr`/`c.jalr` —
+  комментарий RTL `scr1_pipe_exu.sv:949-954`: «Returns are trained here too but never
+  predicted (RAS wins)»). Это соответствует RTL и формулировке плана «resolved indirect
+  jump»; cover `ibtb_upd_vd && is_ret_cmd` подтверждает достижимость. Для возвратов
+  предсказание идёт из RAS (RAS priority в IFU), не из IBTB. **Stored entry (IBTB8):**
+  запись по `wr_idx=PC[3:1]` имеет `valid=1`, `tag=PC[31:4]`, `target==jb_new_pc`;
+  без импульса состояние не меняется. Для дефолтного `P_SIZE=64` (`IDX_W=6`) формулы
+  RTL дают `idx=PC[6:1]`, `tag=PC[31:7]` (`scr1_pipe_ibtb.sv:45-48`), но формально на
+  64 записях дефолтный размер не доказан (как и leaf FV-013).
+- **RAS:** в EXU **нет** training-канала RAS; push/pop/link выполняются спекулятивно в
+  IFU (`scr1_pipe_ifu.sv:1287-1312`), `ras_flush_i=1'b0` (A-05). EXU проверяет только
+  carried RAS prediction и `ras_hit`; F-015 (wrong-path RAS) этим harness не покрывается
+  (leaf FV-006 — только политика стека; FV-015 остаётся открытым).
+- **Mispredict/redirect (EXU-side FV-009/F-016/F-018):**
+  независимые определения `jb_taken`, `jb_new_pc`, `inc_pc`, `bp_dir_pred`, `ras_hit`,
+  `ibtb_hit`, `bp_mispredict` и `bp_recover_seq`; маска `ras_hit|ibtb_hit` всегда
+  подавляет mispredict; классификация по классам (ветвь/taken-NT, direct jump, non-return
+  indirect, return, non-control) при A-exu-3. `exu2ifu_pc_new_req_o` — точная OR-сумма
+  источников; при mispredict запрос выставляется в том же такте (EXU-side «не потерян»);
+  приоритет цели: `init_pc > {trap,irq,mret} > wfi_run_start > fencei > bp_recover_seq >
+  default(jb_new_pc)`; для not-taken mispredict цель = RVC-aware `inc_pc` (`+2/+4`), для
+  taken — `jb_new_pc` (LSB=0). **Наблюдение (для FV-016/BPU-A-025):** EXU не переносит
+  BTB-target для direct jump/branch и не сравнивает его; `bp_mispredict` для direct
+  taken jump всегда 0. Целостность цели BTB обеспечивается когерентным обучением
+  (`btb_upd_target == jb_new_pc`, доказано); при self-modifying code (вне области, нужен
+  `fence.i`) или иной несогласованной записи BTB target mismatch не будет обнаружен
+  EXU. Это ограничение baseline, не FV-010-дефект; для FV-016 требуется отдельное решение.
+- **Trap/exception/IRQ (F-019, EXU-часть):** при `exu_exc_req`/`take_exc` training
+  подавлен (следствие реального контракта IDU: `exc_req -> !branch_req && !jump_req` и
+  A-exu-4/A-exu-5); cover «exceptioning retired instruction без training» достигнут.
+  **Нюанс IRQ:** training не гейтится `exu2csr_take_irq_o`; если IRQ взят в том же такте,
+  что и retiring control transfer (`exu_queue_vd & rdy`), инструкция считается
+  retired (`instret=1`, `mepc=next PC`), и обучение происходит. Это достижимо и покрыто
+  cover'ом `retire && branch_req && take_irq`; в текущей среде IRQ не генерируются
+  (A-03, `OI-03`), поэтому это зафиксировано как поведение/вопрос к IRQ-тестам, а не как
+  дефект. Утверждение «training подавлен при IRQ» в RTL **не** выполняется для
+  одновременного IRQ+retire; для исключений — выполняется.
+- **Reset (EXU-часть FV-012):** после reset `pc_curr_ff == SCR1_RST_VECTOR (0x200)`,
+  `exu_queue_vd=0`, training-импульсы 0, BTB/IBTB valid=0.
+
+**Assumptions (A-exu; все в `fv_exu.sv`):**
+- **A-exu-1:** только начальный reset (`past_valid==0 -> assume(!rst_n)`); дальнейшие
+  входы/сброс произвольны.
+- **A-exu-2:** debug/TDU-входы неактивны (`hdu2exu_*` = 0/`no_commit` и т.д.;
+  `tdu2exu_*`, `tdu2lsu_*` = 0) — debug-only пути вне области (аналогично A-env-4 для IFU).
+  HDU/TDU-логика остаётся в модели, но в idle-состоянии.
+- **A-exu-3:** когерентность carried IFU-метаданных с инструкцией, **в момент успешного
+  enqueue** (`exu_queue_en && !exu2ifu_pc_new_req_o`):
+  (i) `ifu2exu_bp_index_i == enq_pc[10:1]`, где `enq_pc = queue_vd ? pc_curr_next : pc_curr_ff`
+  (формула IFU `ifu2exu_bp_index_o = ifu_head_pc[10:1] ^ gshare_hash`, gshare off);
+  (ii) `ifu2exu_bp_predicted_taken_i` = 1 для direct jump, 0 для non-branch/indirect,
+  для conditional branch произвольно (bpred: JAL/`c.jal` taken, JALR/non-branch 0);
+  (iii) `ifu2exu_bp_ras_vd_i` только для return-класса (`jalr`/`c.jr` с rs1∈{x1,x5},
+  rd∉{x1,x5} для RVI), `ifu2exu_bp_ibtb_vd_i` только для non-return indirect; они
+  взаимоисключающие. Это контракт IFU→EXU; IFU-сторона формулы индекса и классов
+  структурно следует из `scr1_pipe_ifu.sv:1222-1354`, но отдельным формальным
+  утверждением в `fv_ifu.sv` не добавлялась (бюджет; см. «Остатки»).
+- **A-exu-4:** CSR-контракт: `csr2exu_rw_exc_i` только при CSR-доступе
+  (`exu2csr_r_req_o || exu2csr_w_req_o`; `scr1_pipe_csr.sv:984`), `csr2exu_new_pc_i[0]=0`
+  (halfword-aligned trap/MRET PC при RVC).
+- **A-exu-5:** DMEM-контракт: ответ памяти `RDY_OK/RDY_ER` только при активной транзакции
+  (LSU FSM BUSY; аналог A-env-2 для IMEM). Без этого произвольный `RDY_ER` при отсутствии
+  LSU-запроса давал ложный `lsu_exc_req` на любой инструкции (найденный контрпример:
+  JALR с `dmem_resp=RDY_ER` и `lsu_req=0`; в ядре невозможно). Входы IDU-инструкций,
+  MPRF-данные, DMEM-канал/ответы (в рамках A-exu-5), `csr2exu_irq_i`,
+  `mstatus_mie_up_i` — произвольны.
+
+**Результаты (`RESULTS_exu.log`, прогон `DEPTH=5`):**
+- Сборка: 931 327 байт smt2, 2.1 с; warnings только про свободные top-входы.
+- **BMC depth 4:** PASSED, 3.8 с; **BMC depth 5:** PASSED, 90.8 с (bounded; НЕ unbounded).
+- **Covers depth 5:** 29/29, 10.7 с (BHT taken/NT, halfword PC, ненулевой индекс; BTB
+  cond/direct/safe/rvclo/NT/indirect; IBTB non-return/return/direct; non-retired
+  stalled; exception без training; IRQ+retire; mispredict taken/NT; redirect; RAS/IBTB
+  hit/miss; trap/irq/mret/fencei redirect; stored BTB/IBTB entries). Cover
+  «stalled conditional branch» невозможен с реальным IDU/EXU (ветвь не стопится:
+  `ialu_rdy=1`), заменён на достижимый «stalled instruction без training»; универсальные
+  свойства «нет обучения при `!retire`» остаются доказанными для произвольных входов.
+- **Мутации 5/5 CAUGHT** (BMC counterexample, ≤2 с каждая): неверный BHT-индекс;
+  инвертированный BHT taken; BTB training на not-taken ветви; IBTB training на direct
+  jump; BHT training без гейта `branch_req` (обучение на non-control/trap/load).
+- **k-induction:** отдельная попытка `yosys-smtbmc -s z3 -i -t 2` на том же smt2
+  завершилась `Temporal induction failed!` за 16.9 с (induction step: assert'ы BTB
+  training legality на `fv_exu.sv:649-650` — из произвольного состояния очередь может
+  содержать нелегальную комбинацию, т.е. инвариант IDU-контракта/очереди не индуктивен
+  без явных state-инвариантов). `WITH_IND=1` воспроизводит попытку; **unbounded-
+  доказательства нет**, заявляется только bounded BMC.
+
+**Ограничения FV-010 (честно):** bounded BMC depth ≤5, не unbounded/k-induction;
+BHT-таблица 1024 не инстанцирована (только EXU-выходы + leaf FV-001/002 на 16 записях);
+BTB/IBTB `P_SIZE=8`; дефолтные размеры BHT 1024 / BTB 256 / IBTB 64 не доказаны;
+4-state X не проверялся; RVM-датапас (MUL/DIV) и LSU присутствуют в модели, но их
+функциональная корректность не является целью; A-exu-1..5 не утверждены ревью; FV-016
+(target mismatch direct BTB), FV-018 (полная recovery/архитектурная эквивалентность),
+FV-019 (IRQ, traps в ядре) закрыты только в EXU-части; FV-009 остаётся bounded и без
+формальной временной сшивки EXU↔IFU.
+
 ## 6. Дефолтные конфигурации, таймауты и триаж RAS `P_DEPTH=2`
 
 - **RAS `P_DEPTH=2` FAIL — триаж закрыт: артефакт harness/инструмента, НЕ баг RTL.**
@@ -315,6 +484,17 @@ cover straddle-commit под A-env-7 (см. выше); проверка FV-011/F
 | IBTB: `ibtb_hit_o = valid_q[rd_idx]` (игнор тега) | `rtl/ibtb_mut.sv` | `ibtb8` BMC depth 4 | **CAUGHT**: `fv_ibtb.sv:103,104,106` |
 | RAS: push не сдвигает старые записи вниз | `rtl/ras_mut.sv` | `ras4` BMC depth 8 | **CAUGHT**: `fv_ras.sv:112` (state equality) |
 
+EXU harness (`fv_exu.sv`, `run_exu_formal.sh`) — 5 мутаций, все **CAUGHT** (BMC
+counterexample, ≤2 с; детали в [`RESULTS_exu.log`](./RESULTS_exu.log) и §5b):
+
+| Мутация EXU (копия в `/tmp`) | Где | Прогон | Результат |
+|---|---|---|---|
+| Неверный BHT-индекс (`exu_bp_index ^ 1`) | `rtl/exu_bht_index.sv` | `mut_bht_index` BMC depth 5 | **CAUGHT**: assert инварианта индекса (fv_exu.sv:633) |
+| Инвертированный BHT taken | `rtl/exu_bht_taken.sv` | `mut_bht_taken` | **CAUGHT**: assert taken value (fv_exu.sv:634) |
+| BTB training на not-taken ветви (`btb_train_taken = branch_req | direct`) | `rtl/exu_btb_nt.sv` | `mut_btb_nt` | **CAUGHT**: assert BTB training legality (fv_exu.sv:648) |
+| IBTB training на direct jump (снят `REG_IMM` гейт) | `rtl/exu_ibtb_direct.sv` | `mut_ibtb_direct` | **CAUGHT**: assert IBTB training legality (fv_exu.sv:673) |
+| BHT training без гейта `branch_req` (на non-control/trap/load) | `rtl/exu_bht_nonctrl.sv` | `mut_bht_nonctrl` | **CAUGHT**: assert BHT training legality (fv_exu.sv:631) |
+
 Интеграционный `fv_ifu.sv` не мутировался (бюджет времени); его «зубы» косвенно подтверждены
 тем, что он воспроизводимо ловил контрпримеры при неполных assumptions (odd PC → A-env-5;
 несогласованное обучение → A-env-7; stop_fetch вне контракта → A-env-6).
@@ -329,9 +509,16 @@ cover straddle-commit под A-env-7 (см. выше); проверка FV-011/F
 - [ ] Дальнейшие bound'ы (>10) и unbounded-доказательство интеграции (k-induction) —
       не выполнялись; cover straddle-commit требует ~5 мин (COV_TIMEOUT=420 в скрипте).
 - [ ] FV-007/008/009/011/014 — после исправления/триажа: довести до unbounded (k-induction)
-      или явно обосновать bound; добавить EXU-сторону FV-009/FV-010 (training legality/index
-      invariant) на `scr1_pipe_exu.sv`; расширить FV-014 (safe-класс commit, rvclo/straddle
-      приоритеты на независимой модели классов).
+      или явно обосновать bound; **EXU-сторона FV-009 и FV-010 выполнены bounded (§5b)** —
+      осталось: k-induction/unbounded для EXU; формальная сшивка EXU→IFU (временная
+      liveness «redirect не потерян»); добавить IFU-сторону инварианта `ifu2exu_bp_index_o ==
+      head_pc[10:1]` в `fv_ifu.sv` (сейчас это A-exu-3 assumption + структурный факт RTL);
+      расширить FV-014 (safe-класс commit, rvclo/straddle приоритеты на независимой модели
+      классов). FV-016/F-018/F-019 — только EXU-часть; target mismatch direct BTB не
+      обнаруживается EXU (см. §5b), требуется решение по FV-016/BPU-A-025.
+- [ ] FV-010: BHT-таблица 1024 в EXU harness не инстанцирована (выходы EXU + leaf FV-001/002
+      на `P_SIZE=16`); BTB/IBTB `P_SIZE=8`; дефолтная формула IBTB `PC[6:1]/PC[31:7]`
+      следует из RTL-параметра, но формально на 64 записях не доказана; 4-state X нет.
 - [ ] FV-012 — формальный reset для EXU и 4-state X-checks (сейчас листовые + bounded IFU
       reset + существующая симуляционная база).
 - [ ] Повторить листовые доказательства на дефолтных размерах (`BHT 1024`, `BTB 256`,
