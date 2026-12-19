@@ -865,7 +865,7 @@ pipe_top), `/tmp/d02fix_patch.diff` (RTL + формальные harness'ы + tie
 
 - **55-набор (без SMC-регрессий):** L2 **55/55**; **imem 6×55 = 330/330** (D-01 fix устраняет
   `bpu_overlap_rvi` 3/6); dmem **330/330**; ISA **56/56**; core UVM **69/69** (0 mismatches/
-  SVA0; A-037 1453 suppressed/30003 steer, 0 fails, 11 прогонов); X-sweep **61/61**; SMC
+  SVA0; A-037 1453 suppressed в 11 прогонах / 30003 steer в 38 прогонах, 0 fails); X-sweep **61/61**; SMC
   diagnostics **3/3 PASS** на CFG-01/02/06/15-21/15-22 (15/15, 0 mismatches); CFG smoke 5
   конфигов PASS.
 - **Coverage combined (55 baseline, 69 прогонов):** **704/962 = 73.18%**, Score **85.7401**;
@@ -893,7 +893,7 @@ pipe_top), `/tmp/d02fix_patch.diff` (RTL + формальные harness'ы + tie
   `x_rvc_pc1_class` 5/16) → **не интегрировать**.
 - **Formal combined:** leaf PASSED (59 covers, 4/4 mut), EXU D4/D5 PASSED (BMC d4/5, covers
   32/32, mut 7/7, assert `exu_fencei`), IFU PASSED (BMC d8, covers **17/17** depth10, mut 2/2;
-  обновлённые D-01 FV-007/014 + D-02 `exu2fencei_i(1'b0)`); FV-016 corrupt/non-SMC limitation
+  обновлённые D-01 FV-007/014 + D-02 `exu2ifu_fencei_i(1'b0)`); FV-016 corrupt/non-SMC limitation
   остаётся (вариант B не реализован).
 - **Влияние на M5:** D-01 fix меняет циклы RVC-heavy workload (в combined 69-прогоне
   `wl_lfsr` 51599 vs 52092, `wl_mix` 26050 vs 26561; `wl_loops`/`wl_pattern`/`wl_callret`/
@@ -1087,7 +1087,7 @@ pipe_top), `/tmp/d02fix_patch.diff` (RTL + формальные harness'ы + tie
   и MC/DC; CG-09 31/34 config-matrix (approve 3 structural waivers — guarded taps/off-конфиги
   уже закрыты); CFG-14. Lead + L1/L2 + design owner.
 - **(e) M3 closure** — **D-01/OI-11** (baseline RTL safe-steer at high-half entry): проверенный proposal фикса (`/tmp/d01fix_patch.diff`, §5.1; не применён) — owner принимает RTL fix + **contract change** (safe & `~entered_high`; RM/A-012/A-037/FV-007/FV-014) + **coverage re-baseline** (combined с D-02 A: **704/962**, 138/120, adjusted 85.44%; `q0|h1` special-прогон → 705/962; 2 contract-бина — directed/waivers 140/118; M5 re-run) + полный re-run, **или** решение/waiver владельца; **D-02/OI-13** (SMC + `fence.i` stale BTB target): проверенный proposal фикса A (`/tmp/d02fix_report.md`, §5.1; не применён) — owner принимает **flush/invalidate BTB на `fence.i`** (RTL + обязательное обновление UVM-модели `btb_flush` + формальные harness + опциональные регрессии `bpu_smc_btb*`; combined с D-01: L2 58/core 72/X 64, imem 348/348, coverage 704/962; `q0|h1` special-прогон; прототип `bpu_smc_rvc_p1` не интегрировать) **или** **EXU target compare** (закрывает и FV-016 limitation), **или** решение/waiver по SMC scope/severity (S1 если SMC продукт); C31 (OI-03), B10 (P2), формальный 4-state (FV-012), RAS flush — закрыть; C29/CFG-14/I-side/A-028/A-035 закрыты (симуляция) **или** scope decision/waiver; A-05/OI-09 — documented limitation. L2 engineer + lead.
-- **(f) Final clean-tree regression at release commit** — после fix/decision по **D-01/OI-11** и **D-02/OI-13** (combined proposal: imem 330/330, `bpu_smc_btb*` PASS): **55/55** (или **58/58** с 3 SMC-регрессиями; прототип `bpu_smc_rvc_p1` не интегрировать), 56/56, dmem **330/348**, imem **330/348**, 52/52 config, coverage merge (**69/72 прогонов**; combined base **704/962**, 138/120; с рекомендованным `q0|h1` special-прогоном **705/962**; 2 contract-бина — directed или waivers 140/118; M5 re-run), formal + contract block, codecov **111/112**, X-sweep **61/64**; записать tree hash. Lead.
+- **(f) Final clean-tree regression at release commit** — после fix/decision по **D-01/OI-11** и **D-02/OI-13** (combined proposal: imem 330/330, `bpu_smc_btb*` PASS): **55/55** (или **58/58** с 3 SMC-регрессиями; прототип `bpu_smc_rvc_p1` не интегрировать), 56/56, dmem **330/330** (55-set) / **348/348** (58-set), imem **330/330** / **348/348**, 52/52 config, coverage merge (**69/72 прогонов**; combined base **704/962**, 138/120; с рекомендованным `q0|h1` special-прогоном **705/962**; 2 contract-бина — directed или waivers 140/118; M5 re-run), formal + contract block, codecov **111/112**, X-sweep **61/64**; записать tree hash. Lead.
 - **(g) Report review** — review отчёта/checklist, устранить §5.5, обновить OI-05, закоммитить и
   заbaseline-ить документы. Lead + reviewers.
 
