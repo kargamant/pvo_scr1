@@ -32,6 +32,7 @@ superseded `8dd7e73`, в main не входит).
 | `integrated_c31.patch` | **АКТУАЛЬНЫЙ полный owner-пакет для C31-baseline**: 23 файла (combined RTL/formal/model + 3 SMC + recovery + special/scripts; `run_x4.sh` счётчики 69-run); `git apply --check` OK на `0e5f86b`; sha256 `1e4b808a…`; optional `-a`: 78/78 → 710/962/86.0599/CG-10 44/136/114 remaining/86.17% |
 | `INTEGRATED_C31.md` | **end-to-end валидация полного пакета на C31-baseline (`0e5f86b`): 62 теста / 77 прогонов / 67 уникальных hex / 707/962 / 85.8847 / 138/117 / 85.80%**, L2 **62/62**, imem **372/372**, dmem **372/372**, ISA 56/56, core **77/77**, X **69/69** (+L1 130/0), matrix **52/52** (CFG-01/02/09/12 **62/62**, CFG-13 **30/30**, CFG-15 37×6/6), CG-09 **13/13 → 31/34**, codecov **118/118** (fixed-RTL+C31 totals: BPU 95.45/95.24/92.86/50.16, IFU 94.57/93.79/90.35/74.73, EXU 91.21/88.00/82.11/76.83, scope 93.39/91.99/87.12/64.99), formal leaf/EXU/IFU PASSED, M5 fixed-RTL без изменений; optional `-a` **78/78 → 710/962 = 73.80%, Score 86.0599, CG-10 44/136, remaining 114, adjusted 86.17%** (68 hex) |
 | `C31.md`, `c31.patch` | **P2 C31/OI-03 interrupts — Integrated in baseline (data commit `6382ef0`; docs `8dd7e73`):** ISS IRQ model + 3 теста `bpu_irq_soft/ext/timer` (RVI, direct `mtvec`, IPIC line0 для ext); `c31.patch` 7 файлов (sha256 `3117082f…`); применён к `89154fe`; full re-baseline 58 тестов/72 прогона: L2 58/58, ISA 56/56, imem 345/348, dmem 348/348, X 64/64, CFG 52/52 (CFG-13 28/28), CG-09 31/34, codecov 114/114, core 72/72 → 707/962/85.8847 (+0 бинов); combined fixed RTL L2 3/3 PASS (ранее); IPIC/timing caveat — см. `C31.md`/`C31INT_REPORT.md` |
+| `B10.md`, `b10.patch` | **P2 B10/TP-063/F-026 trace capture + L1 replay — validated proposal (НЕ интегрирован):** core `+BP_TRACE` capture leaf-портов `PIFU.i_bht/i_btb/i_ibtb/i_ras/i_bpred` + table dump; L1 `bp_trace_replay` (outputs vs core, DUT vs RM-01 scoreboard, tables vs core, negative controls); `b10.patch` 5 файлов, +968/−1, sha256 `77c06363…`, apply-check `137e89a`; replay PASS (callret 622 cycles/5927 output checks/8068 scoreboard/2604+2604 table checks, 0 mismatches), negative controls FAIL rc=1; full all-on only, +0 bins; RTL не изменён |
 | `D01_FIX.md`, `D02_FIX.md`, `SMC_FINDINGS.md`, `COMBINED.md`, `RECOVERY.md` | отчёты с результатами, ограничениями и решениями owner |
 
 ## Как применить (для owner, НЕ в main baseline автоматически)
@@ -46,7 +47,7 @@ git apply scr1/bpd_docs/proposals/integrated_c31.patch   # 62 теста / 77 п
 ```
 
 Порядок применения/валидации, ожидаемые числа и открытые решения — в `COMBINED.md`,
-`RECOVERY.md`, `INTEGRATED.md`, `INTEGRATED_C31.md`. **Рекомендованный полный пакет для текущего
+`RECOVERY.md`, `INTEGRATED.md`, `INTEGRATED_C31.md`, `B10.md`. **B10 trace replay:** validated proposal (`b10.patch`, не интегрирован; TB/tests only; full all-on; +0 bins; интеграция/scope decision owner). **Рекомендованный полный пакет для текущего
 C31-baseline — `integrated_c31.patch`: 62 теста / 77 прогонов, 707/962, 85.8847, 138/117,
 85.80%** (L2 62/62, imem 372/372, dmem 372/372, X 69/69, matrix 52/52/CFG-13 30/30, CG-09
 31/34, codecov 118/118; проверен end-to-end, `INTEGRATED_C31.md`; M5 fixed-RTL PASS: `lfsr`

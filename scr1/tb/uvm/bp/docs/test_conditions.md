@@ -176,3 +176,17 @@ sweep 6×53 = **318/318 PASS** (dmem; 6 паттернов). После цикл
 `late×clean` структурно недостижим — см. proposed waiver), `+IMEM_STALL=<hex>` / `+DMEM_STALL=<hex>`
 (паттерны wait-state AHB-модели), `+SB_ALLOW_DUT_TRAP` (negative-тесты, где упрощённый
 ISS не моделирует исключение; проверяется trap tail до `SIM_EXIT` и `a0==0`).
+
+
+## B10 trace capture / replay proposal (не интегрирован; `proposals/b10.patch`, `B10.md`)
+
+Core `+BP_TRACE=<file>` (opt-in, full all-on `TB_BP_CORE_SVA_FULL`/CFG-01) пишет trace v1 leaf-портов
+`PIFU.i_bht/i_btb/i_ibtb/i_ras/i_bpred` + финальные таблицы (BHT 1024/BTB 256/IBTB 64/RAS 4); L1
+`UVM_TESTNAME=bp_trace_replay +BP_TRACE=<file>` (сборка с `bp_trace_pkg.sv` в `run.sh`) сверяет outputs
+с core DUT (4-state `!==`), DUT vs RM-01 scoreboard и таблицы DUT/RM-01 с core dump; negative control
+`+BP_TRACE_MUTATE=output|table_bht|table_btb|table_ibtb|table_ras` или `b10_mutate_trace.py` → FAIL rc=1.
+Результаты: callret 622 цикла → 5927 output checks/0 mism, scoreboard 8068/0, tables 2604+2604/0;
+`bpu_ras`/`bpu_ibtb`/`bpu_wrong_path_ras`/`bpu_trap`/`bpu_print` PASS; L1 8/8 и core 6/6 регрессия PASS.
+Ограничения: full all-on only; X-входы санитизируются в 0, core-X-выходы маскируются; mid/late reset с
+`+BP_TRACE` не проверялись; leaf-блоки/таблицы (не IFU control/архитектурный поток); trace ~1,7 КБ/цикл,
+в патч не включён; +0 бинов, core 58/72 не меняется.

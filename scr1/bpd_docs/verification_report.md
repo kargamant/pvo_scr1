@@ -111,7 +111,7 @@ safe-class BTB steer не подавляется при входе в слово
 следующий fetch уходит на цель low-half ветви вместо слова `0x2004`, high-half RVI
 собирается из чужого слова (§4.3, §4.6.4, §5.1); новые `bpu_straddle_pair`/`bpu_misfetch_q4`
 проходят все 6, affected tests = `bpu_overlap_rvi` only; не waiver, RTL baseline не
-исправлялся — design-owner fix/decision; **C31/OI-03 интегрирован в baseline (P2; 58 тестов/72 прогона; OI-03 closed)**; остаются B10 (trace
+исправлялся — design-owner fix/decision; **C31/OI-03 интегрирован в baseline (P2; 58 тестов/72 прогона; OI-03 closed)**; остаются B10 (trace replay, validated proposal `proposals/b10.patch`, не интегрирован),
 replay, P2), формальный 4-state (FV-012) и RAS flush — A-05/OI-09.
 (5) **M5:** claims `bpd_docs/` (Embench −5.38/−6.32%, 87.9%, BHT4096 −2.9%, CoreMark/кремний)
 **не воспроизводились и не подтверждены**; P06/P07 out/deferred; P09 full deferred; CG-10
@@ -138,7 +138,7 @@ L4 formal, L5 performance, L6 config.
 
 **Out of scope:** синтез/STA/area/power; кремний/плата; CoreMark и Embench (A-10/OI-01);
 прерывания **C31/OI-03 интегрирован в baseline (P2, closed)** — SIM soft/ext IRQ + timer mtimecmp pending + IPIC line0 в ISS/TB и 3 теста `bpu_irq_soft/ext/timer` (baseline 58 тестов/72 прогона; IPIC/timing caveat — §5.1); `SCR1_NO_DEC_STAGE`/F18 (A-02/OI-02, CFG-16); gshare (A-09);
-полная формальная проверка RV32IMC; B10 trace replay (P2); P06/P07; полный P09.
+полная формальная проверка RV32IMC; B10 trace replay (P2; validated proposal `proposals/b10.patch`, не интегрирован); P06/P07; полный P09.
 
 ### 2.2 Baseline and hygiene
 
@@ -373,7 +373,7 @@ dmem wait-state; `+IMEM_STALL` — I-side wait-state после TB `imem_hready`
 `bpu_stress` исключён; 54 plain + 10 special), 117 007 instr, 145 099 cycles, 1 437 492
 X-check, X-монитор `xfail=0`, агрегаты §4.6.1; формальный 4-state остаётся открыт —
 [`x4_xcheck.md`](x4_xcheck.md); исторически 59/59). **C31/OI-03 интегрирован/закрыт**
-(baseline 58 тестов/72 прогона; §5.1). Остаются B10 (trace replay, P2, не реализован),
+(baseline 58 тестов/72 прогона; §5.1). Остаются B10 (trace replay, P2; validated proposal `proposals/b10.patch`, не интегрирован),
 формальный 4-state X (FV-012), RAS flush — принятое
 ограничение A-05/OI-09 (`ras_flush=0`, wrong-path push/pop не откатываются; архитектурная
 корректность подтверждена, качество возвратов характеризуется; flush/restore — future
@@ -1041,6 +1041,45 @@ IRQ generation в baseline.
   `c715c9a`); core/X на combined с C31 не перезапускались.
 - **Не проверено / опционально:** full package на C31-baseline **проверен**: default `integrated_c31.patch` → **62 теста / 77 прогонов, L2 62/62, imem 372/372, dmem 372/372, X 69/69, CFG-13 30/30, codecov 118/118, coverage 707/962**; опционально `-a` (`wl_stress`) → **78/78 PASS, 68 hex, 710/962 = 73.80%, Score 86.0599, CG-10 44/136, remaining 114, adjusted 86.17%** (`/tmp/int2_cov_a.log`, `INTEGRATED_C31.md` addendum); **off-union CG-10 не перезапускался** (исторические 59/136). C31-baseline без пакета: 72 прогона (default 41/136); `-a` на baseline не перезапускался (ожидаемо 73 → 44/136); off-union 59/136 = `-a` 73 on + 8 off, off-only 25/136, default 72 on + 8 off = 57/136 — исторические. Минимальный 56/71 (combined+recovery без SMC) и pre-C31 full 59/74 — historical; combined 55/58-set числа — historical относительно 55 baseline.
 
+#### B10/TP-063/F-026 — trace capture + L1 replay proposal (validated, не интегрирован)
+
+`proposals/b10.patch` (5 файлов: core `tb_top.sv` capture, new `bp_trace_pkg.sv`, `tb_bp_top`
+import, `run.sh`, `b10_mutate_trace.py`; +968/−1; sha256 `77c06363…`; `git apply --check` OK на
+`137e89a`), `proposals/B10.md`; worktree `/home/toast/pvo_b10`. **RTL `scr1/src/**` и main
+baseline/тесты не изменены** (полный baseline 58/72 и пакет 62/77 не затронуты). **Capture:**
+opt-in `+BP_TRACE=<file>` под `TB_BP_CORE_SVA_FULL` (full all-on CFG-01) пишет pre-edge
+update-входы/`rst_n` и post-edge query-входы/выходы leaf-портов `PIFU.i_bht/i_btb/i_ibtb/i_ras/
+i_bpred` на каждом posedge + финальный дамп таблиц (BHT 1024, BTB 256, IBTB 64, RAS 4); trace v1
+token-oriented (32-бит бинарные токены, 4-state X/Z бит-точно; 3 `#`-строки заголовка, `C`/`T`/`E`;
+~1,7 КБ/цикл); без `+BP_TRACE` поведение/покрытие/такты идентичны baseline. **L1
+`bp_trace_replay`** (`+BP_TRACE=<file>`): парсит trace, подаёт входы через существующий L1
+env (`bp_cycle` → leaf DUT + RM-01 scoreboard) и сравнивает (a) 17 выходных полей/цикл с core DUT
+(4-state `!==`), (b) DUT vs RM-01 (штатный scoreboard, каждый цикл + финальные таблицы), (c)
+финальные таблицы L1 DUT и RM-01 с core dump; `PASS` только при `aligned=1` и нулевых ошибках
+всех каналов; **negative control** `+BP_TRACE_MUTATE=output|table_bht|table_btb|table_ibtb|
+table_ras` (или внешний `b10_mutate_trace.py`) даёт FAIL rc=1 с mismatch. **Результаты:**
+core capture PASS на 6 программах (`bpu_callret_kinds` 622 цикла/1 033 408 B, valid BHT/BTB/
+IBTB/RAS 7/27/35/0, BHT upd 9, BTB upd 28, IBTB upd 63, RAS push 35/pop 29, BTFN taken 34;
+`bpu_ras` 195, `bpu_ibtb` 188, `bpu_wrong_path_ras` 92, `bpu_trap`, `bpu_print`); replay PASS:
+callret outputs **5927 checks/0 mism**, inputs 16172 matched fields, scoreboard **8068/0**, tables
+**1348 entries/2604+2604 checks/0**; ras 1837/0, 4192/0, 2446+2446/0; ibtb 1782/0, 4153/0,
+2420+2420/0; wrong_path_ras 828/0, 3209/0, 2409+2409/0; negative controls все rc=1/FAIL
+(`output` out_err=1; `table_*` tab_err=1 и rm_tab_err=1; внешняя мутация output/table_btb — rc=1).
+**Регрессия:** L1 8/8 PASS (`bp_smoke`, directed loop/pattern/callret/alias/reset, random SEED=1
+CYCLES=400, stress SEED=7 CYCLES=1000, 0 SVA); core 6/6 без trace (`bpu_callret_kinds`,
+`bpu_safe`, `bpu_trap`, `bpu_fencei`, `bpu_overlap_rvi`, `bpu_irq_soft`, covered_bins/cycles/
+instret идентичны baseline-логам); trace-on vs trace-off (`bpu_callret_kinds`, `bpu_trap`) —
+идентичные покрытие/такты/инструкции. **Ограничения:** full all-on CFG-01 only; X-входы
+канонизируются в 0 (только `vd=0`/невалидный индекс/reset), core-X-выходы маскируются (не
+X-robustness; покрыто C29/x4); mid/late-reset с `+BP_TRACE` не комбинировались; проверяются
+leaf-блоки/таблицы (не IFU control path/архитектурный поток); trace v1 plain text, длинные
+stress-программы дают большие файлы; trace-файлы в патч не включены (fixture/скрипт —
+рекомендация для интеграции); L1 +1 тест, core 58/72 не меняется, ожидается **+0 бинов**.
+**Интеграция:** `b10.patch` (TB/tests only) + обновить B10/TP-063/F-026 на Implemented/verified
+(плюс canonical trace fixture/CI negative control — опционально); **B10/TP-063 — validated
+proposal, не интегрирован** (P2; интеграция/scope decision owner); D-01/OI-11 и D-02/OI-13
+остаются OPEN; C31/OI-03 закрыт.
+
 ### 5.2 Исследованные и отклонённые находки (triage)
 
 | Находка | Классификация / доказательство |
@@ -1083,7 +1122,7 @@ IRQ generation в baseline.
 | Formal | FV-010/FV-016/F-009/F-018/F-019 EXU bounded PASS (covers 32/32, mut 7/7; не unbounded); IFU FV-007/008/009/011/014 bounded d6..10 (covers 17/17, mut 2/2; FV-014 расширено); default sizes не доказаны; FV-016 coherent learning + limitation (не закрыт, owner decision); FV-014 unbounded/GSHARE; FV-009 composition; 4-state; A-env-1..7/A-exu-1..5 не утверждены | Уверенность в training/EXU/steer-классах повышена (bounded), но параметрическая/неограниченная корректность, 4-state и FV-016 limitation остаются ограничены |
 | Functional / code coverage | 707/962 (73.49%), adjusted 85.80%; 138 proposed, 117 remaining; CG-09 config-matrix merged 31/34 (3 structural proposed waivers, default-run 12/34); CG-10 41/136 (`-a` 44/136; off-union 59/136 = `-a` 73 on + 8 off, off-only 25/136, default 72 on + 8 off = 57/136); codecov 114/114 (58 BPU + 56 ISA), toggle BPU 49.70%, IFU 74.71%, EXU 76.81%, scope 64.78%; FSM/MC-DC не измерены; exclusions не утверждены | Полнота сценариев и структурная полнота не подтверждены; M2/M6 не закрыты |
 | I-side wait-state / A-028 / A-035 | TB `imem_hready` fix (`1d5d84d`); L2 dmem **348/348** (6×58) + **imem 345/348 full 6×58** (57/58 тестов × 6 = 342/342; `bpu_overlap_rvi` FAIL 3/6: `55555555`, `AAAAAAAA`, `00000000` — **D-01/OI-11**, baseline RTL, §5.1; новые тесты проходят все 6, affected only `bpu_overlap_rvi`); core `+IMEM_STALL` PASS, A-028 `req_no_ack>0` (`bpu_safe` 473, `bpu_ras` 136/124, burst 14604), fails=0; **A-028 hold-ветка exercised**; **A-035 directed gap закрыт** (`bpu_rvclo_odd`, `A035[unaligned]=1`) | **Открыто:** D-01/OI-11 (S2, подтверждённый дефект baseline RTL; design-owner fix/decision; не waiver); остальное закрыто (TB-фикс, default FFFFFFFF бит-эквивалентен); formal 4-state open |
-| Trace replay / models / interrupts | B10 (P2) не реализован; TP-063/TP-064 не закрыты; RM-02 offline не перезапускалась; **C31/OI-03 интегрирован (P2 closed)** — SIM soft/ext IRQ + timer mtimecmp pending + IPIC line0 в ISS/TB и 3 теста; baseline-окружение генерирует прерывания через SIM/timer MMIO; IPIC line0 и store→IRQ timing caveat (§5.1) | Нет trace-driven подтверждения RM-01; IRQ-редирект проверен для soft/ext/timer (P2 closed) |
+| Trace replay / models / interrupts | B10 (P2) — validated proposal (`proposals/b10.patch`, `B10.md`, не интегрирован): core `+BP_TRACE` + L1 `bp_trace_replay`, replay PASS, negative controls FAIL; TP-063 covered proposal, TP-064 не закрыт; RM-02 offline не перезапускалась; **C31/OI-03 интегрирован (P2 closed)** — SIM soft/ext IRQ + timer mtimecmp pending + IPIC line0 в ISS/TB и 3 теста; baseline-окружение генерирует прерывания через SIM/timer MMIO; IPIC line0 и store→IRQ timing caveat (§5.1) | Нет trace-driven подтверждения RM-01; IRQ-редирект проверен для soft/ext/timer (P2 closed) |
 | Performance | Claims `bpd_docs/` не воспроизводились; P06/P07 out/deferred; P09 full deferred; CFG-12 queue2 (waiver pending); `bpu_stress` не влезает в core UVM 500 µs | Числа M5 — только in-scope micro/synthetic |
 | Config / L2 / scope | CFG-14 выполнен (4-state all-on, **64/64**, X-монитор; 57/58 тестов, `bpu_stress` исключён); CFG-15 6 directed; CG-09 config-matrix merged 31/34 (3 structural proposed waivers; default-run 12/34); F18 excluded; L2 `FULL_TRAPS=0` — legacy envelope; UVM core scoreboard — legacy DPI-ISS; gshare (A-09), CoreMark/Embench (A-10), silicon/FPGA — вне объёма | Формальный 4-state; нет полного 55/ISA на всех комбинациях/размерах; L2 full-trap — эталон |
 
@@ -1127,7 +1166,7 @@ IRQ generation в baseline.
 | F-021 IFU integration | B06/B08; C05; C27 dmem 348/348 + imem 345/348 (`bpu_overlap_rvi` 3/6; новые тесты проходят все 6); `run_x4.sh` | 08 | A-013/014/021/022; FV-011 | V* (CG-08 rem 1; FV bounded; **D-01/OI-11** baseline RTL OPEN — imem 345/348; §5.1) |
 | F-022 reset/init | B01/B09; C32; `bpu_reset_*`; `+LATE_RESET_AT_END`; `run_x4.sh`; CG-11 | 11 | A-001..004; FV-012 | V (C29/CFG-14 sim closed; CG-11 0 rem при 5 waivers; FV 4-state partial) |
 | F-023 config/params | 52/52 configs (58-test set); 37 combos; CFG-13 28/28; RAS8; CG-09 13 configs; CFG-14 4-state 64/64 | 09 | — (matrix) | P (CG-09 31/34 matrix, 3 structural proposed; CFG-14 sim executed; F18 excl.) |
-| F-024/026 non-interference / observability | L2 58/58 + 56/56 + memory; M5 on/off identical; B10 not implemented; A-030 TB counters | — / 10 | A-026/030 | V / P (B10 P2) |
+| F-024/026 non-interference / observability | L2 58/58 + 56/56 + memory; M5 on/off identical; B10 validated proposal (`proposals/b10.patch`, не интегрирован): trace capture + L1 replay PASS, negative controls FAIL; A-030 TB counters | — / 10 | A-026/030 | V / P (B10 P2 validated proposal) |
 | F-025 performance | P01–P05/P08/stress; CFG-09/10/11/12 sweep | 10 | A-030 | V* in-scope (P06/P07 out; P09 partial; claims unconfirmed) |
 | F-027 IBTB | B13 (leaf + `bpu_ibtb`/`bpu_indirect`); C07/C12 | 02/05/13 | A-031/032/033; FV-013 | V |
 
@@ -1137,7 +1176,7 @@ IRQ generation в baseline.
 |---|---|---|
 | B01–B04, B07, B09 | L1 (`bp_smoke`, `bp_loop/pattern/callret/alias/reset_directed`) | PASS, 0 mismatches, SVA 0; B01 2 568, B02–B04/B07/B09 — [`bp_tests.md`](../tb/uvm/bp/docs/tb/bp_tests.md) |
 | B05, B06, B08, B13–B16 | core harness (CO-01) over `bpu_safe`, `bpu_btb_alias`, `bpu_entered_high`, `bpu_straddle`, `bpu_rvclo`, `bpu_midword`, `bpu_rvc_loop`, `bpu_alias_loop`, `bpu_misfetch`, `bpu_ibtb`, `bpu_indirect`, `bpu_rand*`, `bpu_rvclo_odd`, `bpu_misfetch_rvi`, `bpu_alias_mix`, `bpu_straddle_pair`, `bpu_misfetch_q4`; B13 также leaf IBTB | PASS (L2 58/58; core UVM 72/72, 0 mismatches); [`verification_plan.md`](verification_plan.md) §4.3 |
-| B10 `bp_trace_replay` | offline replay (P2) | **NOT IMPLEMENTED** |
+| B10 `bp_trace_replay` | offline replay (P2) | **Validated proposal (`proposals/b10.patch`, `B10.md`; не интегрирован):** core `+BP_TRACE` capture leaf-портов + L1 `bp_trace_replay` (outputs vs core, DUT vs RM-01 scoreboard, tables vs core; negative controls FAIL); full all-on CFG-01; +0 bins; L1 +1 тест |
 | B11 `bp_random_test` | L1 | PASS: SEED=1..4 × 1000 циклов |
 | B12 `bp_stress_test` | L1 | PASS: 20k — 249 507 проверок; **1M — 12 355 091 проверка, 184 с** |
 
@@ -1179,7 +1218,7 @@ IRQ generation в baseline.
 |---|---|---|
 | M1 Plan & environment | **MET** | L1/L2/core UVM, RM-01/ISS, SVA, coverage model, formal harness |
 | M2 Block-level closure | **OPEN** | coverage **707/962 (73.49%)**, adjusted **85.80%**; 138 proposed waivers не одобрены; **117 remaining**; CG-01..07/11..13 ≥95% при waivers (CG-02/03 100%, **CG-04 98.5%**, **CG-06 99.0%**); <95%: CG-09 default-run 38.7% (config-matrix 31/34, 31/31 при 3 waivers); CG-10 30.1% (вне M2/M5; `-a` 44/136; off-union 59/136 = `-a` 73 on + 8 off, off-only 25/136, default 72 on + 8 off = 57/136); цикл 6 закрыл 3 бина; 3 remaining-кандидата в waiver (не proposed) |
-| M3 Core-level functional closure | **PARTIAL** | **58/58** + 56/56 + dmem **348/348** + **imem 345/348** full 6×58 (`bpu_overlap_rvi` 3/6 FAIL — **D-01/OI-11**, baseline RTL; проверенный proposal фикса не применён, §5.1; новые тесты проходят все 6, affected only overlap) + 46+12 + A-016 + A-035 + A-028 + B12 1M + C29/CFG-14 (**64/64**, 4-state sim); остаются **D-01/OI-11**, **D-02/OI-13 (SMC stale BTB)**, B10/формальный 4-state/RAS (C31/OI-03 интегрирован/закрыт) |
+| M3 Core-level functional closure | **PARTIAL** | **58/58** + 56/56 + dmem **348/348** + **imem 345/348** full 6×58 (`bpu_overlap_rvi` 3/6 FAIL — **D-01/OI-11**, baseline RTL; проверенный proposal фикса не применён, §5.1; новые тесты проходят все 6, affected only overlap) + 46+12 + A-016 + A-035 + A-028 + B12 1M + C29/CFG-14 (**64/64**, 4-state sim); остаются **D-01/OI-11**, **D-02/OI-13 (SMC stale BTB)**, B10 (validated proposal `proposals/b10.patch`, не интегрирован)/формальный 4-state/RAS (C31/OI-03 интегрирован/закрыт) |
 | M4 Formal closure | **OPEN** | leaf FV proven; IFU bounded d6..10, covers 17/17, mut 2/2; FV-010/FV-016/FV-009/F-018/F-019 EXU bounded d4/5, covers 32/32, mut 7/7; FV-016 coherent learning + limitation (не закрыт, owner decision); default sizes/4-state/FV-014 unbounded/assumptions open |
 | M5 Performance closure | **MET (in-scope)** | P01–P05/P08/stress; CG-10 41/136 (`-a` 44/136; off-union 59/136 = `-a` 73 on + 8 off, off-only 25/136, default 72 on + 8 off = 57/136); CFG-12 waiver pending; claims unconfirmed; P06/P07 out, P09 partial |
 | M6 Coverage closure | **PARTIAL** | C31-baseline re-run на 58-тестовом наборе (data commit `6382ef0`): config matrix **52/52 конфигурации**, CFG-01/02/09/12 **58/58**, CFG-13 **28/28**, CFG-15 6/6×37; CG-09 **31/34** config-matrix (13/13 PASS; 3 structural proposed waivers, not approved; default-run 12/34); codecov **114/114** (58 BPU + 56 ISA), targets not met (toggle BPU 49.70, IFU 74.71, EXU 76.81, scope 64.78); full package на C31-baseline: matrix 52/52 (CFG 62/62, CFG-13 30/30), CG-09 31/34, codecov 118/118 (BPU 95.45/95.24/92.86/50.16, IFU 94.57/93.79/90.35/74.73, EXU 91.21/88.00/82.11/76.83, scope 93.39/91.99/87.12/64.99), coverage 77/77 → 707/962; FSM/MC-DC не измерены; waivers not approved; CFG-14 4-state **64/64** executed |
@@ -1222,7 +1261,7 @@ IRQ generation в baseline.
 - **(d) M6 disposition** — §5.3 targets (toggle/IFU/EXU) или versioned exclusions; FSM (xsim `-cc`)
   и MC/DC; CG-09 31/34 config-matrix (approve 3 structural waivers — guarded taps/off-конфиги
   уже закрыты); CFG-14. Lead + L1/L2 + design owner.
-- **(e) M3 closure** — **D-01/OI-11** (baseline RTL safe-steer at high-half entry): проверенный proposal фикса (`scr1/bpd_docs/proposals/d01fix.patch`, §5.1; не применён) — owner принимает RTL fix + **contract change** (safe & `~entered_high`; RM/A-012/A-037/FV-007/FV-014) + **coverage re-baseline** (combined с D-02 A + recovery: **707/962**, 138/117, adjusted 85.80%; full integrated на C31-baseline: **62 теста/77 прогонов**, 85.8847, imem 372/372, dmem 372/372, core 77/77, X 69/69, matrix 52/52 (CFG-13 30/30), codecov 118/118; optional `-a` 78/78 → 710/962/86.0599/CG-10 44/136/114/86.17%; pre-C31 full 59/74 и минимальный 56/71 — historical; `bpu_steer_rvc_misfetch` + special `q0|h1`; 55-set без recovery — 704/962/138/120; M5 fixed-RTL: `lfsr` 51598, `mix` 26049, `stress` 352611, P01–P05 −20.67%, +stress −24.60%; `performance.md` §4a; при принятии заменить §4/claims) + полный re-run, **или** решение/waiver владельца; **D-02/OI-13** (SMC + `fence.i` stale BTB target): проверенный proposal фикса A (`scr1/bpd_docs/proposals/D02_FIX.md`, §5.1; не применён) — owner принимает **flush/invalidate BTB на `fence.i`** (RTL + обязательное обновление UVM-модели `btb_flush` + формальные harness + опциональные регрессии `bpu_smc_btb*`; combined с D-01 + recovery: 56 тестов/71 прогон, 707/962/85.8847/138/117/85.80%, imem 336/336, core 71/71; 58-set (+3 SMC) 58/58, imem 348/348, core 72/72, X 64/64, coverage 704/962; прототип `bpu_smc_rvc_p1` не интегрировать) **или** **EXU target compare** (закрывает и FV-016 limitation), **или** решение/waiver по SMC scope/severity (S1 если SMC продукт); C31/OI-03 **интегрирован/закрыт** (baseline 58 тестов/72 прогона), B10 (P2), формальный 4-state (FV-012), RAS flush — закрыть; C29/CFG-14/I-side/A-028/A-035 закрыты (симуляция) **или** scope decision/waiver; A-05/OI-09 — documented limitation. L2 engineer + lead.
+- **(e) M3 closure** — **D-01/OI-11** (baseline RTL safe-steer at high-half entry): проверенный proposal фикса (`scr1/bpd_docs/proposals/d01fix.patch`, §5.1; не применён) — owner принимает RTL fix + **contract change** (safe & `~entered_high`; RM/A-012/A-037/FV-007/FV-014) + **coverage re-baseline** (combined с D-02 A + recovery: **707/962**, 138/117, adjusted 85.80%; full integrated на C31-baseline: **62 теста/77 прогонов**, 85.8847, imem 372/372, dmem 372/372, core 77/77, X 69/69, matrix 52/52 (CFG-13 30/30), codecov 118/118; optional `-a` 78/78 → 710/962/86.0599/CG-10 44/136/114/86.17%; pre-C31 full 59/74 и минимальный 56/71 — historical; `bpu_steer_rvc_misfetch` + special `q0|h1`; 55-set без recovery — 704/962/138/120; M5 fixed-RTL: `lfsr` 51598, `mix` 26049, `stress` 352611, P01–P05 −20.67%, +stress −24.60%; `performance.md` §4a; при принятии заменить §4/claims) + полный re-run, **или** решение/waiver владельца; **D-02/OI-13** (SMC + `fence.i` stale BTB target): проверенный proposal фикса A (`scr1/bpd_docs/proposals/D02_FIX.md`, §5.1; не применён) — owner принимает **flush/invalidate BTB на `fence.i`** (RTL + обязательное обновление UVM-модели `btb_flush` + формальные harness + опциональные регрессии `bpu_smc_btb*`; combined с D-01 + recovery: 56 тестов/71 прогон, 707/962/85.8847/138/117/85.80%, imem 336/336, core 71/71; 58-set (+3 SMC) 58/58, imem 348/348, core 72/72, X 64/64, coverage 704/962; прототип `bpu_smc_rvc_p1` не интегрировать) **или** **EXU target compare** (закрывает и FV-016 limitation), **или** решение/waiver по SMC scope/severity (S1 если SMC продукт); C31/OI-03 **интегрирован/закрыт** (baseline 58 тестов/72 прогона), B10 (P2; validated proposal `proposals/b10.patch`, не интегрирован — интегрировать/scope decision), формальный 4-state (FV-012), RAS flush — закрыть; C29/CFG-14/I-side/A-028/A-035 закрыты (симуляция) **или** scope decision/waiver; A-05/OI-09 — documented limitation. L2 engineer + lead.
 - **(f) Final clean-tree regression at release commit** — после fix/decision по **D-01/OI-11** и **D-02/OI-13** (full integrated package на C31-baseline: imem **372/372**, `bpu_smc_btb*` PASS, `bpu_steer_rvc_misfetch`): **62/62** (pre-C31 full 59/59 и минимальный 56/56 — historical; прототип `bpu_smc_rvc_p1` не интегрировать), 56/56, dmem **372/372**, imem **372/372**, 52/52 config (**62/62**; CFG-13 **30/30**), coverage merge (**77 прогонов** default, **707/962**, 138/117, adjusted 85.80%; optional `-a` **78** → **710/962 = 73.80%**, Score **86.0599**, CG-10 44/136, remaining 114, adjusted 86.17%; 55-set без recovery — 704/962/138/120), formal + contract block, codecov **118/118** (62 BPU + 56 ISA), X-sweep **69/69** (+L1 130/0), M5 fixed-RTL (`lfsr` 51598, `mix` 26049, `stress` 352611; P01–P05 −20.67%, +stress −24.60%; `performance.md` §4a; при принятии заменить §4/claims); записать tree hash. Lead.
 - **(g) Report review** — review отчёта/checklist, устранить §5.5, обновить OI-05, закоммитить и
   заbaseline-ить документы. Lead + reviewers.
@@ -1236,7 +1275,7 @@ IRQ generation в baseline.
 | R1 | Functional coverage не закрыт; 138 waivers не одобрены (M2) | В / В | Sign-off необоснован; приоритет 1 — approve/close 138 + **117 remaining** или change order; не выдавать 85.80% adjusted за 100%; 3 remaining-кандидата в waiver (не proposed; D-02/SMC: `rvc×p1` — прототип не интегрирован, зависит от stale BTB; `halfword` SMC не снимает; `imem` timing invariant) |
 | R2 | Formal-пробелы: default sizes, bounded IFU/EXU, 4-state, FV-016 limitation, FV-014 unbounded, assumptions | С / В | FV-014 расширено (covers 17/17, mut 2/2); FV-010/FV-016/EXU-side bounded (covers 32/32, mut 7/7); FV-016 coherent learning доказано, limitation/owner decision остаётся и **эмпирически подтверждён D-02 (SMC)**; параметрическая/неограниченная корректность и 4-state не доказаны; приоритет 2 — параметрический аргумент + 4-state + owner decision FV-016/D-02 + утверждение assumptions |
 | R3 | Code coverage: toggle 49.70%, IFU/EXU ниже целей, FSM/MC-DC нет | В / С | Структурная полнота не подтверждена; приоритет 3 — exclusions + xsim FSM/MC-DC или waiver |
-| R4 | M3-остатки: формальный 4-state (C29 sim закрыт), trace replay (B10), RAS flush; **D-01/OI-11 (`bpu_overlap_rvi` 3/6 imem FAIL)**; **D-02/OI-13 (SMC + fence.i stale BTB target)**; C31/OI-03 интегрирован/закрыт | С–В / В | X-устойчивость проверена в 4-state симуляции (X-injection, 64/64, xfail=0); формальный 4-state не проверен; IRQ закрыт симуляцией (C31: L2/core/X/CFG/codecov); D-01 — подтверждённый baseline RTL дефект, проверенный proposal фикса (не применён); D-02 — подтверждённый baseline RTL дефект (design-owner fix/decision, R12); новые тесты D-01 не затрагивают (проходят все 6); scope decision по P2 (B10) |
+| R4 | M3-остатки: формальный 4-state (C29 sim закрыт), trace replay (B10 validated proposal `proposals/b10.patch`, не интегрирован), RAS flush; **D-01/OI-11 (`bpu_overlap_rvi` 3/6 imem FAIL)**; **D-02/OI-13 (SMC + fence.i stale BTB target)**; C31/OI-03 интегрирован/закрыт | С–В / В | X-устойчивость проверена в 4-state симуляции (X-injection, 64/64, xfail=0); формальный 4-state не проверен; IRQ закрыт симуляцией (C31: L2/core/X/CFG/codecov); D-01 — подтверждённый baseline RTL дефект, проверенный proposal фикса (не применён); D-02 — подтверждённый baseline RTL дефект (design-owner fix/decision, R12); новые тесты D-01 не затрагивают (проходят все 6); scope decision по P2 (B10 validated proposal `proposals/b10.patch`; интегрировать/решение owner) |
 | R5 | Claims не воспроизведены; CFG-12 queue2; P09 partial | В / С | Не ссылаться на Embench/CoreMark/87.9%/BHT4096 как на подтверждённые; приоритет 5 — CFG-12 decision; отделить reference targets |
 | R6 | Config scope: CFG-14 выполнен (64/64, 57/58 тестов), CFG-15 6 directed, CG-09 31/34 config-matrix (3 structural waivers proposed) | С / С | Остаточный риск для не-дефолтных конфигураций; approve CG-09 waivers; CFG-15 6 directed residual |
 | R7 | Baseline/release hygiene: результаты на разных коммитах; отчёт/checklist добавлены после data-коммита | С / С | Приоритет 6 — release commit + clean-tree regression (f); OI-05/OI-10 обновлены; отчёт/checklist в M7-коммите |

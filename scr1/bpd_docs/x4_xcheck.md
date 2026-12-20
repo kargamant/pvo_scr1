@@ -345,7 +345,7 @@ X-sweep покрывает 57 из 58 hex (`bpu_stress` исключён). Дл�
 | **CFG-14** (4-state X run, all on) | **Закрыто для all-on 4-state прогона + X-монитора**: **64/64 PASS (57/58 тестов; `bpu_stress` исключён)**, X monitor `xfail=0` | `bpu_stress` (таймаут core UVM); 4-state других CFG; formal 4-state |
 | **TP-057** (X-propagation: no X на выходах; gated X benign) | **Закрыто на уровне 4-state симуляции**: A-001..004, RM-01 knownness, strict 4-state scoreboard, X-монитор (0 X на валидных/архитектурных выходах); gated X (BTB/IBTB payload при `hit=0`, BTFN target при `vd=0`) продемонстрирован и benign | Формальное доказательство X-propagation (FV-012 4-state) — открыто (M4) |
 
-Не закрывается этой работой: C31 (interrupts), B10 (trace replay), формальные
+Не закрывается этой работой: C31 (interrupts; интегрирован/закрыт), B10 (trace replay; validated proposal `proposals/b10.patch`, не интегрирован), формальные
 4-state/unbounded-утверждения; A-028/I-side wait-state закрыты в `1d5d84d` (вне X-sweep). T-B01/T-B09 (reset/X-free на L1)
 подтверждаются прогонами `bp_smoke`/`bp_sva_directed` и X-bench’ем (reset с X).
 

@@ -406,7 +406,7 @@ the integration level.
 | BPU-F-023 | Configuration/enable matrix and parameterization: any valid combination of the seven enable switches, BHT/BTB/IBTB/RAS sizes, queue depth (2/4); gshare excluded | P1 | README, config |
 | BPU-F-024 | Non-interference: predictor never changes architectural state; architectural equivalence with baseline core | P1 | ISA |
 | BPU-F-025 | Performance: cycles, IPC, MPKI; reduction vs no-BPU; claims reproduced | P2 | bpd_docs |
-| BPU-F-026 | Observability: optional profile/trace counters consistent with the architectural stream | P3 | design/tools |
+| BPU-F-026 | Observability: optional profile/trace counters consistent with the architectural stream | P3 | design/tools. **Validated proposal B10 (`proposals/b10.patch`, `B10.md`, не интегрирован):** core `+BP_TRACE` leaf-port trace + L1 `bp_trace_replay`; результаты/negative control — BPU-T-B10 |
 | BPU-F-027 | IBTB: 64-entry directly-mapped tagged last-target cache for non-return indirect transfers (halfword-granular index/tag); head-side target prediction with RAS priority; trained at retire with resolved target; wrong-target recovery via EXU | P1 | IBTB spec |
 | BPU-F-028 | RVIUN: predecode early steer for 32-bit transfers crossing a fetch-word boundary (straddle, `pc[1]=1`); delayed arm/apply redirect, target-alignment flag, commit skip of co-resident fall-through half (`+3`) | P1 | RVIUN spec |
 | BPU-F-029 | RVCLO: predecode early steer for compressed transfers in the lower half of the fetch word (`pc[1]=0`), gated by the fetch-side entered-high alignment check; per-halfword steer marking, commit skip (`+2`), alignment | P1 | RVCLO spec |
@@ -562,7 +562,7 @@ create a result.
 | Block-level directed (leaf) | Leaf-leaf stimulus for loops, outcome patterns, call/return RAS policy, BTB/BHT/IBTB aliasing, reset/retrain | `bp_tests_pkg` (B02–B04/B07/B09) | L1 |
 | Block-level random (leaf) | Seeded random leaf streams over all five blocks, reset injection, table compare | `bp_tests_pkg` B11/B12 | L1 |
 | Integrated predictor directed | Real IFU/EXU programs for steer classes (safe/rvc_low/rvi_unaligned), commit/misfetch, wrong-path recovery, head priority, alias loops; checked by the core predictor harness + SVA | `sim/tests/bpu` programs in the CO-01 mapping (§4.3) | L2 predictor harness |
-| Trace-driven replay | Real fetch/resolve traces captured from core simulation replayed into RM-01 and compared with DUT block outputs | Trace dump + replay sequence (B10, P2) | L1 |
+| Trace-driven replay | Real fetch/resolve traces captured from core simulation replayed into RM-01 and compared with DUT block outputs | Trace dump + replay sequence (B10, P2) | L1 | **Validated proposal (не интегрирован; `proposals/b10.patch`, `B10.md`):** core `+BP_TRACE` capture входов/выходов leaf-портов + table dump; L1 `bp_trace_replay` сравнивает outputs с core DUT, DUT-vs-RM-01 scoreboard и таблицы DUT/RM-01 с core dump; negative controls FAIL rc=1; full all-on CFG-01; +0 бинов; trace v1 ~1.7 KB/цикл |
 | Configuration sweep | Same programs across parameter values and enable combinations | Matrix §9 | L6 |
 | Environment sweep | Data-memory and instruction-memory wait-state patterns (6 patterns × programs each), after TB `imem_hready` fix (`tb/uvm/core/scr1_memory_tb_ahb.sv`) | `run_l2_sweep.sh` | L2 |
 | Negative | Illegal/misaligned/trap instructions, out-of-range/odd targets where architecturally reachable, malformed handshakes at block level | ISA tests, directed, assertion stimulus | L1/L2 |
@@ -709,7 +709,7 @@ and at least one hit coverage bin. Method follows from the listed test and §4.3
 | BPU-TP-060 | P3 | F-025 | Config sweep sweet spot (BHT 128, BTB 64, RAS 4, gshare off) | T-P09 | CG-09/10 |
 | BPU-TP-061 | P1 | F-001..F-024 | Predictor equals reference model for arbitrary block stimulus (per cycle) | T-B11, T-B12 | CG-01..07 |
 | BPU-TP-062 | P1 | F-003..F-014 | Final BHT/BTB/RAS contents equal reference model at end of block test | T-B02..B08 | CG-03/05/07 |
-| BPU-TP-063 | P2 | F-026 | Trace-driven replay of real pipeline traces matches model logs | T-B10 | CG-01..08 |
+| BPU-TP-063 | P2 | F-026 | Trace-driven replay of real pipeline traces matches model logs | T-B10 | CG-01..08 | **Validated proposal (не интегрирован):** replay PASS на 6 core-трассах (`bpu_callret_kinds` 622 цикла: 5927 output checks/0 mism, scoreboard 8068/0, tables 2604+2604/0; `bpu_ras`/`bpu_ibtb`/`bpu_wrong_path_ras`/`bpu_trap`/`bpu_print`), negative controls rc=1/FAIL; `proposals/b10.patch`, `B10.md` |
 | BPU-TP-064 | P1 | — | Reference-model sensitivity: injected model mutations are caught by scoreboard | model validation | — |
 | BPU-TP-065 | P2 | F-012/F-020 | Back-to-back branches/consecutive words; two transfers in same fetch word | T-B05, T-B06 | CG-07/08 |
 | BPU-TP-066 | P2 | F-009/F-012 | Branch immediately after redirect; redirect to a branch | T-B08, T-B11 | CG-06/08 |
@@ -743,7 +743,7 @@ and at least one hit coverage bin. Method follows from the listed test and §4.3
 | BPU-T-B07 | `bp_alias_directed` | 2/3/4+ branches same BTB index or BHT index; tag conflicts; aliasing update effects | F-006/010/023 | RM-01 | CG-07 | P1 |
 | BPU-T-B08 | `bp_wrongpath_directed` | mispredict then wrong-path fetch (pushes/pops/steers on wrong path) then recovery | F-014/015/018 | RM-01 | CG-06 | P1 |
 | BPU-T-B09 | `bp_reset_directed` | reset mid-operation; state clean; outputs X-free | F-022 | RM-01 | CG-11 | P1 |
-| BPU-T-B10 | `bp_trace_replay` | pipeline trace captured from core simulation replayed into predictor model and DUT; logs and table contents compared | F-026, DVCon-style | RM-01/RM-02 | CG-01..08 | P2 |
+| BPU-T-B10 | `bp_trace_replay` | pipeline trace captured from core simulation replayed into predictor model and DUT; logs and table contents compared | F-026, DVCon-style | RM-01/RM-02 | CG-01..08 | P2 | **Validated proposal (не интегрирован; `proposals/b10.patch`, `B10.md`; worktree `/home/toast/pvo_b10`):** core `+BP_TRACE` (opt-in, `TB_BP_CORE_SVA_FULL`/CFG-01) захватывает pre-edge update/rst + post-edge query/outputs leaf-портов `PIFU.i_bht/i_btb/i_ibtb/i_ras/i_bpred` + финальные таблицы BHT 1024/BTB 256/IBTB 64/RAS 4; L1 `bp_trace_replay` (новый `bp_trace_pkg.sv`, `+BP_TRACE`, `+BP_TRACE_MUTATE`/`b10_mutate_trace.py`) — PASS: outputs/scoreboard/tables 0 mismatches на 6 трассах; negative controls `output`/`table_bht|btb|ibtb|ras` FAIL rc=1; L1 8/8 регрессия, core 6/6 без trace (покрытие/такты/инструкции идентичны), trace-on=off; ограничения: full all-on only, X санитизация/маскирование, mid/late reset с trace не проверялись, leaf blocks/tables (не IFU control/архитектурный поток), trace в патч не включён; ожидается **+0 бинов**, core 58/72 не меняется, L1 +1 тест; интеграция/scope decision owner |
 | BPU-T-B11 | `bp_random_test` | constrained-random branch-site streams, multiple seeds, parameterized latency/back-pressure | F-001..F-015 | RM-01 | all CG | P1 |
 | BPU-T-B12 | `bp_stress_test` | long random (≥1M cycles), extreme alias, saturation, reset injection | all | RM-01 | all CG | P2 |
 | BPU-T-B13 | `bp_ibtb_directed` | IBTB hit/miss, halfword index/tag, aliasing, training at retire, RAS priority, wrong-target recovery | F-027, F-016/017 | RM-01 | CG-05/13 | P1 |
@@ -765,7 +765,7 @@ RM-01 checkers, core SVA and ISS lock-step; they are not re-implemented as leaf-
 | BPU-T-B15 | `bpu_rvclo`, `bpu_entered_high` (harness) | RVC-low entered-high gate, steer marking, commit squash, alignment |
 | BPU-T-B16 | `bpu_safe`, `bpu_rvclo`, `bpu_straddle`, `bpu_btb_alias`, `bpu_misfetch` (harness) + A-034..036 | steer class x outcome matrix, no double steer/conflict |
 
-B01–B04, B07, B09–B12 remain L1 leaf tests (`bp/uvm/bp`); B10 (trace replay, P2) is an offline
+B01–B04, B07, B09–B12 remain L1 leaf tests (`bp/uvm/bp`); B10 (trace replay, P2) is an offline L1 replay proposal (validated `proposals/b10.patch`, не интегрирован: core `+BP_TRACE` capture + L1 `bp_trace_replay`, full all-on, +0 bins).
 RM-01 replay of captured predictor events. The full L1/L2 status is tracked in the verification
 report, not in this baseline.
 
