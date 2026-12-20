@@ -1127,6 +1127,159 @@ always_ff @(posedge clk) begin
     end
 end
 
+
+//-------------------------------------------------------------------------------
+// B10 (BPU-T-B10 / TP-063 / F-026): pipeline trace capture + final table dump.
+// Opt-in via +BP_TRACE=<path>; pure observation (no DUT drive, no RTL change).
+// Enabled only for the full all-on predictor build (TB_BP_CORE_SVA_FULL), where all
+// five leaf instances and the BHT/BTB/IBTB/RAS tables exist.
+//
+// Record semantics (matches the L1 bp_cycle scoreboard contract):
+//   * update inputs and rst_n are sampled in the active region of @(posedge clk)
+//     (pre-edge values applied by this edge);
+//   * query/read inputs and all leaf outputs are sampled at posedge + 1 ns
+//     (post-edge values, i.e. the cycle seen by the next edge, as in the core).
+// A replay item therefore applies the captured update on its posedge and reads the
+// captured query inputs with the updated state: exact core-edge semantics.
+// Each 32-bit value is written zero-extended in binary (%b) so 4-state X/Z survives
+// the text round-trip bit-exactly (no hex-nibble x collapse).
+// Line format:
+//   C <cycle> <rst_n> <25 inputs> <17 outputs>          (all fields 32-bit binary)
+//   inputs : BHT rindex rindex2 upd_vd upd_index upd_taken;
+//            BTB query_pc upd_vd upd_pc upd_target upd_safe upd_is_cond upd_rvclo;
+//            IBTB query_pc upd_vd upd_pc upd_target;
+//            RAS flush push pop data_i;
+//            BTFN instr pc vd bht_valid bht_taken
+//   outputs: BHT valid taken valid2 taken2;
+//            BTB hit target safe is_cond rvclo bht_index;
+//            IBTB hit target; RAS valid data_o;
+//            BTFN predict_taken predict_pc is_branch
+//   T BHT  <idx> <valid> <sat>
+//   T BTB  <idx> <valid> <tag> <target> <safe> <is_cond> <rvclo> <bht_index>
+//   T IBTB <idx> <valid> <tag> <target>
+//   T RAS  <idx> <valid> <ra>
+//   E cycles=<n>
+//-------------------------------------------------------------------------------
+`ifdef TB_BP_CORE_SVA_FULL
+integer      b10_fd = 0;
+string       b10_path;
+int unsigned b10_cyc = 0;
+logic        b10_pre_rst;
+logic        b10_pre_bht_upd_vd, b10_pre_bht_upd_taken;
+logic [31:0] b10_pre_bht_upd_index;
+logic        b10_pre_btb_upd_vd, b10_pre_btb_upd_safe, b10_pre_btb_upd_is_cond, b10_pre_btb_upd_rvclo;
+logic [31:0] b10_pre_btb_upd_pc, b10_pre_btb_upd_target;
+logic        b10_pre_ibtb_upd_vd;
+logic [31:0] b10_pre_ibtb_upd_pc, b10_pre_ibtb_upd_target;
+logic        b10_pre_ras_flush, b10_pre_ras_push, b10_pre_ras_pop;
+logic [31:0] b10_pre_ras_data_i;
+
+initial begin : b10_trace_capture
+    if ($value$plusargs("BP_TRACE=%s", b10_path)) begin
+        b10_fd = $fopen(b10_path, "w");
+        if (b10_fd == 0) $fatal(1, "BP_TRACE: cannot open %s", b10_path);
+        $fwrite(b10_fd, "# BP_TRACE v1 b10 core-trace fields=43 (1 rst + 25 inputs + 17 outputs), 32-bit binary tokens; X/Z bit-exact\n");
+        $fwrite(b10_fd, "# C <cycle> <rst_n> [BHT rindex rindex2 upd_vd upd_index upd_taken] [BTB query_pc upd_vd upd_pc upd_target upd_safe upd_is_cond upd_rvclo] [IBTB query_pc upd_vd upd_pc upd_target] [RAS flush push pop data_i] [BTFN instr pc vd bht_valid bht_taken] [BHT valid taken valid2 taken2] [BTB hit target safe is_cond rvclo bht_index] [IBTB hit target] [RAS valid data_o] [BTFN predict_taken predict_pc is_branch]\n");
+        $fwrite(b10_fd, "# T <BHT|BTB|IBTB|RAS> <idx> <fields...> ; E cycles=<n>\n");
+        forever begin
+            @(posedge clk);
+            b10_pre_rst              = rst_n;
+            b10_pre_bht_upd_vd       = `PIFU.i_bht.bht_upd_vd_i;
+            b10_pre_bht_upd_index    = {{(32-SCR1_BP_BHT_IDX_W){1'b0}}, `PIFU.i_bht.bht_upd_index_i};
+            b10_pre_bht_upd_taken    = `PIFU.i_bht.bht_upd_taken_i;
+            b10_pre_btb_upd_vd       = `PIFU.i_btb.btb_upd_vd_i;
+            b10_pre_btb_upd_pc       = `PIFU.i_btb.btb_upd_pc_i;
+            b10_pre_btb_upd_target   = `PIFU.i_btb.btb_upd_target_i;
+            b10_pre_btb_upd_safe     = `PIFU.i_btb.btb_upd_safe_i;
+            b10_pre_btb_upd_is_cond  = `PIFU.i_btb.btb_upd_is_cond_i;
+            b10_pre_btb_upd_rvclo    = `PIFU.i_btb.btb_upd_rvclo_i;
+            b10_pre_ibtb_upd_vd      = `PIFU.i_ibtb.ibtb_upd_vd_i;
+            b10_pre_ibtb_upd_pc      = `PIFU.i_ibtb.ibtb_upd_pc_i;
+            b10_pre_ibtb_upd_target  = `PIFU.i_ibtb.ibtb_upd_target_i;
+            b10_pre_ras_flush        = `PIFU.i_ras.ras_flush_i;
+            b10_pre_ras_push         = `PIFU.i_ras.ras_push_i;
+            b10_pre_ras_pop          = `PIFU.i_ras.ras_pop_i;
+            b10_pre_ras_data_i       = `PIFU.i_ras.ras_data_i;
+            #1;
+            $fwrite(b10_fd, "C %0d %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b\n",
+                b10_cyc,
+                {31'b0, (b10_pre_rst === 1'b1 && rst_n === 1'b1) ? 1'b1 : 1'b0},
+                {{(32-SCR1_BP_BHT_IDX_W){1'b0}}, `PIFU.i_bht.bht_rindex_i},
+                {{(32-SCR1_BP_BHT_IDX_W){1'b0}}, `PIFU.i_bht.bht_rindex2_i},
+                {31'b0, b10_pre_bht_upd_vd},
+                b10_pre_bht_upd_index,
+                {31'b0, b10_pre_bht_upd_taken},
+                `PIFU.i_btb.btb_query_pc_i,
+                {31'b0, b10_pre_btb_upd_vd},
+                b10_pre_btb_upd_pc,
+                b10_pre_btb_upd_target,
+                {31'b0, b10_pre_btb_upd_safe},
+                {31'b0, b10_pre_btb_upd_is_cond},
+                {31'b0, b10_pre_btb_upd_rvclo},
+                `PIFU.i_ibtb.ibtb_query_pc_i,
+                {31'b0, b10_pre_ibtb_upd_vd},
+                b10_pre_ibtb_upd_pc,
+                b10_pre_ibtb_upd_target,
+                {31'b0, b10_pre_ras_flush},
+                {31'b0, b10_pre_ras_push},
+                {31'b0, b10_pre_ras_pop},
+                b10_pre_ras_data_i,
+                `PIFU.i_bpred.bp_instr_i,
+                `PIFU.i_bpred.bp_pc_i,
+                {31'b0, `PIFU.i_bpred.bp_vd_i},
+                {31'b0, `PIFU.i_bpred.bp_bht_valid_i},
+                {31'b0, `PIFU.i_bpred.bp_bht_taken_i},
+                {31'b0, `PIFU.i_bht.bht_valid_o},
+                {31'b0, `PIFU.i_bht.bht_taken_o},
+                {31'b0, `PIFU.i_bht.bht_valid2_o},
+                {31'b0, `PIFU.i_bht.bht_taken2_o},
+                {31'b0, `PIFU.i_btb.btb_hit_o},
+                `PIFU.i_btb.btb_target_o,
+                {31'b0, `PIFU.i_btb.btb_safe_o},
+                {31'b0, `PIFU.i_btb.btb_is_cond_o},
+                {31'b0, `PIFU.i_btb.btb_rvclo_o},
+                {{(32-SCR1_BP_BHT_IDX_W){1'b0}}, `PIFU.i_btb.btb_bht_index_o},
+                {31'b0, `PIFU.i_ibtb.ibtb_hit_o},
+                `PIFU.i_ibtb.ibtb_target_o,
+                {31'b0, `PIFU.i_ras.ras_valid_o},
+                `PIFU.i_ras.ras_data_o,
+                {31'b0, `PIFU.i_bpred.bp_predict_taken_o},
+                `PIFU.i_bpred.bp_predict_pc_o,
+                {31'b0, `PIFU.i_bpred.bp_is_branch_o});
+            b10_cyc = b10_cyc + 1;
+        end
+    end
+end
+
+final begin : b10_trace_tables
+    if (b10_fd != 0) begin
+        for (int i = 0; i < SCR1_BP_BHT_SIZE; i++)
+            $fwrite(b10_fd, "T BHT %0d %b %b\n", i,
+                {31'b0, `PIFU.i_bht.valid_q[i]}, {30'b0, `PIFU.i_bht.sat_q[i]});
+        for (int i = 0; i < SCR1_BP_BTB_SIZE; i++)
+            $fwrite(b10_fd, "T BTB %0d %b %b %b %b %b %b %b\n", i,
+                {31'b0, `PIFU.i_btb.valid_q[i]},
+                {{(SCR1_BP_BTB_IDX_W+2){1'b0}}, `PIFU.i_btb.tag_q[i]},
+                `PIFU.i_btb.target_q[i],
+                {31'b0, `PIFU.i_btb.safe_q[i]},
+                {31'b0, `PIFU.i_btb.is_cond_q[i]},
+                {31'b0, `PIFU.i_btb.rvclo_q[i]},
+                {{(32-SCR1_BP_BHT_IDX_W){1'b0}}, `PIFU.i_btb.bht_index_q[i]});
+        for (int i = 0; i < SCR1_BP_IBTB_SIZE; i++)
+            $fwrite(b10_fd, "T IBTB %0d %b %b %b\n", i,
+                {31'b0, `PIFU.i_ibtb.valid_q[i]},
+                {{(SCR1_BP_IBTB_IDX_W+1){1'b0}}, `PIFU.i_ibtb.tag_q[i]},
+                `PIFU.i_ibtb.target_q[i]);
+        for (int i = 0; i < SCR1_RAS_DEPTH; i++)
+            $fwrite(b10_fd, "T RAS %0d %b %b\n", i,
+                {31'b0, `PIFU.i_ras.stack_q[i].valid}, `PIFU.i_ras.stack_q[i].ra);
+        $fwrite(b10_fd, "E cycles=%0d\n", b10_cyc);
+        $fclose(b10_fd);
+        b10_fd = 0;
+    end
+end
+`endif // TB_BP_CORE_SVA_FULL
+
 initial begin
     bp_cfg cfg = new();
     cfg.bht_size  = SCR1_BP_BHT_SIZE;   cfg.bht_w  = SCR1_BP_BHT_IDX_W;

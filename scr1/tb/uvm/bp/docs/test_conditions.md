@@ -178,7 +178,7 @@ sweep 6×53 = **318/318 PASS** (dmem; 6 паттернов). После цикл
 ISS не моделирует исключение; проверяется trap tail до `SIM_EXIT` и `a0==0`).
 
 
-## B10 trace capture / replay proposal (не интегрирован; `proposals/b10.patch`, `B10.md`)
+## B10 trace capture / replay (Integrated/Verified; `B10.md`, `B10INT_REPORT.md`; worktree `/home/toast/pvo_b10int`, HEAD `53720a1`)
 
 Core `+BP_TRACE=<file>` (opt-in, full all-on `TB_BP_CORE_SVA_FULL`/CFG-01) пишет trace v1 leaf-портов
 `PIFU.i_bht/i_btb/i_ibtb/i_ras/i_bpred` + финальные таблицы (BHT 1024/BTB 256/IBTB 64/RAS 4); L1
@@ -186,7 +186,13 @@ Core `+BP_TRACE=<file>` (opt-in, full all-on `TB_BP_CORE_SVA_FULL`/CFG-01) пи�
 с core DUT (4-state `!==`), DUT vs RM-01 scoreboard и таблицы DUT/RM-01 с core dump; negative control
 `+BP_TRACE_MUTATE=output|table_bht|table_btb|table_ibtb|table_ras` или `b10_mutate_trace.py` → FAIL rc=1.
 Результаты: callret 622 цикла → 5927 output checks/0 mism, scoreboard 8068/0, tables 2604+2604/0;
-`bpu_ras`/`bpu_ibtb`/`bpu_wrong_path_ras`/`bpu_trap`/`bpu_print` PASS; L1 8/8 и core 6/6 регрессия PASS.
+`bpu_ras`/`bpu_ibtb`/`bpu_wrong_path_ras`/`bpu_trap`/`bpu_print` PASS; интеграционная валидация на baseline
+(58/72): L1 9/9, capture/replay 3/3 на новых трассах (побитно идентичны B10; callret sha256 `eb6b5603…`),
+core 72/72 → 707/962/85.8847/138/117/+0 бинов, X 64/64; full package 62/77 PASS: L2 62/62,
+core 77/77 → 707/962/85.8847/+0 бинов, X 69/69, replay 5/5 на combined RTL (`B10INT_REPORT.md`).
 Ограничения: full all-on only; X-входы санитизируются в 0, core-X-выходы маскируются; mid/late reset с
 `+BP_TRACE` не проверялись; leaf-блоки/таблицы (не IFU control/архитектурный поток); trace ~1,7 КБ/цикл,
-в патч не включён; +0 бинов, core 58/72 не меняется.
+в патч не включён; +0 бинов, core 58/72 не меняется; TP-064/RM-02 offline и TP-071 profile counters — open.
+**Combined RTL (full package):** capture/replay PASS на `bpu_callret_kinds` (622), `bpu_trap` (160),
+`bpu_print` (95), `bpu_safe` (699), `bpu_wrong_path_ras` (92) — D-02 tie-off `btb_flush_i=0` не мешает;
+flush-события `fence.i` (SMC) в trace v1 не наблюдаются (не заявляется).
