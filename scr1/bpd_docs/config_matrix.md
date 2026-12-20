@@ -189,7 +189,7 @@ CG-09: `/tmp/c31int_cg09/cg09_summary.txt` and `report/xcrg_func_cov_report.txt`
 > **58/58**, CFG-13 **28/28** (RV32IM-free subset, see §3.4), CFG-03..08/10/11/RAS8/
 > Q2OFF **10/10**, CFG-15-00..36 **6/6**. Every `repeat_match=yes`.
 
-All runs: RTL commit `c1f4793` (build-local copies of `scr1/src`, header patched only;
+All runs: RTL baseline `8b25359` / C31-baseline data commit `6382ef0` (build-local copies of `scr1/src`, header patched only;
 `scr1/src/**` is unmodified in the working tree; `git diff 8b25359 -- scr1/src` empty);
 Verilator 5.055; `IMEM_PATTERN=DMEM_PATTERN=FFFFFFFF`. `Cycles/IPC/MPKI` are from `bpu_safe`
 (instret=667, branches=209), `repeat_match=yes` for every configuration, and
@@ -388,8 +388,8 @@ repository RTL untouched) and runs `bpu_safe` once per config with
 **Configuration sweep (13 configs, all PASS):** all-on **CFG-01, CFG-09, CFG-10,
 CFG-11, CFG-12, CFG-RAS8** plus off/partial **CFG-02 (all off), CFG-03 (BTFN only),
 CFG-04 (BTFN+BHT), CFG-05 (BTFN+BHT+RAS), CFG-06 (BTFN+BTB), CFG-07 (BTFN+BTB+IBTB),
-CFG-08 (BTFN+BTB+RVIUN+RVCLO)**. Re-run at HEAD `c1f4793` (new data commit `e08ca8d`)
-on the cycle-6 build (2026-12-18, 3m27s with `-p 3`): **13/13 PASS, `failures=0`**, merged
+CFG-08 (BTFN+BTB+RVIUN+RVCLO)**. C31-baseline re-run (data commit `6382ef0`, build
+`89154fe`, 2026-12-20, 3m24s with `-p 3`): **13/13 PASS, `failures=0`**, merged
 **31/34**. Every run: `bpu_safe` PASS, `UVM_ERROR : 0`, RM-01 `0 mismatches`, 
 `BPU_COV_CG id=CG-09 … samples=1`; all-on configs report `sva_state=full`
 (`BPU_SVA_SUMMARY CORE failures=0`), off/partial configs `sva_state=disabled`.
@@ -433,9 +433,8 @@ on the cycle-6 build (2026-12-18, 3m27s with `-p 3`): **13/13 PASS, `failures=0`
     (bins are invalid enable combinations: dynamic/BTB/RAS require `SCR1_BPRED_EN`).
     Reachable maximum is 31/34; proposed waiver recorded in
     [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md) (not yet approved).
-* **Default-run vs config-matrix merged (not mixed):** the cycle-6 coverage re-run does
-  not change the historical default baseline beyond the 2 new tests: **69 runs / 55
-  tests**, `72/72 PASS`, 63 unique hex (57 BPU non-stress + 6 benchmark), merged
+* **Default-run vs config-matrix merged (not mixed):** the C31-baseline coverage re-run
+  is on **58 tests / 72 runs**, `72/72 PASS`, 63 unique hex (57 BPU non-stress + 6 benchmark), merged
   **707/962 = 73.49%**, score **85.8847**, CG-09 default-run **12/34**, CG-10 **41/136**
   (`-a` 44/136; off-union 59/136 = `-a` 73 on + 8 off, off-only 25/136, default 72 on + 8
   off = 57/136) — see `bp_coverage.md`/`verification_report.md`. Historical: 53-test
@@ -447,14 +446,14 @@ on the cycle-6 build (2026-12-18, 3m27s with `-p 3`): **13/13 PASS, `failures=0`
   merged CP/cross rows), `scr1/build/cfg_uvm/<ID>/result.txt` + `run.log`, merged
   report `scr1/build/cfg_uvm/report/xcrg_func_cov_report.txt`; `run_cfg_cg09.sh`
   exit gate `failures=0` (returns nonzero if any requested config is not PASS). Current
-  re-run at `c1f4793`/`e08ca8d`: 13/13 PASS, merged 31/34, `failures=0`, 3m27s.
+  C31-baseline re-run at `6382ef0`/`89154fe` (2026-12-20): 13/13 PASS, merged 31/34, `failures=0`, 3m24s.
   Historical 53-test re-run at `20dada3`: 13/13 PASS, merged 31/34, 4m09s.
 * **Default all-on regression after the guard changes (no regressions):** at the time
   of the CG-09 closure the default `run_cov.sh` regression was 41/41 PASS (merged
   642/962, score 79.962, CG-09 12/34); after coverage round 2 it was 56/56 PASS
   (666/962, score 83.556, CG-09 12/34, `1d5d84d`); cycles 4–5 gave 67/67 PASS, 53 tests /
   58 unique hex, 704/962 = 73.18%, score 85.799, CG-09 12/34, CG-10 41/136. Current
-  cycle 6: **72/72 PASS**, **58 tests / 63 unique hex**, merged **707/962 = 73.49%**,
+  C31-baseline: **72/72 PASS**, **58 tests / 63 unique hex**, merged **707/962 = 73.49%**,
   score **85.8847**, 138 proposed waivers, **117 remaining**, adjusted **707/824 =
   85.80%**, CG-09 **12/34**, CG-10 **41/136**; see `bp_coverage.md`. Key runs
   `bpu_safe`/`bpu_misfetch`/`bpu_trap`/`bpu_reset_trained` PASS; L1 `bp_smoke` PASS
@@ -467,7 +466,7 @@ on the cycle-6 build (2026-12-18, 3m27s with `-p 3`): **13/13 PASS, `failures=0`
 | TP-055 (BPU off == baseline; BTFN; BHT; BTB; RAS; full) | **Closed** | CFG-02/03/04/05/06/01 + all 37 combos (incl. BTFN+RAS-only CFG-15-02, BHT-only, BTB+IBTB, etc.): all build+directed PASS on the 58-test re-run (CFG-01/02/09/12 58/58, others 10/10, combos 6/6), ISS full-trap + memory clean, stream identical; CFG-02 is architecturally identical and expectedly slower (1093 vs 696 cycles on bpu_safe; +26.8% on p05_lfsr for queue4) |
 | TP-056 (BHT 16/128/1024/4096, BTB 16/64/256, RAS 2/4/8, queue 2/4) | **Closed for build+smoke+directed+key micro** | CFG-10/09/01/11 (BHT), CFG-10/09/01 (BTB), CFG-10/01/RAS8 (RAS), CFG-12/01 (queue); RAS 2/4/8 also formal FV-006; not every value × 58-test suite (only key configs run full 55) |
 | TP-060 (sweet spot 128/64/64/4, gshare off) | **Closed** | CFG-09 cycles identical to CFG-01 on all 7 workloads; −20.32% p0 agg vs CFG-02 |
-| CG-09 | **31/34 config-matrix merged** (all size/queue/RAS + 5 off CP + 6 reachable crosses; 3 structural crosses remain as proposed waivers, not approved) | §3.6; cycle-6 re-run at `c1f4793`/`e08ca8d` 13/13 PASS (6 all-on + CFG-02..08), all-on `sva_state=full`, RM-01 0 mismatches; merged 31/34; default 72-run stays 12/34 |
+| CG-09 | **31/34 config-matrix merged** (all size/queue/RAS + 5 off CP + 6 reachable crosses; 3 structural crosses remain as proposed waivers, not approved) | §3.6; C31-baseline re-run at `6382ef0`/`89154fe` 13/13 PASS (6 all-on + CFG-02..08), all-on `sva_state=full`, RM-01 0 mismatches; merged 31/34; default 72-run stays 12/34 |
 | CFG-14 (4-state xsim) | **Executed (sim)** | `run_x4.sh` all-on 4-state X-injection on the C31 baseline (data commit `6382ef0`; RTL identical): **64/64** core runs PASS, **57/58** tests (`bpu_stress` excluded), 117 007 instr, 145 099 cycles, 1 437 492 X-checks, xfail=0; [`x4_xcheck.md`](x4_xcheck.md); formal 4-state open. Historical: 59/59 at `20dada3` |
 | CFG-16 (no-decode, F18) | **Excluded** | known incompatibility F18; not built |
 | CFG-15 (37 combos) | **Closed for build + 6-test directed** | all 37 combos build+smoke+directed PASS; full 58-test/ISA regression per combo not run (plan requires build+smoke+directed) |

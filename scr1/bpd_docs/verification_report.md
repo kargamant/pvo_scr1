@@ -91,7 +91,7 @@ BTB target при corrupt/mismatch — design limitation/owner decision BPU-A-02
 default BHT 1024/BTB 256/IBTB 64 не доказаны (таймауты z3); IFU/EXU только bounded; FV-014
 unbounded/GSHARE; 4-state X; FV-009 composition EXU↔IFU; утверждение assumptions
 A-env-1..7/A-exu-1..5 и unbounded/обоснование bound. (3) **M6:** выполнены и синхронизированы
-cycle-6 прогоны на текущем **58-тестовом** наборе (HEAD `c1f4793` / data commit `e08ca8d`):
+C31-baseline прогоны на текущем **58-тестовом** наборе (data commit `6382ef0`; docs `8dd7e73`/`1716dfd`):
 config matrix 52/52 конфигурации (CFG-01/02/09/12 58/58, CFG-13 28/28, 30 исключены,
 10/10, 6/6, `micro_bad=0`, `failures=0`, 208 с), CG-09 13/13 PASS, merged 31/34
 (3 structural proposed waivers, не одобрены; default-run 12/34), codecov 114/114 (58 BPU +
@@ -143,7 +143,7 @@ L4 formal, L5 performance, L6 config.
 ### 2.2 Baseline and hygiene
 
 - `git diff 8b25359 -- scr1/src` пуст на всех прогонах и в текущем рабочем дереве (HEAD
-  `c1f4793` + 4 новых файла тестов + правка `run_cfg.sh` CFG-13 exclusion); RTL не изменялся.
+  `6382ef0` (55 baseline + 3 IRQ-теста; docs `8dd7e73`/`1716dfd`)); RTL не изменялся.
   Build-local копии RTL — только BPU-off baseline (`src_off`, 7 enable-макросов, diff сохранён)
   и config matrix (патч только `scr1_arch_description.svh`); репозиторный RTL не тронут.
   В цикле 6 новые тесты — 4 отдельных файла (`bpu_straddle_pair.S/.ld`,
@@ -1137,13 +1137,13 @@ IRQ generation в baseline.
 | C26 ISA (56) | **PASS** | 56/56; 14 592 инструкции; 68 trap; 56/56 memory; [`isa_tests.md`](isa_tests.md) |
 | C27 wait-state sweep | **PASS (dmem) / OPEN (D-01/OI-11)** | dmem **348/348** (6×58) + **imem 345/348** full 6×58 (57/58 тестов × 6 = 342/342; `bpu_overlap_rvi` 3/6 FAIL: `55555555`, `AAAAAAAA`, `00000000` — **D-01/OI-11**, baseline RTL, §5.1; новые `bpu_straddle_pair`/`bpu_misfetch_q4` проходят все 6; affected tests = `bpu_overlap_rvi` only); ранее 315/318 (6×53), 288/288 (6×48) + 24/24 (6×4); I-side TB fix; A-028 exercised |
 | C28 core UVM | PASS | 72/72 coverage-прогон (63 уникальных hex; 54 обычных + 18 специальных), 0 mismatches; 707/962, score 85.8847; [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md) |
-| C29 4-state X run | **PASS (sim)** | `run_x4.sh` (HEAD `c1f4793`/data commit `e08ca8d`): L1 X-bench 130/0; core all-on **64/64** (57/58 тестов; 54 plain + 10 special), 117 007 instr, 145 099 cycles, **1 437 492 X-check**, xfail=0; формальный 4-state — OPEN; исторически 59/59 (`20dada3`) |
+| C29 4-state X run | **PASS (sim)** | `run_x4.sh` (build `89154fe`/data commit `6382ef0`): L1 X-bench 130/0; core all-on **64/64** (57/58 тестов; 54 plain + 10 special), 117 007 instr, 145 099 cycles, **1 437 492 X-check**, xfail=0; формальный 4-state — OPEN; исторически 59/59 (`20dada3`) |
 | C30 trap/exception directed | PASS | `bpu_trap`, `bpu_trap_*`, `bpu_fencei`, 56 ISA; 0 mismatches |
 | C31 interrupts | **Integrated / Closed (OI-03, P2; `proposals/c31.patch` применён; baseline 58 тестов/72 прогона)** | ISS IRQ model + 3 теста `bpu_irq_soft/ext/timer`: L2 58/58, ISA 56/56, imem 345/348, dmem 348/348, core 72/72, 707/962 (+0 бинов), X 64/64, CFG-13 28/28, codecov 114/114; IPIC line0/timing caveat; §5.1 |
 | C32 mid-run reset | PASS | hooks `MID_RESET` + `LATE_RESET_AT_END`; `bpu_reset_trained/steered/early/midclean`, `bpu_late_trained/steered`; CG-11 `late` 4/5 закрыты, `late×clean` — proposed waiver |
 | P01–P05 / P06 / P07 | **PASS / OUT / DEFERRED** | −13.88…−31.36%; агрегат −20.32%; P06 out (A-10/OI-01), P07 не запускался; [`performance.md`](performance.md) |
 | P08 / P09 | **PASS / PARTIAL** | P08 build-local 7 макросов, RVFI/memory/ISS идентичны; P09 — M6 micro sweep, полный deferred |
-| CFG-01, 02, 09, 12 | **PASS** | **58/58** + 7 micro каждый (58-набор, HEAD `c1f4793`/data commit `e08ca8d`); [`config_matrix.md`](config_matrix.md) |
+| CFG-01, 02, 09, 12 | **PASS** | **58/58** + 7 micro каждый (58-набор, C31-baseline data commit `6382ef0`); [`config_matrix.md`](config_matrix.md) |
 | CFG-03..08, 10, 11, RAS8, Q2OFF | **PASS** | 10/10 каждый; CFG-10/11 — micro sweep; RAS 2/4/8; triage baseline |
 | CFG-13 / CFG-15 / CFG-14 / CFG-16 | **PASS / PASS / PASS(4-state sim) / EXCLUDED** | CFG-13 **28/28** RVC-free (694 цикла, stream = CFG-01 на rv32im; 30 исключены: 25 `c.*` + 3 `.word 0xE009`-only + `bpu_overlap_rvi` + `bpu_straddle_pair`); CFG-15 37×6/6 directed; CFG-14 4-state all-on **64/64** + X-монитор (`run_x4.sh`; 57/58 тестов, `bpu_stress` исключён; formal 4-state open); CFG-16 F18 не собирался |
 
@@ -1168,7 +1168,7 @@ IRQ generation в baseline.
 | M3 Core-level functional closure | **PARTIAL** | **58/58** + 56/56 + dmem **348/348** + **imem 345/348** full 6×58 (`bpu_overlap_rvi` 3/6 FAIL — **D-01/OI-11**, baseline RTL; проверенный proposal фикса не применён, §5.1; новые тесты проходят все 6, affected only overlap) + 46+12 + A-016 + A-035 + A-028 + B12 1M + C29/CFG-14 (**64/64**, 4-state sim); остаются **D-01/OI-11**, **D-02/OI-13 (SMC stale BTB)**, B10/формальный 4-state/RAS (C31/OI-03 интегрирован/закрыт) |
 | M4 Formal closure | **OPEN** | leaf FV proven; IFU bounded d6..10, covers 17/17, mut 2/2; FV-010/FV-016/FV-009/F-018/F-019 EXU bounded d4/5, covers 32/32, mut 7/7; FV-016 coherent learning + limitation (не закрыт, owner decision); default sizes/4-state/FV-014 unbounded/assumptions open |
 | M5 Performance closure | **MET (in-scope)** | P01–P05/P08/stress; CG-10 41/136 (`-a` 44/136; off-union 59/136 = `-a` 73 on + 8 off, off-only 25/136, default 72 on + 8 off = 57/136); CFG-12 waiver pending; claims unconfirmed; P06/P07 out, P09 partial |
-| M6 Coverage closure | **PARTIAL** | cycle-6 re-run на 58-тестовом наборе (HEAD `c1f4793`/data commit `e08ca8d`): config matrix **52/52 конфигурации**, CFG-01/02/09/12 **58/58**, CFG-13 **28/28**, CFG-15 6/6×37; CG-09 **31/34** config-matrix (13/13 PASS; 3 structural proposed waivers, not approved; default-run 12/34); codecov **114/114** (58 BPU + 56 ISA), targets not met (toggle BPU 49.70, IFU 74.71, EXU 76.81, scope 64.78); FSM/MC-DC не измерены; waivers not approved; CFG-14 4-state **64/64** executed |
+| M6 Coverage closure | **PARTIAL** | C31-baseline re-run на 58-тестовом наборе (data commit `6382ef0`): config matrix **52/52 конфигурации**, CFG-01/02/09/12 **58/58**, CFG-13 **28/28**, CFG-15 6/6×37; CG-09 **31/34** config-matrix (13/13 PASS; 3 structural proposed waivers, not approved; default-run 12/34); codecov **114/114** (58 BPU + 56 ISA), targets not met (toggle BPU 49.70, IFU 74.71, EXU 76.81, scope 64.78); FSM/MC-DC не измерены; waivers not approved; CFG-14 4-state **64/64** executed |
 | M7 Release sign-off | **OPEN (D-01/OI-11, D-02/OI-13)** | CO-01 owner pending; exit criteria not met |
 
 ### 7.2 Exit checklist (§12.2)

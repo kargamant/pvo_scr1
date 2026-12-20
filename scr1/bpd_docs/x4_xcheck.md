@@ -180,7 +180,7 @@ gated benign, в core на нормальном исполнении `head_instr
 ## 3. Результаты
 
 Все прогоны — xsim 2023.2, 4-state, all-on default build (CFG-01/CFG-14 params).
-Сборка core финального sweep привязана к commit `5312897` (см. §6.5).
+Сборка core финального sweep привязана к `89154fe` (data commit `6382ef0`; RTL identical; исторически `5312897` — см. §6.5).
 
 ### 3.1 L1 X-injection bench (`tb_bp_x_leaf`)
 
