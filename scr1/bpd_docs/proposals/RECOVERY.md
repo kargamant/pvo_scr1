@@ -63,7 +63,7 @@ X/formal/codecov/config/coverage) обязателен.
 
 ## Полный интегрированный пакет
 
-`integrated_c31.patch` (+3 SMC-регрессии на C31-baseline `0e5f86b`) проверен end-to-end: **62 теста / 77 прогонов / 67 уникальных hex**, 77/77 PASS, **707/962, 85.8847, 138/117, 85.80%**, L2 62/62, imem 372/372, dmem 372/372, ISA 56/56, X 69/69 (+L1 130/0), matrix 52/52 (CFG-01/02/09/12 62/62, CFG-13 30/30), CG-09 13/13 (31/34), codecov 118/118, formal PASSED, M5 fixed-RTL PASS (`INTEGRATED_C31.md`). **Pre-C31 historical (`INTEGRATED.md`):** `integrated_full.patch` 59/74, L2 59/59, imem 354/354, X 66/66, CFG-13 27/27, codecov 115/115.
+`integrated_c31.patch` (+3 SMC-регрессии на C31-baseline `0e5f86b`) проверен end-to-end: **62 теста / 77 прогонов / 67 уникальных hex**, 77/77 PASS, **707/962, 85.8847, 138/117, 85.80%**, L2 62/62, imem 372/372, dmem 372/372, ISA 56/56, X 69/69 (+L1 130/0), matrix 52/52 (CFG-01/02/09/12 62/62, CFG-13 30/30), CG-09 13/13 (31/34), codecov 118/118, formal PASSED, optional `-a` **78/78 → 710/962/86.0599/CG-10 44/136/114/86.17%**, M5 fixed-RTL PASS (`INTEGRATED_C31.md`). **Pre-C31 historical (`INTEGRATED.md`):** `integrated_full.patch` 59/74, L2 59/59, imem 354/354, X 66/66, CFG-13 27/27, codecov 115/115.
 
 ## Не проверено
 

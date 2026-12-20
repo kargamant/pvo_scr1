@@ -3,7 +3,7 @@
 > **Full integrated owner package on C31-baseline (`integrated_c31.patch`, `INTEGRATED_C31.md` §3.7):**
 > **118/118 L2 PASS** (62 BPU + 56 ISA), fixed-RTL+C31 totals: BPU line/branch/expr/toggle
 > **95.45/95.24/92.86/50.16**, IFU **94.57/93.79/90.35/74.73**, EXU **91.21/88.00/82.11/76.83**,
-> scope **93.39/91.99/87.12/64.99**; RTL +23/+28/+25/+283 vs C31-baseline; §5.3 targets не met,
+> scope **93.39/91.99/87.12/64.99**; пакет vs C31-baseline: RTL +1 line/+1 branch/+6 expr/+28 toggle (C31 IRQ tests vs pre-C31 111-baseline: +23/+28/+25/+283); §5.3 targets не met,
 > FSM/MC-DC нет. Валидировано на `0e5f86b` + `integrated_c31.patch`; main baseline без пакета —
 > 114/114 (см. ниже).
 

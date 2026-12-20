@@ -166,7 +166,7 @@ M5 не перезапускался (RTL identical combined).
 ### 3.5 Config matrix (52 конфигурации)
 
 - **52/52**: `build_ok=1` (52), `smoke=PASS` (52), `failures=0`, **`micro_bad=0`** у всех 52
-  (`*/result.txt`), `repeat_match=yes` у всех 52, `stream_vs_cfg01=identical` у 50 + CFG-13 `n/a`;
+  (`*/result.txt`), `repeat_match=yes` у всех 52, `stream_vs_cfg01=identical` у 51 + CFG-13 `n/a` (CFG-01 сам с собой identical);
   elapsed **216 с** (`run_cfg: elapsed=216s configs=52 failures=0`).
 - **CFG-01/02/09/12: 62/62** каждый (cycles 696/1093/696/697, mispred 3/0/3/3).
 - **CFG-13 (RV32IM, no RVC): 30/30** (cycles 694, mispred 3) — факт: 25 RVC-free базовых +
@@ -263,14 +263,21 @@ Verilator 5.055, `--coverage-line --coverage-toggle --coverage-branch --coverage
   227980/580591; −20.67%/−24.60%). M5 baseline (`performance.md` §4) не затронут.
 - Косвенное подтверждение из 77-прогонного core-UVM: `wl_lfsr` cycles=51599, `wl_mix` cycles=26050,
   `wl_loops=30375`, `wl_pattern=23537`, `wl_callret=36916`, `wl_sort=59509` (= Verilator +1).
-- Core-UVM `-a` (stress, 352612 ожидаемо) — см. §3.10.
+- Core-UVM `-a` (stress): **78/78 PASS**, `wl_stress` cycles=**352612** (= 352611 + 1); см. §3.10.
 
 ### 3.10 Опционально: `-a` (stress) / off-union
 
-Запущен `run_cov.sh -a` на уже собранном `/tmp/int2_cov` (`-w /tmp/int2_cov_work_a`,
-лог `/tmp/int2_cov_a.log`, 78 = 77 + `wl_stress`). Результат на момент финализации отчёта:
-**см. «Addendum» в конце файла** (если прогон не завершился в timebox — явно отмечено;
-off-union CG-10 и P06/P07/P09 не запускались).
+- **`run_cov.sh -a`** (на уже собранном `/tmp/int2_cov`, `-w /tmp/int2_cov_work_a`,
+  лог `/tmp/int2_cov_a.log`): **78/78 PASS** (77 + `wl_stress`; 68 уникальных hex),
+  0 UVM_ERROR/FATAL, 0 SVA failures, 0 mismatches.
+  `wl_stress` (core-UVM): cycles=**352612** (= Verilator fixed 352611 + 1), instret=302578,
+  mispred=18754 — подтверждает fixed-RTL M5 stress.
+  Merged coverage с stress: **710/962 = 73.80%**, score **86.0599**, `cg_perf` **44/136**
+  (было 41/136; stress добавляет **+3 бина CG-10**); остальные CG без изменений; proposed
+  waivers 138, reachable 824, remaining **114** (CG-10 92), adjusted **710/824 = 86.17%**.
+  Это дополнительный прогон; headline-числа default-набора = 77/77, 707/962, 85.8847.
+- **Off-union CG-10** (`P06/P07/P09` full out/deferred, off-union 57/136 / 59/136 из
+  `INTEGRATED.md`) **не запускались** — вне timebox; отмечено как не проверенное.
 
 ---
 
@@ -281,7 +288,7 @@ off-union CG-10 и P06/P07/P09 не запускались).
 2. **Formal gaps**: см. §3.8 (bounded IFU/EXU, default sizes, FV-016 corrupt/non-SMC, 4-state X).
 3. **Functional coverage**: 707/962 = 73.49%, 117 remaining reachable bins (CG-04 1, CG-06 1,
    CG-08 1, CG-09 19, CG-10 95); 138 proposed waivers не утверждены; CG-09 default-run 12/34;
-   CG-10 41/136 (без `-a`/off-union).
+   CG-10 41/136 в default-наборе (44/136 с `-a`; off-union не запускался).
 4. **Code coverage §5.3 targets не достигнуты** (§3.7); FSM/MC-DC не измерялись; exclusion-файл
    не утверждён.
 5. **Config matrix scope**: CFG-15 — только 6 directed тестов на комбинацию (не все 62);
@@ -366,4 +373,8 @@ C31-baseline числа этого отчёта), `verification_report.md`/`code
 
 ## Addendum — опциональный `-a` прогон (78-й прогон, `wl_stress`)
 
-(заполняется по факту завершения; см. `/tmp/int2_cov_a.log`.)
+**78/78 PASS** (`COV_A_RC=0`), 0 UVM_ERROR/FATAL, 0 SVA failures, 0 mismatches; 68 уникальных hex;
+`wl_stress` cycles=352612 / instret=302578 / mispred=18754. Merged: **710/962 = 73.80%**, score
+**86.0599**, `cg_perf` 44/136 (+3 бина), remaining 114 (CG-10 92), adjusted 710/824 = 86.17%.
+Лог: `/tmp/int2_cov_a.log`, отчёт: `/tmp/int2_cov_work_a/report/{cov_summary.txt,xcrg_func_cov_report.txt}`.
+Default-набор (без `-a`) остаётся 77/77, 707/962, 85.8847.

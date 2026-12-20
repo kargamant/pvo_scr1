@@ -203,8 +203,10 @@ default **72-прогоне** **CG-10 41/136** (`cp_workload` **7/10** — isa +
 `cp_mpki` 6/6, `cp_delta_cycles` 3/5, `cp_ipc` 4/5, `x_workload_delta` **9/50**,
 `x_workload_mpki` **12/60**; 7+6+3+4+9+12=41). Новые 2 теста цикла 6 — plain-прогоны с
 `workload=isa`, CG-10 бинов не добавляют (41/136 без изменений). `-a` добавляет `wl_stress`
-(`TEST_TIMEOUT_NS=4000000`, **73 прогона / 64 hex** на C31-baseline; **не перезапускался** — ожидаемо) → **44/136**
-(`cp_workload` 8/10, `x_workload_delta` 10/50, `x_workload_mpki` 13/60). Отдельный BPU-off
+(`TEST_TIMEOUT_NS=4000000`, **73 прогона / 64 hex** на C31-baseline; baseline `-a` **не перезапускался** — ожидаемо) → **44/136**
+(`cp_workload` 8/10, `x_workload_delta` 10/50, `x_workload_mpki` 13/60). **Full package на C31-baseline, `-a`:**
+**78/78 PASS**, 68 hex, `wl_stress` 352612, **CG-10 44/136**, merged **710/962 = 73.80%**, Score
+**86.0599**, remaining **114**, adjusted **86.17%** (`/tmp/int2_cov_a.log`, `INTEGRATED_C31.md`). Отдельный BPU-off
 baseline (циклы 4–5; не перезапускался в цикле 6): 8 off-covdbs (7 off-бенчмарков +
 1 off-default) дают **off-only 25/136**; **union с default 72 on + 8 off = 57/136**;
 **union с `-a` 73 on + 8 off = 59/136** (S3 integrated, 71 covdbs, базовая линия до
@@ -216,7 +218,7 @@ Run-integration: `PERF_TESTS_DIR` (default `scr1/build/perf/tests`, образы
 `BENCH_RUNS`, `BENCH_STRESS`, `ISA_BENCH_BASE` в `scr1/tb/uvm/core/run_cov.sh`. Логи/ковдбы:
 `/tmp/cg10_patch_work` (63-прогон с `-a`), `/tmp/cg10_on2`, `/tmp/cg10_off_uvm`; исторический
 отчёт цикла 5 — `/tmp/cov_final2_work` (67 прогонов); текущий цикл 6 —
-`/tmp/c31int_cov_work` (C31-baseline 72 прогона, `PERF_TESTS_DIR=/tmp/cg10_perf`; log `/tmp/c31int_cov.log`; 63 уникальных hex = 57 BPU non-stress + 6 benchmark); `-a` (73) и off-union не перезапускались — числа 44/136 и 59/136 исторические/ожидаемые без изменений (CG-10 бины те же).
+`/tmp/c31int_cov_work` (C31-baseline 72 прогона, `PERF_TESTS_DIR=/tmp/cg10_perf`; log `/tmp/c31int_cov.log`; 63 уникальных hex = 57 BPU non-stress + 6 benchmark); baseline `-a` (73) и off-union не перезапускались — числа 44/136 и 59/136 исторические/ожидаемые без изменений (CG-10 бины те же). **Full package:** `/tmp/int2_cov_work` (77 прогонов, 67 hex, default 41/136, 707/962) и `/tmp/int2_cov_work_a` (`-a` 78 прогонов, 68 hex, **44/136**, 710/962); off-union с пакетом не перезапускался.
 
 Замечание: `BPU_COV_SUMMARY`/CG-10 монитор считают `cycles`/`instret` на 1 больше, чем
 `BP_PROFILE`/`BPU_SVA_PERF` (например, loops: 30375/28228 против 30374/28227);

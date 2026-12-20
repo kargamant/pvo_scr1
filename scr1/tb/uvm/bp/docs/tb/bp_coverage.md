@@ -180,7 +180,8 @@ special-only misaligned (`bpu_trap_misalign_t2/other`, `bpu_trap_store_misalign`
 `wl_lfsr`, `wl_mix` с `+BPU_WORKLOAD`/`+BPU_BASE_CYCLES`; образы из `PERF_TESTS_DIR`).
 Это **63 уникальных hex**: 57 BPU-тестов (58 минус `bpu_stress`) + 6 benchmark-образов;
 `bpu_stress` — только с `-a` (тогда **73 записи = 54 обычных + 19 специальных, 64 hex**; в
-C31-цикле `-a` не перезапускался — ожидаемо, CG-10 44/136). Чистый `bpu_safe` и `bpu_ras` входят в обычный набор
+C31-цикле baseline `-a` не перезапускался — ожидаемо, CG-10 44/136; full package `-a`:
+78/78, 710/962, score 86.0599, CG-10 44/136, remaining 114, adjusted 86.17%). Чистый `bpu_safe` и `bpu_ras` входят в обычный набор
 (`PLAIN_ALSO`), special-прогоны добавлены поверх; special-only остаются misaligned
 negative-тесты с `+SB_ALLOW_DUT_TRAP`. Исторически 67 записей = 49 обычных + 18
 специальных (46 без плюсаргов + 3 isa-base), 58 уникальных hex.
@@ -301,8 +302,10 @@ HEAD `89154fe` + `c31.patch`; RTL identical `bpd@8b25359`; лог `/tmp/c31int_c
     SMC не закрывает (`bpu_smc_misfetch_half` PASS, но `bp_steer_hit=0`; stored/head BHT index
     совпадают); `imem×yes` — timing invariant (не SMC);
   * **Historical pre-C31 note:** числа 55-set / 58-set (+3 SMC) / 56/71 / 59/74 относятся к
-    pre-C31 baseline 55 тестов и оставлены без изменений; на C31-baseline (58/72) полный
-    `integrated_full.patch` даст **62 теста / 77 прогонов** (не перезапускалось).
+    pre-C31 baseline 55 тестов и оставлены без изменений; полный пакет на C31-baseline **проверен**
+    (`integrated_c31.patch`, `INTEGRATED_C31.md`): **62 теста / 77 прогонов**, default 707/962;
+    опционально `-a`: **78/78 → 710/962**, Score 86.0599, CG-10 **44/136**, remaining **114**,
+    adjusted 86.17% (68 hex). `integrated_full.patch` 59/74 — pre-C31 historical.
   * **Combined D-01+D-02 fix A + recovery** (`proposals/RECOVERY.md`, не применён): 55-set без recovery 704/962/85.7401/138/120; с легальным тестом `bpu_steer_rvc_misfetch` (CG-02 `cond_rvc|steer_misfetch`, CG-06 `steer_misfetch×p2`; PASS на baseline/combined) и special `bpu_overlap_rvi_imemwait0` (`q0|h1` hit=5) → **56 тестов/71 прогон, 707/962, score 85.8847, 138/117, adjusted 85.80%**, без новых waivers; 58-set (+3 SMC) coverage 704/962 (+0 бинов); в минимальном 56/71 варианте полный X4 63/66, dmem 336/354, matrix/codecov 56 отдельно не перезапускались; full integrated 59/74: 707/962/85.8847/138/117/85.80%, L2 59/59, imem 354/354, dmem 354/354, ISA 56/56, core 74/74, X 66/66 (+L1 130/0), matrix 52/52 (CFG-13 27/27), CG-09 13/13 (31/34), codecov 115/115; M5 fixed-RTL PASS: `lfsr` 52091→51598, `mix` 26560→26049, `stress` 356361→352611; P01–P05 agg −20.32→−20.67%, +stress −23.98→−24.60%, IPC 0.775/0.825, MPKI/accuracy неизменны; `performance.md` §4a, при принятии заменить §4/claims; см. report §5.1;
   * remaining **120→117** (CG-04 1, CG-06 1, CG-08 1, CG-09 19, CG-10 95); adjusted
     **707/824 = 85.80%**; CG-04 adjusted **66/67 = 98.5%**, CG-06 **96/97 = 99.0%**;

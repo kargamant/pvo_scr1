@@ -178,8 +178,9 @@ waiver/решение владельца (не proposed waivers; D-02/SMC): CG-0
 CG-06 **96/122 (78.7%, score 89.32, adjusted 96/97 = 99.0%)**, CG-02 77/92 (100% при 15
 waivers), CG-03 122/181 (100% при 59), CG-08 36/39 (97.3% при 2, вне M2), CG-09 12/34
 default-run (config-matrix 31/34), CG-10 41/136 (`-a` 44/136; off-union 59/136 = `-a` 73
-on + 8 off, off-only 25/136, default 72 on + 8 off = 57/136; `-a`/off-union не
-перезапускались в C31-цикле) — M5. M2-цель ≥95% по
+on + 8 off, off-only 25/136, default 72 on + 8 off = 57/136; baseline C31 `-a`/off-union не
+перезапускались; full package: default 41/136 → `-a` 78/78, **44/136**, **710/962**, Score
+86.0599, remaining 114, adjusted 86.17%; off-union с пакетом не перезапускался) — M5. M2-цель ≥95% по
 CG-01..07/09/11..13 достигнута при принятии waivers для CG-01..07/11..13 (CG-02/03 100%,
 CG-04 98.5%, CG-06 99.0%), кроме CG-09 default-run (38.7%; config-matrix 31/34 = 100% при
 3 structural waivers). **M6:** config matrix **52/52 конфигурации PASS** на текущем

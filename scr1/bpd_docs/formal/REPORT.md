@@ -1,15 +1,14 @@
 # Отчёт: формальная верификация BPU (M4, BPU-FV-001..016)
 
-> **C31-baseline note (2026-12-20):** formal **не перезапускался** — RTL `scr1/src/**` не
-> изменён (C31 меняет только ISS/TB и добавляет 3 теста `bpu_irq_soft/ext/timer`;
-> data commit `6382ef0`), поэтому все формальные
-> результаты ниже **не затронуты (RTL identical)**. C31/OI-03 интегрирован (baseline 58
-> тестов / 72 прогона); IRQ-сценарии F-019 теперь проверяются симуляционно (ISS lock-step /
-> core UVM / X4), формальный IRQ-нюанс (retire + `take_irq`) остаётся bounded, см. ниже.
-> Исторические числа fix A / combined / full integrated в этом отчёте — pre-C31 baseline 55
-> тестов; на C31-baseline full integrated **проверен** (`integrated_c31.patch`): 62 теста / 77
-> прогонов, formal re-run **PASSED** (leaf 59 covers/4/4, EXU d4 32/32 + 7/7, IFU d8 17/17 +
-> 2/2), см. `INTEGRATED_C31.md` §3.8.
+> **C31-baseline note (2026-12-20):** baseline formal **не перезапускался** — RTL `scr1/src/**`
+> не изменён (C31 меняет только ISS/TB и добавляет 3 теста `bpu_irq_soft/ext/timer`; data commit
+> `6382ef0`), поэтому формальные результаты ниже **не затронуты (RTL identical)**; C31/OI-03
+> интегрирован (baseline 58 тестов / 72 прогона), IRQ-сценарии F-019 проверяются симуляционно
+> (ISS lock-step / core UVM / X4), формальный IRQ-нюанс (retire + `take_irq`) остаётся bounded.
+> **Full integrated package on C31-baseline** (`integrated_c31.patch`, fixed RTL D-01+D-02 fix A):
+> formal **re-run PASSED** — leaf 59 covers/4-4, EXU BMC d4 32/32 + 7/7, IFU BMC d8 17/17 + 2/2
+> (`INTEGRATED_C31.md` §3.8). Исторические числа fix A / combined / full integrated — pre-C31
+> baseline 55 тестов (pre-C31 full 59/74 historical).
 
 **Статус:** частичное закрытие M4 (без overclaim). Доказаны (unbounded) листовые свойства
 BHT, BTB, IBTB, RAS на малых конфигурациях; RAS дополнительно доказан unbounded на
