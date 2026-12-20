@@ -257,6 +257,29 @@ open; C31/OI-03 — Integrated/Closed P2; D-01/OI-11 и D-02/OI-13 — OPEN (S2;
 - Коммитов/push нет; main не трогался; `b10.patch`/`integrated_c31.patch` не изменялись.
 
 ---
+## 5a. Evidence provenance (post-reviewer-29)
+
+- Интеграционные L1/capture/replay/negative/cov72-логи сняты в worktree `/home/toast/pvo_b10int`
+  на `53720a1` + `b10.patch`; 5 файлов кода побайтно совпадают с коммитом `8544964`
+  (`git diff 53720a1..8544964` по 5 файлам пуст), RTL/tests идентичны.
+- Reviewer-29 независимо пересобрал L1 и core на `a5efec1` и воспроизвёл `bp_smoke` (2568/0),
+  `bp_callret_directed` (2801/0), replay callret (622 цикла: 5927/0, 8068/0, 2604+2604/0),
+  replay trap (160: 1440/0, 3822/0, 2410+2410/0), negative controls `output`/`table_btb`/
+  внешнюю файловую мутацию/`table_ras` на trap (все rc=1) и core capture `bpu_callret_kinds`
+  с побитно идентичным trace (sha256 `eb6b5603…`).
+- Полные прогоны 72/77 core coverage, L2 62/62, X 64/64/69/69 и combined replay 5/5 на самом
+  коммите `8544964`/`a5efec1` не перезапускались; их логи — из worktree/архива
+  `/tmp/b10int_pkg` (`53720a1` + `b10.patch` + `integrated_c31.patch`); RTL/tests/скрипты
+  идентичны, независимая проверка ключевых результатов выполнена reviewer-29.
+- `rep_l2_callret.log` — baseline-лог `/tmp/c31int_l2` (build `89154fe`, `ALLOW_COMMIT_MISMATCH=1`),
+  не L2-прогон B10-дерева; L2 на B10-дереве не перезапускался (RTL/L2 identical).
+- Negative `table_ras` на callret-трассе даёт ожидаемый `UVM_FATAL` «no valid RAS entry» (rc=1,
+  не mismatch); реальный RAS-mismatch подтверждён на `bpu_wrong_path_ras` (B10) и trap-трассе
+  (reviewer-29).
+- `pkg`-логи сняты с архива `/tmp/b10int_pkg` без git-метаданных; `integrated_c31.patch`
+  sha256 `1e4b808a…` не изменялся, apply-check на `a5efec1` — OK (reviewer-29).
+- Ветка `verif_bpd` на момент ревью указывала на `ee03f65` (detached HEAD `a5efec1`);
+  commit/push за lead — выполнено lead (`8544964`, `a5efec1`, `53720a1..`).
 
 ## 6. `b10int.patch`
 

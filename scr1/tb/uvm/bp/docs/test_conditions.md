@@ -178,7 +178,7 @@ sweep 6×53 = **318/318 PASS** (dmem; 6 паттернов). После цикл
 ISS не моделирует исключение; проверяется trap tail до `SIM_EXIT` и `a0==0`).
 
 
-## B10 trace capture / replay (Integrated/Verified; `B10.md`, `proposals/B10INT.md`; baseline commit `8544964`, HEAD `53720a1`)
+## B10 trace capture / replay (Integrated/Verified; `B10.md`, `proposals/B10INT.md`; baseline commit `8544964`; validation worktree `/home/toast/pvo_b10int` at `53720a1` historical)
 
 Core `+BP_TRACE=<file>` (opt-in, full all-on `TB_BP_CORE_SVA_FULL`/CFG-01) пишет trace v1 leaf-портов
 `PIFU.i_bht/i_btb/i_ibtb/i_ras/i_bpred` + финальные таблицы (BHT 1024/BTB 256/IBTB 64/RAS 4); L1
