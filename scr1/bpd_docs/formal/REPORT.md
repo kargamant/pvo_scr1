@@ -48,7 +48,7 @@ depth 4/5, covers 32/32 на depth 5, 7/7 мутаций; k-induction/unbounded 
   CFG-01/02/06/15-03/15-21/15-22; formal leaf/EXU/IFU PASSED (covers 17/17, mut 2/2/7/7; flush
   tied 0 в harness); L2 55/55, core 69/69, coverage 707/962, X 61/61. **FV-016 limitation
   corrupt/non-SMC остаётся** (вариант B/EXU target compare не реализован); на fix A
-  `bpu_smc_rvc_p1` hit=0/+0 бинов — не интегрировать; owner decision A/B/waiver. **Combined D-01+D-02 fix A** (scr1/bpd_docs/proposals/COMBINED.md, не применён): leaf 59 covers/4/4, EXU d4/d5 covers 32/32 + 7/7, IFU BMC d8 + covers 17/17 + mut 2/2 (обновлённые D-01 FV-007/014 + D-02 flush tied 0); FV-016 corrupt/non-SMC limitation остаётся; 55-set 704/962 (138/120), imem 330/330; 58-set (+3 SMC) 72/72, imem 348/348; M5 циклы RVC-heavy workload меняются → перемерить M5.
+  `bpu_smc_rvc_p1` hit=0/+0 бинов — не интегрировать; owner decision A/B/waiver. **Combined D-01+D-02 fix A + recovery** (scr1/bpd_docs/proposals/{COMBINED.md,RECOVERY.md}, не применён): leaf 59 covers/4/4, EXU d4/d5 covers 32/32 + 7/7, IFU BMC d8 + covers 17/17 + mut 2/2 (обновлённые D-01 FV-007/014 + D-02 flush tied 0); FV-016 corrupt/non-SMC limitation остаётся; 55-set без recovery 704/962 (138/120), imem 330/330; с `bpu_steer_rvc_misfetch` + special `q0|h1` — 56 тестов/71 прогон, 707/962/85.8847/138/117/85.80%, imem 336/336, core 71/71; 58-set (+3 SMC) 72/72, imem 348/348, coverage 704/962; X4 63/66, dmem 336/354, matrix/codecov 56/59 не перезапускались; M5 циклы RVC-heavy workload меняются → перемерить M5.
 - **Регрессии** (HEAD `20dada3`): leaf `./run_formal.sh` — PASSED (unbounded
   BMC+induction BHT16/BTB8/IBTB8/RAS2/4/8, 39/39 covers, 4/4 мутаций); EXU
   `DEPTH=5 ./run_exu_formal.sh` — PASSED bounded (BMC depth 5 160.3 с, covers 32/32

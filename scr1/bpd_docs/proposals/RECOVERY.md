@@ -1,6 +1,57 @@
 # Recovery of combined-fix lost coverage bins (`q0|h1`, `cond_rvc|smc`, `steer_misfetch×p2`)
 
-Статус: см. обновление в конце (dev-recover2). `q0|h1` восстанавливается special-прогоном
-`bpu_overlap_rvi IMEM_STALL=00000000` (hit=5; `rec_special.patch`); 2 contract-бина —
-легальный directed-тест или 2 proposed waiver (140/118/704/822=85.64%). Подробности —
-после завершения эксперимента.
+Источник: worktree `/home/toast/pvo_rec` (HEAD `4002a83` + combined D-01+D-02 fix A, uncommitted);
+полный отчёт — `/home/toast/pvo_rec/RECOVERY_REPORT.md` (durable-копия результатов ниже).
+Новые файлы: `rec_new/bpu_steer_rvc_misfetch.S/.ld`; diff скриптов — `rec_special.patch`.
+
+## Итог
+
+- **Special `bpu_overlap_rvi_imemwait0`** (`IMEM_STALL=00000000`) подтверждён: CG-08
+  `x_occ_high: q0|h1` **hit=5** (single-run и merged); `run_cov.sh` (`SPECIALS` +
+  `PLAIN_ALSO += bpu_overlap_rvi`) и `run_x4.sh` (62→63 core) обновлены.
+- **Легальный directed-тест `bpu_steer_rvc_misfetch`** найден и провалидирован; одним событием
+  закрывает оба потерянных D-01 contract-бина: CG-02 `x_head_class_action:
+  cond_rvc|steer_misfetch` hit=1 и CG-06 `x_reason_pcoff: steer_misfetch×p2` (head_pc=0x2002).
+  Механизм (D-01-compliant, `entered_high=0`): слово 0x2000 = `0xE00900E3` (`T`=RVI `beq`
+  low, `A`=RVC `c.bnez` high); вход в `A` без high-half entry через 32-битный `LUI` на
+  0x1FFE поверх границы слов (`0x1FFC` word=`0x00370001`, `0x1FFE` instr=`0x00E30037` =
+  `LUI x0,0x00E30`); последовательный fetch 0x2000 (`entered_high=0`, `pc_new_req_i2=0`)
+  даёт BTB hit safe=1, fetch-side BHT[0]=taken; head 0x1FFC c.nop → 0x1FFE LUI (+4) →
+  0x2002 `A` (`q_steered_head=1`, RVC-high, `ends_on_word`, head BHT idx 1 untrained NT,
+  `s0=0` NT) → `bp_steer_misfetch` redirect на seq 0x2004 (корректный путь, EXU mispredict
+  нет). Тест легален и PASS на **baseline RTL** и на combined fixed RTL, от D-01/D-02 не
+  зависит (нет high-half safe-steer, нет `fence.i`/SMC).
+- **Валидация:** L2 full-trap **56/56** (new test 71 instr, 0 mismatches, MEM identical);
+  imem 6 паттернов **336/336** (new test 6/6); core UVM **71/71 PASS** (0 UVM_ERROR/SVA/
+  mismatch; single new test 72 instr); baseline RTL L2/core new test PASS; CFG-13 RVC-free:
+  тест содержит RVC через `.word 0xE009` → авто-исключается `run_cfg` (RVC-free set 25);
+  X4 single-test new PASS (`xchecks=846 xfail=0`, 0 mismatches, SVA0); полный X4 63 и
+  config matrix/codecov не перезапускались.
+
+## Итоговые числа (combined RTL + `bpu_steer_rvc_misfetch` + special, полный 71-прогон)
+
+- **56 тестов** (44 рукописных + 12 random), **71 прогон** (`tests.list`=71; 61 уникальный
+  hex = 55 BPU non-stress + 6 benchmark), **71/71 PASS**.
+- **707/962 = 73.49%**, **Score 85.8847**, **138 proposed waivers (без изменений)**,
+  **117 remaining**, reachable 824, adjusted **707/824 = 85.80%** — полностью совпадает с
+  baseline-числами; **новых waivers не требуется**.
+- Per-CG: CG-02 **77/92** (15 waivers, 0 remaining), CG-06 **96/122** (25 waivers, 1 remaining:
+  `steer_misfetch×halfword`), CG-08 **36/39** (2 waivers, 1 remaining: `x_stall_flush imem×yes`),
+  CG-04 66/74, CG-01 63/68, CG-12 13/13, остальные без изменений.
+- Восстановление: CG-02 76→77 (`cond_rvc|steer_misfetch`), CG-06 95→96 (`steer_misfetch×p2`),
+  CG-08 35→36 (`q0|h1`).
+
+## Рекомендация owner
+
+Принимать **combined RTL (D-01 + D-02 fix A) + `bpu_steer_rvc_misfetch` + special
+`bpu_overlap_rvi_imemwait0`** (+ опционально 3 SMC-регрессии `bpu_smc_btb*`):
+**56 тестов / 71 прогон / 707/962 / 85.8847 / 138 waivers / 117 remaining / 85.80%**, без
+новых waivers. С 3 SMC-регрессиями ожидается 59 тестов / 74 прогона / то же покрытие
+(полный прогон не запускался). M5 re-run при принятии D-01 fix; полный sign-off re-run
+(L2/imem/dmem/ISA/core/X/formal/codecov/config/coverage) обязателен.
+
+## Не проверено
+
+Полный X4 63/66 (только single new test), config matrix/codecov на 56/59 тестах, dmem
+6×56/6×59, `-a` stress, синтез/area/timing, формальная динамика flush-пути; baseline main
+остаётся 55 тестов / 69 прогонов / 707/962 / 138/117 (proposal/test не интегрированы).

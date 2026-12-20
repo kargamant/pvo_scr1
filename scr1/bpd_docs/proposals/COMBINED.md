@@ -32,11 +32,12 @@ Coverage: **704/962 = 73.18%**, Score **85.7401**; **138 waivers (без изм�
    steer_misfetch` 26→25);
 3. CG-08 `x_occ_high: q0|h1` (17259→0; исправленная redirect-ветка).
 
-**Восстановление:** `q0|h1` — special-прогон `bpu_overlap_rvi IMEM_STALL=00000000` (hit=5;
-также `bpu_misfetch` 55555555→1, `bpu_misfetch_rvi` 00000000→2), см. `rec_special.patch` и
-`RECOVERY.md`; +1 бин → **705/962** (70 прогонов). Два contract-бина — directed-тест на
-легальный путь или 2 proposed waiver (**140/118**, adjusted 704/822=85.64%); см.
-`RECOVERY.md` (результат попытки найти легальный тест).
+**Восстановление (подтверждено, `RECOVERY.md`):** `q0|h1` — special-прогон `bpu_overlap_rvi
+IMEM_STALL=00000000` (hit=5), `rec_special.patch`; два contract-бина — легальный directed-тест
+`rec_new/bpu_steer_rvc_misfetch.S/.ld` (PASS на baseline и combined; hit=1 для
+`cond_rvc|steer_misfetch` и `steer_misfetch×p2`). С ним и special: **56 тестов / 71 прогон /
+707/962 / 85.8847 / 138 waivers / 117 remaining / 85.80%** — без новых waivers; 2 waivers
+(140/118, adjusted 85.64%) больше не нужны. Полная валидация — `RECOVERY.md`.
 
 ## Результаты 58-набора (+3 SMC-регрессии `bpu_smc_btb*`)
 

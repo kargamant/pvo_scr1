@@ -21,7 +21,8 @@ Score 85.8847, **138 proposed waivers / 117 remaining**, reachable 824, adjusted
 | `combined_rtl_only.patch`, `combined_optional.patch` | те же части по отдельности |
 | `smc_diag/bpu_smc_btb*.S/.ld` | диагностические тесты D-02 (direct JAL / cond branch / RVC-low `c.j`): на baseline **FAIL** by design (L2), на fix A **PASS**; регрессия после фикса |
 | `smc_diag/bpu_smc_rvc_p1.S/.ld` | SMC-прототип покрытия (не интегрировать: на baseline даёт hit=2/709/962/137/116, но зависит от stale BTB; на fix A hit=0/+0) |
-| `rec_special.patch` | recommended special run `bpu_overlap_rvi IMEM_STALL=00000000` для восстановления `q0|h1` под combined fix (см. `COMBINED.md`/`RECOVERY.md`) |
+| `rec_special.patch` | recommended special run `bpu_overlap_rvi IMEM_STALL=00000000` + `run_x4.sh` counters для combined fix (см. `RECOVERY.md`) |
+| `rec_new/bpu_steer_rvc_misfetch.S/.ld` | легальный D-01-compliant directed-тест, восстанавливающий 2 contract-бина (`cond_rvc|steer_misfetch`, `steer_misfetch×p2`); PASS на baseline и combined (см. `RECOVERY.md`) |
 | `D01_FIX.md`, `D02_FIX.md`, `SMC_FINDINGS.md`, `COMBINED.md`, `RECOVERY.md` | отчёты с результатами, ограничениями и решениями owner |
 
 ## Как применить (для owner, НЕ в main baseline автоматически)
