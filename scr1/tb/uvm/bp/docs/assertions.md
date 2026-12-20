@@ -256,7 +256,7 @@ RTL в `<repo-root>/pvo_verif_bpd` не менялся; мутации внос�
     но под `IMEM_PATTERN ∈ {55555555, AAAAAAAA, 00000000}` архитектурно расходится с ISS
     (imem **327/330**; affected tests = `bpu_overlap_rvi` only; новые тесты цикла 6 проходят
     все 6 паттернов; корень — `scr1_pipe_ifu.sv:1059`, у safe-класса нет `~entered_high_ff`).
-    **Проверенный proposal фикса** (`/tmp/d01fix_patch.diff`, изолированный worktree, НЕ применён)
+    **Проверенный proposal фикса** (`scr1/bpd_docs/proposals/d01fix.patch`, изолированный worktree, НЕ применён)
     содержит опциональный блок: RM-01/A-012 обновлены на контракт `safe/rvclo ⇒ ~entered_high`
     (на fixed RTL `safe+entered_high` встречается 1453 hits в 11/67 прогонов, 0 fails — старый
     «safe: always» неверен), новая **A-037** (`hits=3 fails=0` в `bpu_overlap_rvi` под
@@ -274,15 +274,15 @@ RTL в `<repo-root>/pvo_verif_bpd` не менялся; мутации внос�
     (включая A-017/A-025/A-033/A-034/A-035/A-036) не ловят уход fetch на старую BTB-цель после
     легального `sw`+`fence.i`: direct JAL/ветвь/RVC-low исполняют stale-инструкцию под shadow PC
     новой цели, при этом `bp_mispredict` direction-only (EXU не сравнивает BTB target — FV-016
-    limitation). Подтверждено `bpu_smc_btb` (`/tmp/smc_diag`): CFG-01/06/15-03/15-21/15-22 L2 FAIL,
+    limitation). Подтверждено `bpu_smc_btb` (`scr1/bpd_docs/proposals/smc_diag`): CFG-01/06/15-03/15-21/15-22 L2 FAIL,
     CFG-02 PASS. После RTL-фикса (flush/invalidate BTB на `fence.i` **или** EXU target compare)
     добавить SVA (BTB invalid после `fence.i` / target-mismatch redirect) и регрессию
     `bpu_smc_btb*`; до решения owner диагностические тесты в default не входят. SMC в scope
     (ISA `fence_i` self-modifying); SMC-прототип `bpu_smc_rvc_p1` не интегрирован (709/962,
     137/116; зависит от stale BTB; на proposal fix A hit=0/+0 — не интегрировать). **Проверенный
-    proposal фикса A** (`/tmp/d02fix_report.md`, не применён): BTB flush на `fence.i`
+    proposal фикса A** (`scr1/bpd_docs/proposals/D02_FIX.md`, не применён): BTB flush на `fence.i`
     (`btb_flush_i`, `valid_q<='0` приоритетно; `exu2ifu_fencei_o = exu_queue_vd &
     exu_queue.fencei_req`); SMC diagnostics `bpu_smc_btb*` 3/3 PASS на CFG-01/02/06/15-03/
     15-21/15-22; L2 55/55, core 69/69, coverage 707/962, X 61/61; formal covers 17/17, mut 2/2/7/7;
     UVM-модель `btb_flush` обязательна с SMC-тестами; FV-016 limitation corrupt/non-SMC остаётся
-    (вариант B не реализован). **Combined D-01+D-02 fix A** (`/tmp/combined_report.md`, не применён): A-037 1453 suppressed/0 fails, formal covers 17/17, mut 2/2/7/7; SMC regressions PASS; 55-set 704/962 (138/120), imem 330/330; 58-set L2 58/58, core 72/72, X 64/64; `q0|h1` special `bpu_overlap_rvi IMEM_STALL=00000000` →705; 2 contract-бина — directed/waivers 140/118; M5 re-run.
+    (вариант B не реализован). **Combined D-01+D-02 fix A** (`scr1/bpd_docs/proposals/COMBINED.md`, не применён): A-037 1453 suppressed/0 fails, formal covers 17/17, mut 2/2/7/7; SMC regressions PASS; 55-set 704/962 (138/120), imem 330/330; 58-set L2 58/58, core 72/72, X 64/64; `q0|h1` special `bpu_overlap_rvi IMEM_STALL=00000000` →705; 2 contract-бина — directed/waivers 140/118; M5 re-run.

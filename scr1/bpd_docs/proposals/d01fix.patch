@@ -1,0 +1,259 @@
+diff --git a/scr1/bpd_docs/formal/fv_ifu.sv b/scr1/bpd_docs/formal/fv_ifu.sv
+index f8a367e..5ba2d1e 100644
+--- a/scr1/bpd_docs/formal/fv_ifu.sv
++++ b/scr1/bpd_docs/formal/fv_ifu.sv
+@@ -455,7 +455,8 @@ module fv_ifu;
+     always @(posedge clk) begin
+         if (past_valid && rst_n) begin
+             assert (!probe_btb_steer_req || (probe_btb_hit_fetch
+-                    && (probe_btb_safe_fetch || (probe_btb_rvclo_fetch && !probe_entered_high_ff))
++                    && ((probe_btb_safe_fetch || probe_btb_rvclo_fetch)
++                        && !probe_entered_high_ff)
+                     && probe_btb_dir_ok && probe_imem_handshake_done && probe_ifu_fsm_fetch
+                     && !probe_pc_new_req_i2 && !probe_straddle_pend_ff));
+             assert (!probe_btb_steer_req || !exu2ifu_pc_new_req_i);
+@@ -506,6 +507,8 @@ module fv_ifu;
+                     && probe_ifu_fsm_fetch && !probe_pc_new_req_i2 && !probe_straddle_pend_ff));
+             // rvclo gate: never steer the high-half entry of a word
+             assert (!(probe_btb_steer_req && probe_btb_rvclo_fetch) || !probe_entered_high_ff);
++            // D-01/OI-11 / A-037: safe-class steer is suppressed on high-half entry too
++            assert (!(probe_btb_steer_req && probe_btb_safe_fetch) || !probe_entered_high_ff);
+             assert (!(probe_btb_steer_req && probe_btb_rvclo_fetch) || (probe_btb_hit_fetch
+                     && probe_btb_dir_ok && probe_imem_handshake_done && probe_ifu_fsm_fetch
+                     && !exu2ifu_pc_new_req_i));
+diff --git a/scr1/src/core/pipeline/scr1_pipe_ifu.sv b/scr1/src/core/pipeline/scr1_pipe_ifu.sv
+index 1894822..02d0b42 100644
+--- a/scr1/src/core/pipeline/scr1_pipe_ifu.sv
++++ b/scr1/src/core/pipeline/scr1_pipe_ifu.sv
+@@ -669,28 +669,31 @@ always_ff @(posedge clk, negedge rst_n) begin
+     end
+ end
+ 
+-`ifdef SCR1_BP_RVCLO
+-// Fetch-side entry-alignment: the half of the word `imem_addr_ff` is entered at.
+-// This is the missing fetch-side pc[1] (new_pc_unaligned is its decode-side twin),
+-// computed from the SAME address mux as imem_addr_next. Used to suppress the rvclo
+-// early-steer when we enter a word at its high half (its low-half branch is skipped),
+-// which is the standard "compare branch-slot offset to the unaligned fetch PC"
+-// technique for variable-length ISAs. Sequential fetch always enters the low half.
++`ifdef SCR1_BP_BTB
++// Fetch-side entry-alignment (D-01/OI-11): the half of the word `imem_addr_ff` is
++// entered at. This is the missing fetch-side pc[1] (new_pc_unaligned is its decode-side
++// twin), computed from the SAME address mux as imem_addr_next. Used to suppress the
++// safe/rvc_low early-steer when we enter a word at its high half (its low-half branch is
++// skipped), which is the standard "compare branch-slot offset to the unaligned fetch PC"
++// technique for variable-length ISAs. Generated whenever the BTB early-steer exists, not
++// only for RVCLO: safe-class low-half branches are just as spurious on high-half entry
++// (CFG-15-21, RVCLO off). Sequential fetch always enters the low half.
++// A redirect that handshakes in the same cycle requests word W=pc_new_i2 and the address
++// mux advances to W+1 (low half), so the entered_high bit applies only when that handshake
++// did NOT happen (otherwise W+1 is entered at its low half and may steer legitimately).
+ logic entered_high_ff;
+ logic entered_high_next;
+-assign entered_high_next = pc_new_req_i2   ? pc_new_i2[1]
+-`ifdef SCR1_BP_BTB
++assign entered_high_next = pc_new_req_i2   ? (pc_new_i2[1] & ~imem_handshake_done)
+                          : btb_steer_req    ? btb_target_fetch[1]
+ `ifdef SCR1_BP_RVIUN
+                          : straddle_pend_ff ? straddle_pend_unal_ff
+ `endif // SCR1_BP_RVIUN
+-`endif // SCR1_BP_BTB
+                                             : 1'b0; // sequential -> low half
+ always_ff @(posedge clk, negedge rst_n) begin
+     if (~rst_n)                entered_high_ff <= 1'b0;
+     else if (imem_addr_upd)    entered_high_ff <= entered_high_next;
+ end
+-`endif // SCR1_BP_RVCLO
++`endif // SCR1_BP_BTB
+ 
+ `ifndef SCR1_NEW_PC_REG
+ assign imem_addr_next = pc_new_req_i2 ? pc_new_i2[`SCR1_XLEN-1:2]                 + imem_handshake_done
+@@ -1046,19 +1049,23 @@ logic                              btb_steer_req;      // steer the next fetch t
+ logic btb_dir_ok;
+ assign btb_dir_ok = ~btb_is_cond_fetch | (btb_bht_valid_fetch & btb_bht_taken_fetch);
+ logic btb_steerable;
++// Early-BTB steerable classes (D-01/OI-11): safe (RVI low / RVC high, ends on a word
++// boundary) and, under RVCLO, rvc_low (RVC in the low half). BOTH are gated by the
++// fetch-side entry alignment (~entered_high_ff): if this word is entered at its HIGH
++// half, its low-half branch is skipped, so steering on a BTB entry trained by that
++// low-half branch is spurious and would skip the word needed to complete the high-half
++// RVI at pc[1]=1 (the baseline bug: word 0x2000 safely steered to 0x2008, so 0x2004 was
++// never fetched and the instruction at 0x2002 was assembled from the wrong word).
++// Conditional branches are gated by the fetch-side BHT (btb_dir_ok); a head-side
++// not-taken becomes a bp_steer_misfetch flush. Unaligned targets handled via
++// steer_fifo_unal riding target[1] into new_pc_unaligned (the +2 squash is alignment-
++// agnostic). rvclo never sets the main steer flag (see steer_fifo push).
+ `ifdef SCR1_BP_RVCLO
+-// Whole rvc_low class. Conditional branches gated by the fetch-side BHT (btb_dir_ok);
+-// a head-side not-taken becomes a bp_steer_misfetch flush. Unaligned targets handled
+-// via steer_fifo_unal riding target[1] into new_pc_unaligned (the +2 squash is
+-// alignment-agnostic). rvclo does NOT set the main steer flag (see steer_fifo push).
+-// Whole rvc_low class, but ONLY when we are entering this word at its LOW half
+-// (~entered_high_ff): if we entered at the high half, the rvc_low branch in the low
+-// half is being skipped, so steering on it is spurious (the re-hit that shelved this
+-// before). Conditional branches gated by the BHT (btb_dir_ok); unaligned targets via
+-// steer_fifo_unal -> new_pc_unaligned. rvclo never sets the main steer flag.
+-assign btb_steerable = btb_safe_fetch | (btb_rvclo_fetch & ~entered_high_ff);
++assign btb_steerable = (btb_safe_fetch | btb_rvclo_fetch) & ~entered_high_ff;
+ `else
+-assign btb_steerable = btb_safe_fetch;
++// Without RVCLO only the safe class is steerable (rvc_low entries stay on the BTFN path);
++// the same high-half entry gate applies (CFG-15-21: BTB+BHT, RVCLO off).
++assign btb_steerable = btb_safe_fetch & ~entered_high_ff;
+ `endif
+ assign btb_steer_req = btb_hit_fetch & btb_steerable & btb_dir_ok
+                      & imem_handshake_done & ifu_fsm_fetch
+diff --git a/scr1/tb/uvm/bp/bp_core_assertions.sv b/scr1/tb/uvm/bp/bp_core_assertions.sv
+index 16b55ed..886c8e5 100644
+--- a/scr1/tb/uvm/bp/bp_core_assertions.sv
++++ b/scr1/tb/uvm/bp/bp_core_assertions.sv
+@@ -1,7 +1,7 @@
+ // bp_core_assertions.sv - core-level SVA assertion set (plan §6.2).
+ //
+ // Covers BPU-A-012..A-018, A-020..A-030, A-032 (retired-indirect qualification),
+-// A-033..A-036 at the real SCR1 core, using the observation-only pred_if probes
++// A-033..A-037 at the real SCR1 core, using the observation-only pred_if probes
+ // wired in tb/uvm/core/tb_top.sv.  Nothing here drives the DUT and RTL is not
+ // modified.
+ //
+@@ -87,8 +87,8 @@ module bp_core_assertions (
+     wire        head_is_ind = is_ind_instr(head_i);
+ 
+     // ================================================================== bookkeeping
+-    int unsigned cov_c  [0:36];
+-    int unsigned fail_c [0:36];
++    int unsigned cov_c  [0:37];
++    int unsigned fail_c [0:37];
+     int unsigned total_fail = 0;
+     int unsigned max_q_occ = 0;
+     int unsigned cov_a012_safe, cov_a012_rvclo;
+@@ -108,10 +108,17 @@ module bp_core_assertions (
+     int unsigned cov_a034_unal;
+     int unsigned cov_a035_unal, cov_a035_squash;
+     int unsigned cov_a036_rvclo, cov_a036_straddle;
++    int unsigned cov_a037_supp, cov_a037_steer;
+ 
+     // ================================================================== A-012
+     wire a012_dir_ok    = !pred.btb_is_cond || (pred.bht_valid2 && pred.bht_taken2);
+-    wire a012_steerable = pred.btb_safe || (pred.btb_rvclo && !pred.entered_high);
++`ifdef SCR1_BP_RVCLO
++    // D-01/OI-11: both safe and rvc_low steerable classes are gated by !entered_high.
++    wire a012_steerable = (pred.btb_safe || pred.btb_rvclo) && !pred.entered_high;
++`else
++    // Without RVCLO only the safe class is steerable, still gated by !entered_high.
++    wire a012_steerable = pred.btb_safe && !pred.entered_high;
++`endif
+     wire a012_cond      = pred.btb_hit && a012_steerable && a012_dir_ok &&
+                           pred.handshake && pred.fsm_fetch &&
+                           !pred.pc_new_req_i2 && !pred.straddle_pend &&
+@@ -1070,6 +1077,41 @@ module bp_core_assertions (
+     cp_bpu_a_036: cover property (@(posedge clk) disable iff (!pred.rst_n)
+         pred.bp_rvclo_squash || pred.bp_straddle_squash);
+ 
++    // ================================================================== A-037
++    // D-01/OI-11: safe-class early BTB steer must be suppressed when the fetch word is
++    // entered at its high half (entered_high=1): the low-half branch that trained the
++    // BTB entry is skipped, and steering to its target would skip the word needed to
++    // complete the high-half RVI at pc[1]=1. Mirrors A-035 for the rvc_low class.
++    wire a037_supp_cond = pred.btb_hit && pred.btb_safe && pred.entered_high &&
++                          pred.handshake && pred.fsm_fetch &&
++                          !pred.pc_new_req_i2 && !pred.straddle_pend &&
++                          !pred.exu_redirect;
++    property p_bpu_a_037_safe_high_gate;
++        @(posedge clk) disable iff (!pred.rst_n)
++        (pred.btb_steer_req && pred.btb_safe) |-> !pred.entered_high;
++    endproperty
++    ap_bpu_a_037_safe_high_gate: assert property (p_bpu_a_037_safe_high_gate)
++        else begin fail_c[37]++; total_fail++;
++            $error("BPU-A-037: safe-class steer on high-half entry (entered_high=1) fetch_pc=%08h",
++                   pred.fetch_pc); end
++    property p_bpu_a_037_safe_high_suppressed;
++        @(posedge clk) disable iff (!pred.rst_n)
++        a037_supp_cond |-> !pred.btb_steer_req;
++    endproperty
++    ap_bpu_a_037_safe_high_suppressed: assert property (p_bpu_a_037_safe_high_suppressed)
++        else begin fail_c[37]++; total_fail++;
++            $error("BPU-A-037: spurious safe steer on high-half entry fetch_pc=%08h", pred.fetch_pc); end
++    property p_bpu_a_037_safe_enter_high;
++        @(posedge clk) disable iff (!pred.rst_n)
++        (pred.btb_steer_req && pred.btb_safe) |=>
++            (pred.entered_high == $past(pred.btb_target[1]));
++    endproperty
++    ap_bpu_a_037_safe_enter_high: assert property (p_bpu_a_037_safe_enter_high)
++        else begin fail_c[37]++; total_fail++;
++            $error("BPU-A-037: safe target-alignment flag not captured into entered_high"); end
++    cp_bpu_a_037: cover property (@(posedge clk) disable iff (!pred.rst_n)
++        pred.btb_steer_req && pred.btb_safe);
++
+     // ------------------------------------------------------------------ hit counters
+     always @(posedge clk) begin
+         if (!pred.rst_n) begin
+@@ -1181,17 +1223,20 @@ module bp_core_assertions (
+             // A-036 squashes
+             if (pred.bp_rvclo_squash)    begin cov_c[36]++; cov_a036_rvclo++;    end
+             if (pred.bp_straddle_squash) begin cov_c[36]++; cov_a036_straddle++; end
++            // A-037: safe-class steer / suppression on high-half entry (D-01/OI-11)
++            if (pred.btb_steer_req && pred.btb_safe) cov_a037_steer++;
++            if (a037_supp_cond) begin cov_c[37]++; cov_a037_supp++; end
+         end
+     end
+ 
+     // ------------------------------------------------------------------ summary
+     final begin
+         $display("BPU_SVA_SUMMARY CORE failures=%0d", total_fail);
+-        for (int i = 1; i <= 36; i++) begin
++        for (int i = 1; i <= 37; i++) begin
+             if (cov_c[i] != 0 || fail_c[i] != 0)
+                 $display("BPU_SVA_COVER CORE BPU-A-%03d hits=%0d fails=%0d", i, cov_c[i], fail_c[i]);
+         end
+-        $display("BPU_SVA_DETAIL CORE A012[safe=%0d rvclo=%0d] A014[resp=%0d full=%0d hi=%0d] A017[conflict=%0d] A018[taken=%0d seq=%0d] A020[call=%0d ret=%0d] A021[commit=%0d] A023[taken=%0d nt=%0d] A024[cond=%0d jump=%0d] A025[misp=%0d ok=%0d ras_hit=%0d ibtb_hit=%0d] A026[pred_only_idle=%0d] A028[hs=%0d req_no_ack=%0d] A029[conflict=%0d] A032[ind_upd=%0d] A033[ras=%0d ibtb=%0d direct=%0d nonctrl=%0d] A034[unaligned=%0d] A035[unaligned=%0d squash=%0d] A036[rvclo=%0d straddle=%0d] max_q_occ=%0d",
++        $display("BPU_SVA_DETAIL CORE A012[safe=%0d rvclo=%0d] A014[resp=%0d full=%0d hi=%0d] A017[conflict=%0d] A018[taken=%0d seq=%0d] A020[call=%0d ret=%0d] A021[commit=%0d] A023[taken=%0d nt=%0d] A024[cond=%0d jump=%0d] A025[misp=%0d ok=%0d ras_hit=%0d ibtb_hit=%0d] A026[pred_only_idle=%0d] A028[hs=%0d req_no_ack=%0d] A029[conflict=%0d] A032[ind_upd=%0d] A033[ras=%0d ibtb=%0d direct=%0d nonctrl=%0d] A034[unaligned=%0d] A035[unaligned=%0d squash=%0d] A036[rvclo=%0d straddle=%0d] A037[suppressed=%0d steer=%0d] max_q_occ=%0d",
+                  cov_a012_safe, cov_a012_rvclo, cov_a014_resp, cov_a014_full, cov_a014_hi,
+                  cov_a017_conflict, cov_a018_taken, cov_a018_seq,
+                  cov_a020_call, cov_a020_ret, cov_a021_commit,
+@@ -1201,7 +1246,8 @@ module bp_core_assertions (
+                  cov_a029_conflict, cov_a032_ind_update,
+                  cov_a033_ras, cov_a033_ibtb, cov_a033_direct, cov_a033_nonctrl,
+                  cov_a034_unal, cov_a035_unal, cov_a035_squash,
+-                 cov_a036_rvclo, cov_a036_straddle, max_q_occ);
++                 cov_a036_rvclo, cov_a036_straddle, cov_a037_supp, cov_a037_steer,
++                 max_q_occ);
+         $display("BPU_SVA_PERF CORE cycles=%0d instret=%0d branch_jump=%0d mispredict=%0d",
+                  perf_cycles, perf_instret, perf_branch, perf_mispred);
+     end
+diff --git a/scr1/tb/uvm/bp/bp_pred_pkg.sv b/scr1/tb/uvm/bp/bp_pred_pkg.sv
+index 99e6b3f..a53d28c 100644
+--- a/scr1/tb/uvm/bp/bp_pred_pkg.sv
++++ b/scr1/tb/uvm/bp/bp_pred_pkg.sv
+@@ -320,7 +320,11 @@ package bp_pred_pkg;
+                         e_dir_ok = (!ec) || (ev && et);
+                         // rvc_low steer is gated by SCR1_BP_RVCLO in the RTL; without it
+                         // only the safe class can steer (see IFU btb_steerable).
+-                        e_steer  = (es || (cfg.en_rvclo && er && !vif.entered_high)) && e_dir_ok
++                        // D-01/OI-11: BOTH steerable classes (safe and rvc_low) are gated
++                        // by the fetch-side entry alignment: when the word is entered at
++                        // its high half, its low-half branch is skipped, so a BTB entry
++                        // trained by that low-half branch must not steer the next fetch.
++                        e_steer  = (es || (cfg.en_rvclo && er)) && !vif.entered_high && e_dir_ok
+                                  && (vif.handshake === 1'b1) && (vif.fsm_fetch === 1'b1)
+                                  && (vif.pc_new_req_i2 !== 1'b1) && (vif.straddle_pend !== 1'b1);
+                     end else begin
+diff --git a/scr1/tb/uvm/core/tb_top.sv b/scr1/tb/uvm/core/tb_top.sv
+index 92c60f7..4ed4e0f 100644
+--- a/scr1/tb/uvm/core/tb_top.sv
++++ b/scr1/tb/uvm/core/tb_top.sv
+@@ -811,11 +811,11 @@ assign pred_vif.straddle_pend  = 1'b0;
+ assign pred_vif.bp_steer_commit= 1'b0;
+ assign pred_vif.bp_steer_misfetch = 1'b0;
+ `endif // SCR1_BP_BTB
+-`ifdef SCR1_BP_RVCLO
++`ifdef SCR1_BP_BTB
+ assign pred_vif.entered_high   = `PIFU.entered_high_ff;
+-`else // SCR1_BP_RVCLO
++`else // SCR1_BP_BTB
+ assign pred_vif.entered_high   = 1'b0;
+-`endif // SCR1_BP_RVCLO
++`endif // SCR1_BP_BTB
+ `ifdef SCR1_BP_IBTB
+ assign pred_vif.ibtb_hit       = `PIFU.ibtb_hit_head;
+ assign pred_vif.ibtb_target    = `PIFU.ibtb_target;

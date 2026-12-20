@@ -1,0 +1,203 @@
+diff --git a/scr1/src/core/pipeline/scr1_pipe_btb.sv b/scr1/src/core/pipeline/scr1_pipe_btb.sv
+index 148fb41..42cd191 100644
+--- a/scr1/src/core/pipeline/scr1_pipe_btb.sv
++++ b/scr1/src/core/pipeline/scr1_pipe_btb.sv
+@@ -19,6 +19,9 @@ module scr1_pipe_btb #(
+ ) (
+     input   logic                       clk,
+     input   logic                       rst_n,
++    // D-02/OI-13: flush/invalidate all entries on FENCE.I (instruction-fetch
++    // coherence after self-modifying code). Priority over training writes.
++    input   logic                       btb_flush_i,
+ 
+     // Read / query port (fetch PC or queue-head PC)
+     input   logic [`SCR1_XLEN-1:0]      btb_query_pc_i,
+@@ -60,9 +63,18 @@ logic [SCR1_BTB_SIZE-1:0]           is_cond_q;
+ logic [SCR1_BTB_SIZE-1:0]           rvclo_q;
+ logic [SCR1_BP_BHT_IDX_W-1:0]       bht_index_q [SCR1_BTB_SIZE];
+ 
++// D-02/OI-13: an architectural FENCE.I invalidates every BTB entry and takes
++// priority over a same-cycle training write, so a stale target/write can never
++// be resurrected or observed after the flush. With btb_flush_i=0 the write
++// enable is the original btb_upd_vd_i (bit-identical behaviour).
++logic                               btb_wr_en;
++assign btb_wr_en = btb_upd_vd_i & ~btb_flush_i;
++
+ always_ff @(posedge clk, negedge rst_n) begin
+     if (~rst_n) begin
+         valid_q <= '0;
++    end else if (btb_flush_i) begin
++        valid_q <= '0;
+     end else if (btb_upd_vd_i) begin
+         valid_q[wr_idx] <= 1'b1;
+     end
+@@ -70,7 +82,7 @@ end
+ 
+ // Tag/target/safe/is_cond/bht_index memory (no reset)
+ always_ff @(posedge clk) begin
+-    if (btb_upd_vd_i) begin
++    if (btb_wr_en) begin
+         tag_q[wr_idx]       <= wr_tag;
+         target_q[wr_idx]    <= btb_upd_target_i;
+         safe_q[wr_idx]      <= btb_upd_safe_i;
+diff --git a/scr1/src/core/pipeline/scr1_pipe_exu.sv b/scr1/src/core/pipeline/scr1_pipe_exu.sv
+index 61476b2..565f950 100644
+--- a/scr1/src/core/pipeline/scr1_pipe_exu.sv
++++ b/scr1/src/core/pipeline/scr1_pipe_exu.sv
+@@ -183,7 +183,10 @@ module scr1_pipe_exu (
+     output  logic [`SCR1_XLEN-1:0]              exu2ifu_bp_btb_upd_target_o,
+     output  logic                               exu2ifu_bp_btb_upd_safe_o,
+     output  logic                               exu2ifu_bp_btb_upd_is_cond_o,
+-    output  logic                               exu2ifu_bp_btb_upd_rvclo_o
++    output  logic                               exu2ifu_bp_btb_upd_rvclo_o,
++    // D-02/OI-13: FENCE.I retires -> tell IFU/BTB to invalidate (same cycle as the
++    // fence.i redirect to inc_pc, so the next fetch sees an empty BTB)
++    output  logic                               exu2ifu_fencei_o
+ `endif // SCR1_BP_BTB
+ `ifdef SCR1_BP_IBTB
+     ,
+@@ -929,6 +932,11 @@ assign exu2ifu_bp_upd_taken_o = branch_taken;
+ `endif // SCR1_BP_DYNAMIC
+ 
+ `ifdef SCR1_BP_BTB
++// D-02/OI-13: FENCE.I BTB invalidate request. Uses the same condition as the
++// FENCE.I redirect/transfer in pc_curr_transfer / exu2ifu_pc_new_req_o, so the
++// BTB is flushed at the cycle the IFU is redirected to inc_pc.
++assign exu2ifu_fencei_o = exu_queue_vd & exu_queue.fencei_req;
++
+ // Early-BTB training: resolved taken direct branches/jumps only
+ logic btb_train_taken;
+ assign btb_train_taken = branch_taken                                            // taken conditional branch
+diff --git a/scr1/src/core/pipeline/scr1_pipe_ifu.sv b/scr1/src/core/pipeline/scr1_pipe_ifu.sv
+index 1894822..ca8771b 100644
+--- a/scr1/src/core/pipeline/scr1_pipe_ifu.sv
++++ b/scr1/src/core/pipeline/scr1_pipe_ifu.sv
+@@ -92,7 +92,9 @@ module scr1_pipe_ifu
+     input   logic [`SCR1_XLEN-1:0]                  exu2ifu_bp_btb_upd_target_i,  // resolved taken target
+     input   logic                                   exu2ifu_bp_btb_upd_safe_i,    // branch ends on word boundary
+     input   logic                                   exu2ifu_bp_btb_upd_is_cond_i, // resolved transfer is a conditional branch
+-    input   logic                                   exu2ifu_bp_btb_upd_rvclo_i    // branch is an RVC in the low half
++    input   logic                                   exu2ifu_bp_btb_upd_rvclo_i,   // branch is an RVC in the low half
++    // D-02/OI-13: FENCE.I retires in EXU -> invalidate BTB (instruction-fetch coherence)
++    input   logic                                   exu2ifu_fencei_i
+ `endif // SCR1_BP_BTB
+ `ifdef SCR1_BP_IBTB
+     ,
+@@ -669,28 +671,31 @@ always_ff @(posedge clk, negedge rst_n) begin
+     end
+ end
+ 
+-`ifdef SCR1_BP_RVCLO
+-// Fetch-side entry-alignment: the half of the word `imem_addr_ff` is entered at.
+-// This is the missing fetch-side pc[1] (new_pc_unaligned is its decode-side twin),
+-// computed from the SAME address mux as imem_addr_next. Used to suppress the rvclo
+-// early-steer when we enter a word at its high half (its low-half branch is skipped),
+-// which is the standard "compare branch-slot offset to the unaligned fetch PC"
+-// technique for variable-length ISAs. Sequential fetch always enters the low half.
++`ifdef SCR1_BP_BTB
++// Fetch-side entry-alignment (D-01/OI-11): the half of the word `imem_addr_ff` is
++// entered at. This is the missing fetch-side pc[1] (new_pc_unaligned is its decode-side
++// twin), computed from the SAME address mux as imem_addr_next. Used to suppress the
++// safe/rvc_low early-steer when we enter a word at its high half (its low-half branch is
++// skipped), which is the standard "compare branch-slot offset to the unaligned fetch PC"
++// technique for variable-length ISAs. Generated whenever the BTB early-steer exists, not
++// only for RVCLO: safe-class low-half branches are just as spurious on high-half entry
++// (CFG-15-21, RVCLO off). Sequential fetch always enters the low half.
++// A redirect that handshakes in the same cycle requests word W=pc_new_i2 and the address
++// mux advances to W+1 (low half), so the entered_high bit applies only when that handshake
++// did NOT happen (otherwise W+1 is entered at its low half and may steer legitimately).
+ logic entered_high_ff;
+ logic entered_high_next;
+-assign entered_high_next = pc_new_req_i2   ? pc_new_i2[1]
+-`ifdef SCR1_BP_BTB
++assign entered_high_next = pc_new_req_i2   ? (pc_new_i2[1] & ~imem_handshake_done)
+                          : btb_steer_req    ? btb_target_fetch[1]
+ `ifdef SCR1_BP_RVIUN
+                          : straddle_pend_ff ? straddle_pend_unal_ff
+ `endif // SCR1_BP_RVIUN
+-`endif // SCR1_BP_BTB
+                                             : 1'b0; // sequential -> low half
+ always_ff @(posedge clk, negedge rst_n) begin
+     if (~rst_n)                entered_high_ff <= 1'b0;
+     else if (imem_addr_upd)    entered_high_ff <= entered_high_next;
+ end
+-`endif // SCR1_BP_RVCLO
++`endif // SCR1_BP_BTB
+ 
+ `ifndef SCR1_NEW_PC_REG
+ assign imem_addr_next = pc_new_req_i2 ? pc_new_i2[`SCR1_XLEN-1:2]                 + imem_handshake_done
+@@ -1024,6 +1029,7 @@ scr1_pipe_btb #(
+ ) i_btb (
+     .clk              (clk                         ),
+     .rst_n            (rst_n                       ),
++    .btb_flush_i      (exu2ifu_fencei_i             ),  // D-02/OI-13: FENCE.I invalidates all entries
+     .btb_query_pc_i   ({imem_addr_ff, 2'b00}       ),  // read at the fetch address (early)
+     .btb_hit_o        (btb_hit_fetch               ),
+     .btb_target_o     (btb_target_fetch            ),
+@@ -1046,19 +1052,23 @@ logic                              btb_steer_req;      // steer the next fetch t
+ logic btb_dir_ok;
+ assign btb_dir_ok = ~btb_is_cond_fetch | (btb_bht_valid_fetch & btb_bht_taken_fetch);
+ logic btb_steerable;
++// Early-BTB steerable classes (D-01/OI-11): safe (RVI low / RVC high, ends on a word
++// boundary) and, under RVCLO, rvc_low (RVC in the low half). BOTH are gated by the
++// fetch-side entry alignment (~entered_high_ff): if this word is entered at its HIGH
++// half, its low-half branch is skipped, so steering on a BTB entry trained by that
++// low-half branch is spurious and would skip the word needed to complete the high-half
++// RVI at pc[1]=1 (the baseline bug: word 0x2000 safely steered to 0x2008, so 0x2004 was
++// never fetched and the instruction at 0x2002 was assembled from the wrong word).
++// Conditional branches are gated by the fetch-side BHT (btb_dir_ok); a head-side
++// not-taken becomes a bp_steer_misfetch flush. Unaligned targets handled via
++// steer_fifo_unal riding target[1] into new_pc_unaligned (the +2 squash is alignment-
++// agnostic). rvclo never sets the main steer flag (see steer_fifo push).
+ `ifdef SCR1_BP_RVCLO
+-// Whole rvc_low class. Conditional branches gated by the fetch-side BHT (btb_dir_ok);
+-// a head-side not-taken becomes a bp_steer_misfetch flush. Unaligned targets handled
+-// via steer_fifo_unal riding target[1] into new_pc_unaligned (the +2 squash is
+-// alignment-agnostic). rvclo does NOT set the main steer flag (see steer_fifo push).
+-// Whole rvc_low class, but ONLY when we are entering this word at its LOW half
+-// (~entered_high_ff): if we entered at the high half, the rvc_low branch in the low
+-// half is being skipped, so steering on it is spurious (the re-hit that shelved this
+-// before). Conditional branches gated by the BHT (btb_dir_ok); unaligned targets via
+-// steer_fifo_unal -> new_pc_unaligned. rvclo never sets the main steer flag.
+-assign btb_steerable = btb_safe_fetch | (btb_rvclo_fetch & ~entered_high_ff);
++assign btb_steerable = (btb_safe_fetch | btb_rvclo_fetch) & ~entered_high_ff;
+ `else
+-assign btb_steerable = btb_safe_fetch;
++// Without RVCLO only the safe class is steerable (rvc_low entries stay on the BTFN path);
++// the same high-half entry gate applies (CFG-15-21: BTB+BHT, RVCLO off).
++assign btb_steerable = btb_safe_fetch & ~entered_high_ff;
+ `endif
+ assign btb_steer_req = btb_hit_fetch & btb_steerable & btb_dir_ok
+                      & imem_handshake_done & ifu_fsm_fetch
+diff --git a/scr1/src/core/pipeline/scr1_pipe_top.sv b/scr1/src/core/pipeline/scr1_pipe_top.sv
+index 43c0cc6..47a6d17 100644
+--- a/scr1/src/core/pipeline/scr1_pipe_top.sv
++++ b/scr1/src/core/pipeline/scr1_pipe_top.sv
+@@ -157,6 +157,7 @@ logic [`SCR1_XLEN-1:0]                       exu2ifu_bp_btb_upd_target;  // BTB
+ logic                                       exu2ifu_bp_btb_upd_safe;    // BTB training safe-to-steer bit
+ logic                                       exu2ifu_bp_btb_upd_is_cond; // BTB training conditional-branch bit
+ logic                                       exu2ifu_bp_btb_upd_rvclo;   // BTB training rvc_low bit
++logic                                       exu2ifu_fencei;             // D-02/OI-13: FENCE.I BTB invalidate
+ `endif // SCR1_BP_BTB
+ `ifdef SCR1_BP_IBTB
+ logic                                       ifu2exu_bp_ibtb_vd;         // I-BTB predicted an indirect target
+@@ -378,7 +379,8 @@ scr1_pipe_ifu i_pipe_ifu (
+     .exu2ifu_bp_btb_upd_target_i  (exu2ifu_bp_btb_upd_target ),
+     .exu2ifu_bp_btb_upd_safe_i    (exu2ifu_bp_btb_upd_safe   ),
+     .exu2ifu_bp_btb_upd_is_cond_i (exu2ifu_bp_btb_upd_is_cond),
+-    .exu2ifu_bp_btb_upd_rvclo_i   (exu2ifu_bp_btb_upd_rvclo  )
++    .exu2ifu_bp_btb_upd_rvclo_i   (exu2ifu_bp_btb_upd_rvclo  ),
++    .exu2ifu_fencei_i             (exu2ifu_fencei            )  // D-02/OI-13
+ `endif // SCR1_BP_BTB
+ `ifdef SCR1_BP_IBTB
+     ,
+@@ -545,7 +547,8 @@ scr1_pipe_exu i_pipe_exu (
+     .exu2ifu_bp_btb_upd_target_o    (exu2ifu_bp_btb_upd_target ),
+     .exu2ifu_bp_btb_upd_safe_o      (exu2ifu_bp_btb_upd_safe   ),
+     .exu2ifu_bp_btb_upd_is_cond_o   (exu2ifu_bp_btb_upd_is_cond),
+-    .exu2ifu_bp_btb_upd_rvclo_o     (exu2ifu_bp_btb_upd_rvclo  )
++    .exu2ifu_bp_btb_upd_rvclo_o     (exu2ifu_bp_btb_upd_rvclo  ),
++    .exu2ifu_fencei_o               (exu2ifu_fencei            )  // D-02/OI-13
+ `endif // SCR1_BP_BTB
+ `ifdef SCR1_BP_IBTB
+     ,

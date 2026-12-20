@@ -285,7 +285,7 @@ hook — `0e6c52c`; I-side wait TB fix и 2 спецпрогона — `1d5d84d`
   * новых waivers **нет** (138 без изменений; 3 бина остаются remaining-кандидатами, не
     proposed waivers: CG-04 `rvc×p1×rviun_straddle` hit=0, CG-06
     `steer_misfetch×halfword` hit=0, CG-08 `imem×yes` hit=0). **D-02/SMC note (не
-    интегрировано):** SMC-прототип `bpu_smc_rvc_p1` (`/tmp/smc_patch.diff`) закрывает CG-04
+    интегрировано):** SMC-прототип `bpu_smc_rvc_p1` (`scr1/bpd_docs/proposals/smc_diag/bpu_smc_rvc_p1.S/.ld`) закрывает CG-04
     `rvc×p1×rviun` (hit=2) и CG-01 `cjr×taken` (hit=1) на baseline — L2 56/56, core PASS, imem
     6/6; selective 69+1 = **709/962**, тогда **137 proposed waivers** (CG-01 5→4, `cjr×taken`
     больше не waiver) и **116 remaining**, adjusted 709/825=85.94%. **Не интегрирован:** bin

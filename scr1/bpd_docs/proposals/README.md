@@ -1,0 +1,37 @@
+# Proposal artifacts: D-01/OI-11 and D-02/OI-13 fixes
+
+Это **durable-копии проверенных proposal-артефактов** для design owner. Они **НЕ применены** к
+baseline `verif_bpd`; RTL `scr1/src/**` в main не изменён (`git diff 8b25359 -- scr1/src` пуст).
+Рабочие baseline-доказательства остаются на 55 тестах / 69 прогонах: **707/962 = 73.49%**,
+Score 85.8847, **138 proposed waivers / 117 remaining**, reachable 824, adjusted 85.80%.
+
+Временные `/tmp`-копии патчей/логов и рабочие worktree-каталоги могут очищаться/не переживать
+перезапуски; файлы в этом каталоге — отслеживаемая (tracked) версия proposal-патчей, отчётов и
+диагностических тестов.
+
+## Файлы
+
+| Файл | Что это |
+|---|---|
+| `d01fix.patch` | D-01/OI-11 proposal: RTL (`scr1_pipe_ifu.sv`) + опциональный verification/formal contract block (RM-01/A-012/A-037/FV-007/FV-014/tb_top) |
+| `d01fix_rtl_only.patch`, `d01fix_optional.patch` | те же части по отдельности |
+| `d02fix.patch` | D-02/OI-13 fix A proposal: RTL (BTB `btb_flush_i`, EXU `exu2ifu_fencei_o`, IFU/top) + formal harness + BP tie-offs + UVM-модель `btb_flush` |
+| `d02fix_rtl_only.patch`, `d02fix_optional.patch` | те же части по отдельности |
+| `combined.patch` | combined D-01 + D-02 fix A: RTL + verification/formal/model + 3 опциональных SMC-теста `bpu_smc_btb*` (6 файлов) |
+| `combined_rtl_only.patch`, `combined_optional.patch` | те же части по отдельности |
+| `smc_diag/bpu_smc_btb*.S/.ld` | диагностические тесты D-02 (direct JAL / cond branch / RVC-low `c.j`): на baseline **FAIL** by design (L2), на fix A **PASS**; регрессия после фикса |
+| `smc_diag/bpu_smc_rvc_p1.S/.ld` | SMC-прототип покрытия (не интегрировать: на baseline даёт hit=2/709/962/137/116, но зависит от stale BTB; на fix A hit=0/+0) |
+| `rec_special.patch` | recommended special run `bpu_overlap_rvi IMEM_STALL=00000000` для восстановления `q0|h1` под combined fix (см. `COMBINED.md`/`RECOVERY.md`) |
+| `D01_FIX.md`, `D02_FIX.md`, `SMC_FINDINGS.md`, `COMBINED.md`, `RECOVERY.md` | отчёты с результатами, ограничениями и решениями owner |
+
+## Как применить (для owner, НЕ в main baseline автоматически)
+
+```bash
+# на чистом baseline 8b25359/.. (проверено на 4002a83; combined применим на 4002a83)
+git apply scr1/bpd_docs/proposals/combined.patch          # RTL + formal/model + SMC-тесты
+git apply scr1/bpd_docs/proposals/combined_rtl_only.patch # только RTL
+```
+
+Порядок применения/валидации, ожидаемые числа и открытые решения — в `COMBINED.md` и
+`RECOVERY.md`. Полный sign-off re-run (L2/imem/dmem/ISA/core/X/formal/codecov/config/coverage и
+M5 re-run) остаётся обязательным после принятия любого фикса.

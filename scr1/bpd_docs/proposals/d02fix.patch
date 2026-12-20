@@ -1,0 +1,276 @@
+diff --git a/scr1/bpd_docs/formal/fv_btb.sv b/scr1/bpd_docs/formal/fv_btb.sv
+index 728757f..5d4a227 100644
+--- a/scr1/bpd_docs/formal/fv_btb.sv
++++ b/scr1/bpd_docs/formal/fv_btb.sv
+@@ -11,6 +11,7 @@ module fv_btb #(
+ 
+     logic                       clk;
+     logic                       rst_n;
++    logic                       btb_flush_i;   // D-02/OI-13 port; tied 0 in leaf proofs
+     logic [XLEN-1:0]      query_pc_i;
+     logic                       hit_o;
+     logic [XLEN-1:0]      target_o;
+@@ -40,6 +41,7 @@ module fv_btb #(
+     ) dut (
+         .clk              (clk           ),
+         .rst_n            (rst_n         ),
++        .btb_flush_i      (btb_flush_i   ),
+         .btb_query_pc_i   (query_pc_i    ),
+         .btb_hit_o        (hit_o         ),
+         .btb_target_o     (target_o      ),
+@@ -55,6 +57,10 @@ module fv_btb #(
+         .btb_upd_rvclo_i  (upd_rvclo_i   )
+     );
+ 
++    // D-02/OI-13: the flush/invalidate input is tied off in the leaf proof
++    // (the new flush behaviour is exercised by the SMC L2/core tests).
++    assign btb_flush_i = 1'b0;
++
+     // ------------------------------------------------------------------
+     // Independent reference model
+     // ------------------------------------------------------------------
+diff --git a/scr1/bpd_docs/formal/fv_exu.sv b/scr1/bpd_docs/formal/fv_exu.sv
+index 434e6c9..569775f 100644
+--- a/scr1/bpd_docs/formal/fv_exu.sv
++++ b/scr1/bpd_docs/formal/fv_exu.sv
+@@ -146,6 +146,7 @@ module fv_exu;
+     logic                      exu_btb_upd_vd;
+     logic [`SCR1_XLEN-1:0]     exu_btb_upd_pc, exu_btb_upd_target;
+     logic                      exu_btb_upd_safe, exu_btb_upd_is_cond, exu_btb_upd_rvclo;
++    logic                      exu_fencei;          // D-02/OI-13 BTB invalidate request
+ 
+     logic                      ifu_ibtb_vd;
+     logic [`SCR1_XLEN-1:0]     ifu_ibtb_target;
+@@ -262,6 +263,7 @@ module fv_exu;
+         .exu2ifu_bp_btb_upd_safe_o    (exu_btb_upd_safe),
+         .exu2ifu_bp_btb_upd_is_cond_o (exu_btb_upd_is_cond),
+         .exu2ifu_bp_btb_upd_rvclo_o   (exu_btb_upd_rvclo),
++        .exu2ifu_fencei_o             (exu_fencei),
+         .ifu2exu_bp_ibtb_vd_i         (ifu_ibtb_vd),
+         .ifu2exu_bp_ibtb_target_i     (ifu_ibtb_target),
+         .exu2ifu_bp_ibtb_upd_vd_o     (exu_ibtb_upd_vd),
+@@ -275,6 +277,7 @@ module fv_exu;
+     ) u_btb (
+         .clk               (clk),
+         .rst_n             (rst_n),
++        .btb_flush_i       (1'b0),   // D-02/OI-13 leaf state proof: flush behaviour is SMC-tested
+         .btb_query_pc_i    (exu_pc_curr),
+         .btb_hit_o         (btb_hit),
+         .btb_target_o      (btb_target),
+@@ -786,6 +789,9 @@ module fv_exu;
+             assert (!exu_csr_take_irq || exu_pc_new_req);
+             assert (!(exu_csr_mret_instr && !csr_mstatus_mie_up) || exu_pc_new_req);
+             assert (!redirect_fencei || exu_pc_new_req);
++            // D-02/OI-13: the BTB invalidate request is exactly the FENCE.I retire
++            // event that raises the FENCE.I redirect in the same cycle.
++            assert (exu_fencei == (probe_queue_vd && probe_queue.fencei_req));
+             assert (!redirect_wfi || exu_pc_new_req);
+ 
+             // Redirect target mux priority, mirroring scr1_pipe_exu.sv:
+diff --git a/scr1/bpd_docs/formal/fv_ifu.sv b/scr1/bpd_docs/formal/fv_ifu.sv
+index f8a367e..4259d89 100644
+--- a/scr1/bpd_docs/formal/fv_ifu.sv
++++ b/scr1/bpd_docs/formal/fv_ifu.sv
+@@ -145,6 +145,7 @@ module fv_ifu;
+         .exu2ifu_bp_btb_upd_safe_i    (exu2ifu_bp_btb_upd_safe_i),
+         .exu2ifu_bp_btb_upd_is_cond_i (exu2ifu_bp_btb_upd_is_cond_i),
+         .exu2ifu_bp_btb_upd_rvclo_i   (exu2ifu_bp_btb_upd_rvclo_i),
++        .exu2ifu_fencei_i             (1'b0),   // D-02/OI-13: flush path is SMC-tested, not in this integration proof
+         .ifu2exu_bp_ibtb_vd_o         (ifu2exu_bp_ibtb_vd_o),
+         .ifu2exu_bp_ibtb_target_o     (ifu2exu_bp_ibtb_target_o),
+         .exu2ifu_bp_ibtb_upd_vd_i     (exu2ifu_bp_ibtb_upd_vd_i),
+diff --git a/scr1/src/core/pipeline/scr1_pipe_btb.sv b/scr1/src/core/pipeline/scr1_pipe_btb.sv
+index 148fb41..42cd191 100644
+--- a/scr1/src/core/pipeline/scr1_pipe_btb.sv
++++ b/scr1/src/core/pipeline/scr1_pipe_btb.sv
+@@ -19,6 +19,9 @@ module scr1_pipe_btb #(
+ ) (
+     input   logic                       clk,
+     input   logic                       rst_n,
++    // D-02/OI-13: flush/invalidate all entries on FENCE.I (instruction-fetch
++    // coherence after self-modifying code). Priority over training writes.
++    input   logic                       btb_flush_i,
+ 
+     // Read / query port (fetch PC or queue-head PC)
+     input   logic [`SCR1_XLEN-1:0]      btb_query_pc_i,
+@@ -60,9 +63,18 @@ logic [SCR1_BTB_SIZE-1:0]           is_cond_q;
+ logic [SCR1_BTB_SIZE-1:0]           rvclo_q;
+ logic [SCR1_BP_BHT_IDX_W-1:0]       bht_index_q [SCR1_BTB_SIZE];
+ 
++// D-02/OI-13: an architectural FENCE.I invalidates every BTB entry and takes
++// priority over a same-cycle training write, so a stale target/write can never
++// be resurrected or observed after the flush. With btb_flush_i=0 the write
++// enable is the original btb_upd_vd_i (bit-identical behaviour).
++logic                               btb_wr_en;
++assign btb_wr_en = btb_upd_vd_i & ~btb_flush_i;
++
+ always_ff @(posedge clk, negedge rst_n) begin
+     if (~rst_n) begin
+         valid_q <= '0;
++    end else if (btb_flush_i) begin
++        valid_q <= '0;
+     end else if (btb_upd_vd_i) begin
+         valid_q[wr_idx] <= 1'b1;
+     end
+@@ -70,7 +82,7 @@ end
+ 
+ // Tag/target/safe/is_cond/bht_index memory (no reset)
+ always_ff @(posedge clk) begin
+-    if (btb_upd_vd_i) begin
++    if (btb_wr_en) begin
+         tag_q[wr_idx]       <= wr_tag;
+         target_q[wr_idx]    <= btb_upd_target_i;
+         safe_q[wr_idx]      <= btb_upd_safe_i;
+diff --git a/scr1/src/core/pipeline/scr1_pipe_exu.sv b/scr1/src/core/pipeline/scr1_pipe_exu.sv
+index 61476b2..565f950 100644
+--- a/scr1/src/core/pipeline/scr1_pipe_exu.sv
++++ b/scr1/src/core/pipeline/scr1_pipe_exu.sv
+@@ -183,7 +183,10 @@ module scr1_pipe_exu (
+     output  logic [`SCR1_XLEN-1:0]              exu2ifu_bp_btb_upd_target_o,
+     output  logic                               exu2ifu_bp_btb_upd_safe_o,
+     output  logic                               exu2ifu_bp_btb_upd_is_cond_o,
+-    output  logic                               exu2ifu_bp_btb_upd_rvclo_o
++    output  logic                               exu2ifu_bp_btb_upd_rvclo_o,
++    // D-02/OI-13: FENCE.I retires -> tell IFU/BTB to invalidate (same cycle as the
++    // fence.i redirect to inc_pc, so the next fetch sees an empty BTB)
++    output  logic                               exu2ifu_fencei_o
+ `endif // SCR1_BP_BTB
+ `ifdef SCR1_BP_IBTB
+     ,
+@@ -929,6 +932,11 @@ assign exu2ifu_bp_upd_taken_o = branch_taken;
+ `endif // SCR1_BP_DYNAMIC
+ 
+ `ifdef SCR1_BP_BTB
++// D-02/OI-13: FENCE.I BTB invalidate request. Uses the same condition as the
++// FENCE.I redirect/transfer in pc_curr_transfer / exu2ifu_pc_new_req_o, so the
++// BTB is flushed at the cycle the IFU is redirected to inc_pc.
++assign exu2ifu_fencei_o = exu_queue_vd & exu_queue.fencei_req;
++
+ // Early-BTB training: resolved taken direct branches/jumps only
+ logic btb_train_taken;
+ assign btb_train_taken = branch_taken                                            // taken conditional branch
+diff --git a/scr1/src/core/pipeline/scr1_pipe_ifu.sv b/scr1/src/core/pipeline/scr1_pipe_ifu.sv
+index 1894822..84d528e 100644
+--- a/scr1/src/core/pipeline/scr1_pipe_ifu.sv
++++ b/scr1/src/core/pipeline/scr1_pipe_ifu.sv
+@@ -92,7 +92,9 @@ module scr1_pipe_ifu
+     input   logic [`SCR1_XLEN-1:0]                  exu2ifu_bp_btb_upd_target_i,  // resolved taken target
+     input   logic                                   exu2ifu_bp_btb_upd_safe_i,    // branch ends on word boundary
+     input   logic                                   exu2ifu_bp_btb_upd_is_cond_i, // resolved transfer is a conditional branch
+-    input   logic                                   exu2ifu_bp_btb_upd_rvclo_i    // branch is an RVC in the low half
++    input   logic                                   exu2ifu_bp_btb_upd_rvclo_i,   // branch is an RVC in the low half
++    // D-02/OI-13: FENCE.I retires in EXU -> invalidate BTB (instruction-fetch coherence)
++    input   logic                                   exu2ifu_fencei_i
+ `endif // SCR1_BP_BTB
+ `ifdef SCR1_BP_IBTB
+     ,
+@@ -1024,6 +1026,7 @@ scr1_pipe_btb #(
+ ) i_btb (
+     .clk              (clk                         ),
+     .rst_n            (rst_n                       ),
++    .btb_flush_i      (exu2ifu_fencei_i             ),  // D-02/OI-13: FENCE.I invalidates all entries
+     .btb_query_pc_i   ({imem_addr_ff, 2'b00}       ),  // read at the fetch address (early)
+     .btb_hit_o        (btb_hit_fetch               ),
+     .btb_target_o     (btb_target_fetch            ),
+diff --git a/scr1/src/core/pipeline/scr1_pipe_top.sv b/scr1/src/core/pipeline/scr1_pipe_top.sv
+index 43c0cc6..47a6d17 100644
+--- a/scr1/src/core/pipeline/scr1_pipe_top.sv
++++ b/scr1/src/core/pipeline/scr1_pipe_top.sv
+@@ -157,6 +157,7 @@ logic [`SCR1_XLEN-1:0]                       exu2ifu_bp_btb_upd_target;  // BTB
+ logic                                       exu2ifu_bp_btb_upd_safe;    // BTB training safe-to-steer bit
+ logic                                       exu2ifu_bp_btb_upd_is_cond; // BTB training conditional-branch bit
+ logic                                       exu2ifu_bp_btb_upd_rvclo;   // BTB training rvc_low bit
++logic                                       exu2ifu_fencei;             // D-02/OI-13: FENCE.I BTB invalidate
+ `endif // SCR1_BP_BTB
+ `ifdef SCR1_BP_IBTB
+ logic                                       ifu2exu_bp_ibtb_vd;         // I-BTB predicted an indirect target
+@@ -378,7 +379,8 @@ scr1_pipe_ifu i_pipe_ifu (
+     .exu2ifu_bp_btb_upd_target_i  (exu2ifu_bp_btb_upd_target ),
+     .exu2ifu_bp_btb_upd_safe_i    (exu2ifu_bp_btb_upd_safe   ),
+     .exu2ifu_bp_btb_upd_is_cond_i (exu2ifu_bp_btb_upd_is_cond),
+-    .exu2ifu_bp_btb_upd_rvclo_i   (exu2ifu_bp_btb_upd_rvclo  )
++    .exu2ifu_bp_btb_upd_rvclo_i   (exu2ifu_bp_btb_upd_rvclo  ),
++    .exu2ifu_fencei_i             (exu2ifu_fencei            )  // D-02/OI-13
+ `endif // SCR1_BP_BTB
+ `ifdef SCR1_BP_IBTB
+     ,
+@@ -545,7 +547,8 @@ scr1_pipe_exu i_pipe_exu (
+     .exu2ifu_bp_btb_upd_target_o    (exu2ifu_bp_btb_upd_target ),
+     .exu2ifu_bp_btb_upd_safe_o      (exu2ifu_bp_btb_upd_safe   ),
+     .exu2ifu_bp_btb_upd_is_cond_o   (exu2ifu_bp_btb_upd_is_cond),
+-    .exu2ifu_bp_btb_upd_rvclo_o     (exu2ifu_bp_btb_upd_rvclo  )
++    .exu2ifu_bp_btb_upd_rvclo_o     (exu2ifu_bp_btb_upd_rvclo  ),
++    .exu2ifu_fencei_o               (exu2ifu_fencei            )  // D-02/OI-13
+ `endif // SCR1_BP_BTB
+ `ifdef SCR1_BP_IBTB
+     ,
+diff --git a/scr1/tb/uvm/bp/bp_pred_pkg.sv b/scr1/tb/uvm/bp/bp_pred_pkg.sv
+index 99e6b3f..697af08 100644
+--- a/scr1/tb/uvm/bp/bp_pred_pkg.sv
++++ b/scr1/tb/uvm/bp/bp_pred_pkg.sv
+@@ -63,6 +63,7 @@ package bp_pred_pkg;
+             logic [31:0] c_head_instr, c_head_pc;
+             // EXU retire state (independent training oracle)
+             logic        c_instret;
++            logic        c_fencei;      // D-02/OI-13: FENCE.I retires (exu_queue_vd & fencei_req)
+             logic [31:0] c_exu_pc, c_jb_new_pc, c_exu_bp_index;
+             logic        c_branch_req, c_jump_req, c_sum2_op, c_exu_rvc, c_jb_taken;
+             forever begin
+@@ -89,6 +90,7 @@ package bp_pred_pkg;
+                 c_head_instr   = vif.head_instr;
+                 c_head_pc      = vif.head_pc;
+                 c_instret      = vif.instret;
++                c_fencei       = vif.exu_queue_vd & vif.exu_fencei;
+                 c_exu_pc       = vif.exu_pc;
+                 c_jb_new_pc    = vif.jb_new_pc;
+                 c_exu_bp_index = vif.exu_bp_index;
+@@ -227,6 +229,9 @@ package bp_pred_pkg;
+                     if (e_bht_vd)  begin m.bht_update(e_bht_idx, e_bht_taken); n_train_bht++; end
+                     if (e_btb_vd)  begin m.btb_update(e_btb_pc, e_btb_target, e_btb_safe, e_btb_cond, e_btb_rvclo); n_train_btb++; end
+                     if (e_ibtb_vd) begin m.ibtb_update(e_ibtb_pc, e_ibtb_target); n_train_ibtb++; end
++                    // D-02/OI-13: FENCE.I invalidates the BTB in the DUT at this edge
++                    // (flush wins over a same-cycle write; FENCE.I itself never trains).
++                    if (c_fencei === 1'b1) m.btb_flush();
+                     if (e_push || e_pop) n_ras_events++;
+                     m.ras_update(1'b0, e_push, e_pop, e_link);
+                 end
+diff --git a/scr1/tb/uvm/bp/bp_ref_pkg.sv b/scr1/tb/uvm/bp/bp_ref_pkg.sv
+index 2ee9325..238cda1 100644
+--- a/scr1/tb/uvm/bp/bp_ref_pkg.sv
++++ b/scr1/tb/uvm/bp/bp_ref_pkg.sv
+@@ -173,6 +173,11 @@ class bp_ref_model;
+         btb_bht_index[idx] = bht_idx(pc >> 1); // bht index of the branch PC
+     endfunction
+ 
++    // D-02/OI-13: FENCE.I invalidates every BTB entry (valid bits only, as in RTL)
++    function void btb_flush();
++        for (int i = 0; i < btb_n; i++) btb_valid[i] = 1'b0;
++    endfunction
++
+     // ---------------- IBTB
+     function void ibtb_read(input bit [31:0] pc,
+                             output bit hit_o, output bit [31:0] target_o);
+diff --git a/scr1/tb/uvm/bp/bp_x_leaf_tb.sv b/scr1/tb/uvm/bp/bp_x_leaf_tb.sv
+index c759abe..5f8eb6e 100644
+--- a/scr1/tb/uvm/bp/bp_x_leaf_tb.sv
++++ b/scr1/tb/uvm/bp/bp_x_leaf_tb.sv
+@@ -115,6 +115,7 @@ module tb_bp_x_leaf;
+     ) i_btb (
+         .clk               (clk),
+         .rst_n             (bp.rst_n),
++        .btb_flush_i       (1'b0),   // D-02/OI-13: leaf-state UVM/X bench has no FENCE.I flush
+         .btb_query_pc_i    (bp.btb_query_pc),
+         .btb_hit_o         (bp.btb_hit),
+         .btb_target_o      (bp.btb_target),
+diff --git a/scr1/tb/uvm/bp/tb_bp_top.sv b/scr1/tb/uvm/bp/tb_bp_top.sv
+index 0f21ad4..8cccdcb 100644
+--- a/scr1/tb/uvm/bp/tb_bp_top.sv
++++ b/scr1/tb/uvm/bp/tb_bp_top.sv
+@@ -90,6 +90,7 @@ module tb_bp_top;
+     ) i_btb (
+         .clk               (clk),
+         .rst_n             (bp.rst_n),
++        .btb_flush_i       (1'b0),   // D-02/OI-13: leaf-state UVM/X bench has no FENCE.I flush
+         .btb_query_pc_i    (bp.btb_query_pc),
+         .btb_hit_o         (bp.btb_hit),
+         .btb_target_o      (bp.btb_target),

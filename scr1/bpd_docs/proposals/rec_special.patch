@@ -1,0 +1,62 @@
+diff --git a/scr1/sim/run_x4.sh b/scr1/sim/run_x4.sh
+index 7ba6e99..7246c5c 100755
+--- a/scr1/sim/run_x4.sh
++++ b/scr1/sim/run_x4.sh
+@@ -4,7 +4,7 @@
+ # Scope: xsim 2023.2 (4-state by default) runs for
+ #   * L1 : standalone leaf-block X-injection bench tb_bp_x_leaf
+ #          (scr1/tb/uvm/bp/bp_x_leaf_tb.sv + existing bp_assertions BPU-A-001..011,019,031,032)
+-#   * core ALL-ON (CFG-01/CFG-14 all-on): the 61-run core UVM set (51 plain + 10 special runs,
++#   * core ALL-ON (CFG-01/CFG-14 all-on): the 62-run core UVM set (51 plain + 11 special runs,
+ #          every scr1/build/bpu_tests/*.hex except bpu_stress, which does not fit the core UVM
+ #          500 us timeout and is excluded by run_cov.sh as well).  The core build is made from
+ #          a /tmp copy of tb_top.sv with scr1/tb/uvm/bp/x4_core_hook.svh inserted before the
+@@ -29,7 +29,7 @@
+ #   Default: all, build only if missing (use --build to force), --inject on, jobs=4,
+ #            out-base=/tmp/x4 -> core build /tmp/x4/uvm, L1 build /tmp/x4/l1,
+ #            logs /tmp/x4/logs, summary /tmp/x4/summary.txt.
+-#   --tests : explicit core test list (overrides the 61-run default; "name:ARG,ARG" runs
++#   --tests : explicit core test list (overrides the 62-run default; "name:ARG,ARG" runs
+ #             that hex with extra plusargs; bpu_stress is only allowed explicitly/--include-stress).
+ #   --reuse : reuse an existing core build in <out-base>/uvm without rebuilding (build
+ #             stamp must match the current verification commit or ALLOW_COMMIT_MISMATCH=1).
+@@ -247,7 +247,7 @@ run_core_one() {
+     cp run.log "$log" 2>/dev/null || true
+ }
+ 
+-# Default core run list: 61 runs = 51 plain + 10 special (all scr1/build/bpu_tests/*.hex
++# Default core run list: 62 runs = 51 plain + 11 special (all scr1/build/bpu_tests/*.hex
+ # except bpu_stress; no benchmark/imem-wait coverage specials).
+ build_default_list() {
+     local specials=(
+@@ -261,6 +261,7 @@ build_default_list() {
+         "bpu_trap_store_misalign bpu_trap_store_misalign SB_ALLOW_DUT_TRAP"
+         "bpu_late_trained bpu_fencei LATE_RESET_AT_END"
+         "bpu_late_steered bpu_safe LATE_RESET_AT_END"
++        "bpu_overlap_rvi_imemwait0 bpu_overlap_rvi IMEM_STALL=00000000"
+     )
+     local special_only=" bpu_trap_misalign_t2 bpu_trap_misalign_other bpu_trap_store_misalign "
+     local s t; local -a plan=()
+diff --git a/scr1/tb/uvm/core/run_cov.sh b/scr1/tb/uvm/core/run_cov.sh
+index 472037b..d744cbc 100755
+--- a/scr1/tb/uvm/core/run_cov.sh
++++ b/scr1/tb/uvm/core/run_cov.sh
+@@ -73,11 +73,17 @@ SPECIALS=(
+   "bpu_trap_store_misalign=bpu_trap_store_misalign:SB_ALLOW_DUT_TRAP"
+   "bpu_late_trained=bpu_fencei:LATE_RESET_AT_END"
+   "bpu_late_steered=bpu_safe:LATE_RESET_AT_END"
++  # D-01/OI-11 follow-up (CG-08 x_occ_high q0|h1): with the fixed entered_high
++  # redirect contract, q0|h1 requires a redirect to a halfword target without a
++  # same-cycle imem handshake + sampling in an I-side wait; IMEM_STALL=00000000
++  # (wait on every request) gives hit=5 on bpu_overlap_rvi (0 on baseline-like
++  # wait phases).  Additional run: the plain bpu_overlap_rvi run is kept.
++  "bpu_overlap_rvi_imemwait0=bpu_overlap_rvi:IMEM_STALL=00000000"
+ )
+ # Tests whose hex is also run in the plain loop (the special entry is an ADDITIONAL
+ # run, not a replacement).  Negative misaligned tests need +SB_ALLOW_DUT_TRAP and so
+ # are special-only.
+-PLAIN_ALSO=" bpu_safe bpu_ras bpu_reset_trained bpu_reset_steered bpu_fencei "
++PLAIN_ALSO=" bpu_safe bpu_ras bpu_reset_trained bpu_reset_steered bpu_fencei bpu_overlap_rvi "
+ 
+ # CG-10 benchmark runs (M5 P01-P05/lfsr/stress): real benchmark images with
+ # +BPU_WORKLOAD=<name> and +BPU_BASE_CYCLES=<BPU-off cycles> from

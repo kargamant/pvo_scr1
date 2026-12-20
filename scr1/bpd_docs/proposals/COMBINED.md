@@ -1,0 +1,73 @@
+# Combined D-01 + D-02 fix A — проверенный пакет для owner
+
+**Статус:** оба proposal-фикса объединены и проверены в изолированном worktree
+`/home/toast/pvo_combined` (HEAD `4002a83`, detached); **не применены** к baseline; RTL main не
+изменён. Патчи: `combined.patch` (RTL + verification/formal/model + 3 SMC-теста) и
+`combined_rtl_only.patch`; отдельные фиксы — `D01_FIX.md`, `D02_FIX.md`.
+
+## Объединение
+
+D-01: `entered_high_ff` под `SCR1_BP_BTB`, redirect `pc_new_i2[1] & ~imem_handshake_done`,
+`(safe|rvclo)&~entered_high` (без RVCLO `safe&~entered_high`), contract RM-01/A-012/A-037/
+FV-007/FV-014. D-02 A: `btb_flush_i` (`valid_q<='0` приоритетно, запись подавлена),
+`exu2ifu_fencei_o = exu_queue_vd & exu_queue.fencei_req`, IFU/top провод; UVM-модель `btb_flush`;
+`exu_fencei` assert. `bp_mispredict`/EXU-сравнение не тронуты; всё под `SCR1_BP_BTB`.
+Пересечения `scr1_pipe_ifu.sv`, `fv_ifu.sv`, `bp_pred_pkg.sv` объединены с сохранением обоих
+изменений; `d01fix` + `d02fix` последовательно дают тот же worktree.
+
+## Результаты 55-набора (без SMC-регрессий)
+
+L2 **55/55**; **imem 6×55 = 330/330** (D-01 fix устраняет `bpu_overlap_rvi` 3/6); dmem 330/330;
+ISA 56/56; core UVM **69/69** (0 mismatches/SVA0; A-037 1453 suppressed в 11 прогонах / 30003
+steer в 38 прогонах, 0 fails); X-sweep **61/61**; SMC diagnostics **3/3 PASS** на
+CFG-01/02/06/15-21/15-22 (15/15); CFG smoke 5 конфигов PASS (cycles 696/1093/894/697/697).
+Coverage: **704/962 = 73.18%**, Score **85.7401**; **138 waivers (без изменений), remaining
+120, reachable 824, adjusted 704/824 = 85.44%**; per-CG: CG-02 **76/92**, CG-06 **95/122**
+(score 88.75), CG-08 **35/39** (score 93.17), CG-04 66/74, остальные без изменений.
+
+### Потерянные 3 бина (D-01 contract fix)
+
+1. CG-02 `x_head_class_action: cond_rvc|steer_misfetch` (1→0; baseline hit только `bpu_misfetch`);
+2. CG-06 `x_reason_pcoff: steer_misfetch×p2` (то же событие, `head_pc=0x2002`; `cp_reason
+   steer_misfetch` 26→25);
+3. CG-08 `x_occ_high: q0|h1` (17259→0; исправленная redirect-ветка).
+
+**Восстановление:** `q0|h1` — special-прогон `bpu_overlap_rvi IMEM_STALL=00000000` (hit=5;
+также `bpu_misfetch` 55555555→1, `bpu_misfetch_rvi` 00000000→2), см. `rec_special.patch` и
+`RECOVERY.md`; +1 бин → **705/962** (70 прогонов). Два contract-бина — directed-тест на
+легальный путь или 2 proposed waiver (**140/118**, adjusted 704/822=85.64%); см.
+`RECOVERY.md` (результат попытки найти легальный тест).
+
+## Результаты 58-набора (+3 SMC-регрессии `bpu_smc_btb*`)
+
+L2 **58/58**; imem **348/348**; dmem **348/348**; ISA 56/56; core **72/72** (0 ошибок/SVA/
+mismatch; SMC PASS); coverage **704/962** (per-CG идентично 69-прогону, SMC +0 бинов, score
+85.7401); X-sweep **64/64**.
+
+## Formal combined
+
+leaf PASSED (59 covers, 4/4 mut); EXU D4/D5 PASSED (BMC d4/5, covers 32/32, 7/7 mut, assert
+`exu_fencei`); IFU PASSED (BMC d8, covers **17/17** depth10, mut 2/2; обновлённые D-01
+FV-007/014 + D-02 `exu2ifu_fencei_i(1'b0)`). FV-016 corrupt/non-SMC limitation остаётся
+(вариант B/EXU target compare не реализован).
+
+## Влияние на M5
+
+D-01 fix меняет циклы RVC-heavy workload: `wl_lfsr` 51599 vs 52092, `wl_mix` 26050 vs 26561
+(`wl_loops`/`wl_pattern`/`wl_callret`/`wl_sort` без изменений; CFG smoke cycles как baseline) →
+при принятии D-01 fix **M5 numbers нужно перемерить**.
+
+## Прочее
+
+`bpu_smc_rvc_p1` L2/core PASS, но stale-BTB путь исчез (`cjr×taken` hit=0, `x_rvc_p1_class`
+5/16) → не интегрировать. Не проверено: синтез/area/timing; формальная динамика flush-пути
+(tied 0); FV-016 corrupt/non-SMC; полная CFG-15/09..12/RAS8/Q2OFF; D-01 `SCR1_NEW_PC_REG` caveat;
+I-BTB/RAS не сбрасываются; SMC без `fence.i` вне контракта.
+
+## Рекомендация owner
+
+Принимать **оба фикса вместе** (RTL + contract/model updates + опциональные SMC-регрессии):
+combined baseline **704/962**, 138 waivers, 120 remaining (или 705/962/138/119/85.56% с
+`q0|h1` special; при восстановлении 2 contract-бинов directed-тестом — 707/962/138/117/85.80%);
+M5 re-run; полный sign-off re-run (L2/imem/dmem/ISA/core/X/formal/codecov/config/coverage).
+Альтернативы: D-02 B (EXU target compare, закрывает и FV-016), D-01/D-02 waiver/scope decision.
