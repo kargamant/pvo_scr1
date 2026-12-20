@@ -40,3 +40,32 @@
   по **размерам и глубинам** таблиц (BHT/BTB/IBTB/RAS); enable-переключатели (`SCR1_BPRED_EN`,
   `SCR1_BP_*_EN`, глубина очереди) в `bp_cfg` пока не входят — проверена только дефолтная
   конфигурация, матрица enable-комбинаций относится к M6.
+
+## Negative-control мутации RM-01 (`+BP_MODEL_MUTATE`, TP-064 / BPU-RISK-01)
+
+Только для проверки чувствительности scoreboard/table compare; **по умолчанию выключено**
+(`none`/отсутствие плюсарга) и на штатные прогоны/покрытие не влияет (+0 бинов, тесты L1 не
+менялись, дефолтный прогон даёт те же 0 mismatches). Плюсарг читает `bp_scoreboard::build_phase`
+(L1); core-харнесс (`bp_pred_pkg`) его не читает и остаётся с `MUT_NONE`. Каждая мутация
+инъектирует одну ошибку в вычисление модели или в копию ожидаемой таблицы при сравнении;
+DUT и логика PASS/FAIL не подменяются. Счётчик `model_fault_hits` в отчёте `BP/SB` показывает,
+сколько раз ошибка реально активировалась.
+
+| `+BP_MODEL_MUTATE=` | Где инъекция | Что ловится |
+|---|---|---|
+| `bht` | `bht_read`: инверсия `taken` на валидной записи | per-cycle `BHT taken` mismatch (loop/pattern/random) |
+| `btb` | `btb_read`: `target ^ 4` при попадании | per-cycle `BTB target` mismatch (loop/alias) |
+| `ibtb` | `ibtb_read`: `target ^ 4` при попадании | per-cycle `IBTB target` mismatch (alias) |
+| `ras` | `ras_update`: `data ^ 4` при push | per-cycle `RAS data` mismatch (callret/random) |
+| `btfn` | `btfn_eval`: инверсия `cond_taken` для условных переходов | per-cycle `BTFN taken` mismatch (loop/pattern) |
+| `table_bht` | `check_phase`: порча копии ожидаемой таблицы BHT (`sat ^ 01` первой valid-записи; иначе инверсия `valid[0]`) | end-of-test `BHT state ...` mismatch; per-cycle outputs не меняются |
+| `table_btb` | `check_phase`: `target ^ 4` первой valid-записи BTB (иначе инверсия `valid[0]`) | end-of-test `BTB state target[...]` mismatch |
+| `table_ibtb` | `check_phase`: `target ^ 4` первой valid-записи IBTB (иначе инверсия `valid[0]`) | end-of-test `IBTB state target[...]` mismatch |
+| `table_ras` | `check_phase`: `ra ^ 4` первой valid-записи RAS (иначе инверсия `valid[0]`) | end-of-test `RAS state ...` mismatch |
+
+`table_*` — это именно чувствительность end-of-test table compare: per-cycle выходы модели не
+меняются, поэтому такой прогон ловится только в `check_phase` (1 mismatch). Пример:
+`run.sh run UVM_TESTNAME=bp_loop_directed BP_MODEL_MUTATE=table_bht` →
+`BHT state sat[64]: dut=00 exp=01`, rc=1. Мутация блока, не задействованного сценарием,
+проходит (например, `btb` на `bp_callret_directed`), что подтверждает: ловится расхождение, а
+не любая мутация. Матрица и логи — `MUT_REPORT.md` / `/tmp/mut_*`.

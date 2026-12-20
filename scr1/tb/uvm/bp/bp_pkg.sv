@@ -153,11 +153,23 @@ package bp_pkg;
 
         function new(string name, uvm_component parent); super.new(name, parent); endfunction
         function void build_phase(uvm_phase phase);
+            string mut_s;
             if (!uvm_config_db #(bp_cfg)::get(this, "", "bp_cfg", cfg)) cfg = new();
             if (!uvm_config_db #(virtual bp_state_if)::get(this, "", "bp_state_vif", st_vif))
                 `uvm_fatal("BP/SB", "no bp_state_vif in config_db")
             m = new();
             m.configure(cfg);
+            // Negative-control only (TP-064 / BPU-RISK-01 (g)): inject one fault into
+            // RM-01 / its expected tables. Default (plusarg absent or none) = off.
+            mut_s = "";
+            if ($value$plusargs("BP_MODEL_MUTATE=%s", mut_s)) begin
+                m.mut = bp_mut_parse(mut_s);
+                if (m.mut == MUT_NONE && mut_s != "" && mut_s != "none" &&
+                    mut_s != "off" && mut_s != "0")
+                    `uvm_fatal("BP/SB", $sformatf("unknown +BP_MODEL_MUTATE=%s", mut_s))
+                if (m.mut != MUT_NONE)
+                    `uvm_info("BP/SB", $sformatf("NEGATIVE CONTROL: +BP_MODEL_MUTATE=%s (RM-01 fault injection enabled)", bp_mut_name(m.mut)), UVM_NONE)
+            end
             `uvm_info("BP/SB", $sformatf("reference model: %s", cfg.sprint()), UVM_LOW)
         endfunction
 
@@ -229,16 +241,54 @@ package bp_pkg;
         endfunction
 
         // End-of-test full table compare (grey-box, all configured entries).
+        // table_* negative controls corrupt the *expected* table copy used here only
+        // (first valid entry's payload, or entry 0's valid bit if the table is empty);
+        // the per-cycle model outputs and the model state itself are not changed, so
+        // this measures table-compare sensitivity specifically.
         function void check_phase(uvm_phase phase);
+            bit        exp_v;
+            bit [1:0]  exp_sat;
+            bit [31:0] exp_target;
+            bit [31:0] exp_ra;
+            int        bht_sel, btb_sel, ibtb_sel, ras_sel;
+            bit        tab_bht, tab_btb, tab_ibtb, tab_ras;
+            tab_bht  = (m.mut == MUT_TABLE_BHT);
+            tab_btb  = (m.mut == MUT_TABLE_BTB);
+            tab_ibtb = (m.mut == MUT_TABLE_IBTB);
+            tab_ras  = (m.mut == MUT_TABLE_RAS);
+            bht_sel = -1; btb_sel = -1; ibtb_sel = -1; ras_sel = -1;
+            if (tab_bht)  for (int i = 0; i < cfg.bht_size; i++)  if (bht_sel  < 0 && m.bht_valid[i])  bht_sel  = i;
+            if (tab_btb)  for (int i = 0; i < cfg.btb_size; i++)  if (btb_sel  < 0 && m.btb_valid[i])  btb_sel  = i;
+            if (tab_ibtb) for (int i = 0; i < cfg.ibtb_size; i++) if (ibtb_sel < 0 && m.ibtb_valid[i]) ibtb_sel = i;
+            if (tab_ras)  for (int i = 0; i < cfg.ras_depth; i++) if (ras_sel  < 0 && m.ras_valid[i])  ras_sel  = i;
+
             for (int i = 0; i < cfg.bht_size; i++) begin
-                chk(st_vif.bht_valid[i] === m.bht_valid[i], $sformatf("BHT state valid[%0d]: dut=%b exp=%b", i, st_vif.bht_valid[i], m.bht_valid[i]));
-                chk(st_vif.bht_sat[i] === m.bht_sat[i], $sformatf("BHT state sat[%0d]: dut=%b exp=%b", i, st_vif.bht_sat[i], m.bht_sat[i]));
+                exp_v = m.bht_valid[i];
+                exp_sat = m.bht_sat[i];
+                if (tab_bht) begin
+                    if (bht_sel >= 0 && i == bht_sel) begin
+                        exp_sat = exp_sat ^ 2'b01; m.n_mut_hits++;
+                    end else if (bht_sel < 0 && i == 0) begin
+                        exp_v = ~exp_v; m.n_mut_hits++;
+                    end
+                end
+                chk(st_vif.bht_valid[i] === exp_v, $sformatf("BHT state valid[%0d]: dut=%b exp=%b", i, st_vif.bht_valid[i], exp_v));
+                chk(st_vif.bht_sat[i] === exp_sat, $sformatf("BHT state sat[%0d]: dut=%b exp=%b", i, st_vif.bht_sat[i], exp_sat));
             end
             for (int i = 0; i < cfg.btb_size; i++) begin
-                chk(st_vif.btb_valid[i] === m.btb_valid[i], $sformatf("BTB state valid[%0d]: dut=%b exp=%b", i, st_vif.btb_valid[i], m.btb_valid[i]));
+                exp_v = m.btb_valid[i];
+                exp_target = m.btb_target[i];
+                if (tab_btb) begin
+                    if (btb_sel >= 0 && i == btb_sel) begin
+                        exp_target = exp_target ^ 32'h0000_0004; m.n_mut_hits++;
+                    end else if (btb_sel < 0 && i == 0) begin
+                        exp_v = ~exp_v; m.n_mut_hits++;
+                    end
+                end
+                chk(st_vif.btb_valid[i] === exp_v, $sformatf("BTB state valid[%0d]: dut=%b exp=%b", i, st_vif.btb_valid[i], exp_v));
                 if (m.btb_valid[i]) begin
                     chk(st_vif.btb_tag[i] === m.btb_tag[i], $sformatf("BTB state tag[%0d]: dut=%08h exp=%08h", i, st_vif.btb_tag[i], m.btb_tag[i]));
-                    chk(st_vif.btb_target[i] === m.btb_target[i], $sformatf("BTB state target[%0d]: dut=%08h exp=%08h", i, st_vif.btb_target[i], m.btb_target[i]));
+                    chk(st_vif.btb_target[i] === exp_target, $sformatf("BTB state target[%0d]: dut=%08h exp=%08h", i, st_vif.btb_target[i], exp_target));
                     chk(st_vif.btb_safe[i] === m.btb_safe[i], $sformatf("BTB state safe[%0d]: dut=%b exp=%b", i, st_vif.btb_safe[i], m.btb_safe[i]));
                     chk(st_vif.btb_is_cond[i] === m.btb_is_cond[i], $sformatf("BTB state is_cond[%0d]: dut=%b exp=%b", i, st_vif.btb_is_cond[i], m.btb_is_cond[i]));
                     chk(st_vif.btb_rvclo[i] === m.btb_rvclo[i], $sformatf("BTB state rvclo[%0d]: dut=%b exp=%b", i, st_vif.btb_rvclo[i], m.btb_rvclo[i]));
@@ -246,20 +296,38 @@ package bp_pkg;
                 end
             end
             for (int i = 0; i < cfg.ibtb_size; i++) begin
-                chk(st_vif.ibtb_valid[i] === m.ibtb_valid[i], $sformatf("IBTB state valid[%0d]: dut=%b exp=%b", i, st_vif.ibtb_valid[i], m.ibtb_valid[i]));
+                exp_v = m.ibtb_valid[i];
+                exp_target = m.ibtb_target[i];
+                if (tab_ibtb) begin
+                    if (ibtb_sel >= 0 && i == ibtb_sel) begin
+                        exp_target = exp_target ^ 32'h0000_0004; m.n_mut_hits++;
+                    end else if (ibtb_sel < 0 && i == 0) begin
+                        exp_v = ~exp_v; m.n_mut_hits++;
+                    end
+                end
+                chk(st_vif.ibtb_valid[i] === exp_v, $sformatf("IBTB state valid[%0d]: dut=%b exp=%b", i, st_vif.ibtb_valid[i], exp_v));
                 if (m.ibtb_valid[i]) begin
                     chk(st_vif.ibtb_tag[i] === m.ibtb_tag[i], $sformatf("IBTB state tag[%0d]: dut=%08h exp=%08h", i, st_vif.ibtb_tag[i], m.ibtb_tag[i]));
-                    chk(st_vif.ibtb_target[i] === m.ibtb_target[i], $sformatf("IBTB state target[%0d]: dut=%08h exp=%08h", i, st_vif.ibtb_target[i], m.ibtb_target[i]));
+                    chk(st_vif.ibtb_target[i] === exp_target, $sformatf("IBTB state target[%0d]: dut=%08h exp=%08h", i, st_vif.ibtb_target[i], exp_target));
                 end
             end
             for (int i = 0; i < cfg.ras_depth; i++) begin
-                chk(st_vif.ras_valid[i] === m.ras_valid[i], $sformatf("RAS state valid[%0d]: dut=%b exp=%b", i, st_vif.ras_valid[i], m.ras_valid[i]));
-                if (m.ras_valid[i]) chk(st_vif.ras_ra[i] === m.ras_ra[i], $sformatf("RAS state ra[%0d]: dut=%08h exp=%08h", i, st_vif.ras_ra[i], m.ras_ra[i]));
+                exp_v = m.ras_valid[i];
+                exp_ra = m.ras_ra[i];
+                if (tab_ras) begin
+                    if (ras_sel >= 0 && i == ras_sel) begin
+                        exp_ra = exp_ra ^ 32'h0000_0004; m.n_mut_hits++;
+                    end else if (ras_sel < 0 && i == 0) begin
+                        exp_v = ~exp_v; m.n_mut_hits++;
+                    end
+                end
+                chk(st_vif.ras_valid[i] === exp_v, $sformatf("RAS state valid[%0d]: dut=%b exp=%b", i, st_vif.ras_valid[i], exp_v));
+                if (m.ras_valid[i]) chk(st_vif.ras_ra[i] === exp_ra, $sformatf("RAS state ra[%0d]: dut=%08h exp=%08h", i, st_vif.ras_ra[i], exp_ra));
             end
         endfunction
 
         function void report_phase(uvm_phase phase);
-            `uvm_info("BP/SB", $sformatf("%0d checks, %0d mismatches (incl. end-of-test table compare)", n_checks, n_err), UVM_LOW)
+            `uvm_info("BP/SB", $sformatf("%0d checks, %0d mismatches (incl. end-of-test table compare); mutation=%s model_fault_hits=%0d", n_checks, n_err, bp_mut_name(m.mut), m.n_mut_hits), UVM_LOW)
         endfunction
     endclass
 

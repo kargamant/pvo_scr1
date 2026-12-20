@@ -427,7 +427,7 @@ for a specific defect class; no single method is assumed sufficient.
 | Functional coverage closure | Missing scenarios; drives new constrained sequences | Coverage model (§5) | L1, L2, L5 |
 | Assertions (SVA) | Interface protocol, priority, invariants, no-X, training legality | Spec rules (no reference model) | L1/L2 (bind) |
 | Formal (FPV) | Exhaustive proofs on small control blocks (BHT/BTB/RAS/arbitration) | Temporal properties | L1 (block) |
-| Performance benchmarking | Quality regression vs baseline and claims | No-BPU baseline, offline predictor model | L5 |
+| Performance benchmarking | Quality regression vs baseline and claims | No-BPU baseline, independent ISS/RVFI/BPU-off measurements (offline predictor model RM-02 dropped by user) | L5 |
 
 **Verification levels**
 
@@ -463,15 +463,21 @@ against the tree hash.
 | ID | Reference / checker | Granularity | Independence statement | Stage |
 |---|---|---|---|---|
 | RM-01 | **SV predictor reference model** (`bp_ref_model`) | Cycle-level predictor outputs & state | Written from this plan/specification, not from RTL; no shared code with RTL | L1 |
-| RM-02 | **Offline predictor model** (Python/C, `bpsim`-class) | Branch-trace level: direction accuracy, MPKI; table-state emulation | Independent implementation; used to cross-check RM-01 and to validate accuracy claims | L1/L5 |
+| RM-02 | **Offline predictor model** (Python/C, `bpsim`-class) — **DROPPED by user scope decision (binding correction): not implemented / out of scope in this release** | — | Intended as an independent implementation for cross-checking RM-01 and validating accuracy claims; **RM-01↔RM-02 cross-check not performed / not applicable**; accuracy claims are not validated by an offline model | — |
 | RM-03 | **Independent ISA model (ISS)** | Committed instruction stream (pc, next_pc, rd, wdata, trap) and memory | Written from RISC-V ISA; used at core level; DPI and stand-alone builds from one source | L2 |
 | RM-04 | **No-BPU baseline build** | Same core with `SCR1_BPRED_EN` undefined | Reference for cycle/MPKI deltas and for "predictor changes nothing architecturally" | L5 |
 | RM-05 | **Leaf-block table models** | BHT/BTB/RAS cycle behaviour | Independent behavioural model used by formal miters and by RM-01 | L4 |
 
 **Checker self-validation** (required before sign-off, `BPU-RISK-01`): each reference model is
-validated against known-answer tests, mutation runs (a wrong model must be caught), and
-cross-model comparison (RM-01 vs RM-02 on random traces); an unvalidated reference model is a
-blocker for claiming coverage closure.
+validated against known-answer tests and mutation runs (a wrong model must be caught).
+**Scope change (binding user decision, `drop bpsim`):** RM-02 offline is dropped / out of scope;
+the RM-01↔RM-02 cross-model comparison is **not performed and not claimed** (it is not applicable
+without RM-02). RM-01/scoreboard sensitivity is instead demonstrated by `+BP_MODEL_MUTATE=<kind>`
+negative controls (5 per-block kinds `bht`/`btb`/`ibtb`/`ras`/`btfn` + 4 table-compare kinds
+`table_bht`/`table_btb`/`table_ibtb`/`table_ras`; default off; TP-064 Implemented/Verified),
+together with the existing formal leaf/EXU/IFU model mutations, ISA comparator negative
+controls and manual SVA RTL mutations. An unvalidated reference model is a blocker for claiming
+coverage closure.
 
 ### 3.3 Verification environment architecture
 
@@ -710,7 +716,7 @@ and at least one hit coverage bin. Method follows from the listed test and §4.3
 | BPU-TP-061 | P1 | F-001..F-024 | Predictor equals reference model for arbitrary block stimulus (per cycle) | T-B11, T-B12 | CG-01..07 |
 | BPU-TP-062 | P1 | F-003..F-014 | Final BHT/BTB/RAS contents equal reference model at end of block test | T-B02..B08 | CG-03/05/07 |
 | BPU-TP-063 | P2 | F-026 | Trace-driven replay of real pipeline traces matches model logs | T-B10 | CG-01..08 | **Implemented / Verified (Integrated in baseline):** `bp_trace_replay` PASS на 6 core-трассах (`bpu_callret_kinds` 622 цикла: 5927 output checks/0 mism, scoreboard 8068/0, tables 2604+2604/0; `bpu_ras`/`bpu_ibtb`/`bpu_wrong_path_ras`/`bpu_trap`/`bpu_print`); negative controls FAIL rc=1; интеграционная регрессия: L1 9/9, core 72/72 → 707/962/85.8847/138/117/+0 бинов, X 64/64; `B10.md`, `proposals/B10INT.md` |
-| BPU-TP-064 | P1 | — | Reference-model sensitivity: injected model mutations are caught by scoreboard | model validation | — |
+| BPU-TP-064 | P1 | — | Reference-model sensitivity: injected model mutations are caught by scoreboard | model validation | — | **Implemented / Verified (TP-064; RM-01 mutation controls):** L1 scoreboard `+BP_MODEL_MUTATE=<kind>` (negative-control only; default off, absent/`none` = PASS) injects one fault into RM-01 or its expected-table copy. Per-block kinds: `bht`→`bp_loop_directed` 20 mismatches (also pattern 68, random 23); `btb`→loop 2 / alias 8; `ibtb`→alias 4; `ras`→callret 21 (also random 287); `btfn`→loop 4 / pattern 2; all rc=1, `UVM_ERROR>0`, `model_fault_hits>0`. Table-compare kinds (`table_bht`/`table_btb`/`table_ibtb`/`table_ras`): per-cycle outputs unchanged; end-of-test compare catches 1 mismatch each (e.g. `table_bht`→loop `BHT state sat[64] dut=00 exp=01`; `table_ras`→random `RAS state ra[0] dut=00000fbc exp=00000fb8`). Independence: mutation of an unexercised block passes (`bht`/`btb`/`btfn` on callret; `ibtb`/`ras` on loop); `+BP_MODEL_MUTATE=none`/absent = 0 mismatches. Existing evidence: formal leaf 4/4, EXU 7/7, IFU 2/2 mutations, ISA comparator 12 negative controls, SVA 3 manual RTL mutations. **RM-02 offline (`bpsim`) dropped by user — out of scope; RM-01↔RM-02 cross-model not performed / not applicable.** L1 baseline 9/9 PASS, core representative 3/3 PASS (same cycles/checks/bins), +0 bins, RTL unchanged; `MUT_REPORT.md`, `mut.patch`. |
 | BPU-TP-065 | P2 | F-012/F-020 | Back-to-back branches/consecutive words; two transfers in same fetch word | T-B05, T-B06 | CG-07/08 |
 | BPU-TP-066 | P2 | F-009/F-012 | Branch immediately after redirect; redirect to a branch | T-B08, T-B11 | CG-06/08 |
 | BPU-TP-067 | P1 | F-017 | Simultaneous steer + predictor redirect + EXU redirect priority | T-B08, T-B11 | CG-06 |
@@ -743,7 +749,7 @@ and at least one hit coverage bin. Method follows from the listed test and §4.3
 | BPU-T-B07 | `bp_alias_directed` | 2/3/4+ branches same BTB index or BHT index; tag conflicts; aliasing update effects | F-006/010/023 | RM-01 | CG-07 | P1 |
 | BPU-T-B08 | `bp_wrongpath_directed` | mispredict then wrong-path fetch (pushes/pops/steers on wrong path) then recovery | F-014/015/018 | RM-01 | CG-06 | P1 |
 | BPU-T-B09 | `bp_reset_directed` | reset mid-operation; state clean; outputs X-free | F-022 | RM-01 | CG-11 | P1 |
-| BPU-T-B10 | `bp_trace_replay` | pipeline trace captured from core simulation replayed into predictor model and DUT; logs and table contents compared | F-026, DVCon-style | RM-01/RM-02 | CG-01..08 | P2 | **Implemented / Verified — Integrated in baseline** (baseline commit `8544964`; validation worktree `/home/toast/pvo_b10int` at `53720a1` historical; `b10.patch` historical artifact, `B10.md`, `proposals/B10INT.md`): core `+BP_TRACE` (opt-in, `TB_BP_CORE_SVA_FULL`/CFG-01) захватывает pre-edge update/rst + post-edge query/outputs leaf-портов `PIFU.i_bht/i_btb/i_ibtb/i_ras/i_bpred` + финальные таблицы BHT 1024/BTB 256/IBTB 64/RAS 4; L1 `bp_trace_replay` (новый `bp_trace_pkg.sv`, `+BP_TRACE`, `+BP_TRACE_MUTATE`/`b10_mutate_trace.py`) — PASS: outputs/scoreboard/tables 0 mismatches на 6 трассах; negative controls `output`/`table_bht|btb|ibtb|ras` FAIL rc=1; интеграционная валидация: L1 8/8 регрессия + replay (9/9), capture 3/3 (трассы побитно идентичны B10), core 72/72 без trace (707/962, 85.8847, 138/117, +0 бинов; trace-on=off), X-sweep 64/64 (+L1 130/0); full package `integrated_c31.patch` apply-check OK; full package 62/77 PASS (L2 62/62, core 77/77 → 707/962, 85.8847, 138/117, +0 бинов, X 69/69, replay 5/5 на combined RTL) — `proposals/B10INT.md`); ограничения: full all-on only, X санитизация/маскирование, mid/late reset с trace не проверялись, leaf blocks/tables (не IFU control/архитектурный поток), trace-файлы в патч не включены; L1 +1 тест, core 58/72 не меняется; TP-064/RM-02 offline и TP-071 profile counters остаются open |
+| BPU-T-B10 | `bp_trace_replay` | pipeline trace captured from core simulation replayed into predictor model and DUT; logs and table contents compared | F-026, DVCon-style | RM-01 (RM-02 dropped) | CG-01..08 | P2 | **Implemented / Verified — Integrated in baseline** (baseline commit `8544964`; validation worktree `/home/toast/pvo_b10int` at `53720a1` historical; `b10.patch` historical artifact, `B10.md`, `proposals/B10INT.md`): core `+BP_TRACE` (opt-in, `TB_BP_CORE_SVA_FULL`/CFG-01) захватывает pre-edge update/rst + post-edge query/outputs leaf-портов `PIFU.i_bht/i_btb/i_ibtb/i_ras/i_bpred` + финальные таблицы BHT 1024/BTB 256/IBTB 64/RAS 4; L1 `bp_trace_replay` (новый `bp_trace_pkg.sv`, `+BP_TRACE`, `+BP_TRACE_MUTATE`/`b10_mutate_trace.py`) — PASS: outputs/scoreboard/tables 0 mismatches на 6 трассах; negative controls `output`/`table_bht|btb|ibtb|ras` FAIL rc=1; интеграционная валидация: L1 8/8 регрессия + replay (9/9), capture 3/3 (трассы побитно идентичны B10), core 72/72 без trace (707/962, 85.8847, 138/117, +0 бинов; trace-on=off), X-sweep 64/64 (+L1 130/0); full package `integrated_c31.patch` apply-check OK; full package 62/77 PASS (L2 62/62, core 77/77 → 707/962, 85.8847, 138/117, +0 бинов, X 69/69, replay 5/5 на combined RTL) — `proposals/B10INT.md`); ограничения: full all-on only, X санитизация/маскирование, mid/late reset с trace не проверялись, leaf blocks/tables (не IFU control/архитектурный поток), trace-файлы в патч не включены; L1 +1 тест, core 58/72 не меняется; TP-064 implemented/verified (RM-01 mutation controls); RM-02 offline (`bpsim`) dropped by user — scope note; TP-071 profile counters остаются open |
 | BPU-T-B11 | `bp_random_test` | constrained-random branch-site streams, multiple seeds, parameterized latency/back-pressure | F-001..F-015 | RM-01 | all CG | P1 |
 | BPU-T-B12 | `bp_stress_test` | long random (≥1M cycles), extreme alias, saturation, reset injection | all | RM-01 | all CG | P2 |
 | BPU-T-B13 | `bp_ibtb_directed` | IBTB hit/miss, halfword index/tag, aliasing, training at retire, RAS priority, wrong-target recovery | F-027, F-016/017 | RM-01 | CG-05/13 | P1 |
@@ -1042,9 +1048,11 @@ assumptions approved; all covers hit; no unresolved counterexample.
 1. **No-BPU baseline** (`SCR1_BPRED_EN` undefined): architectural reference and cycle baseline.
 2. **Ideal reference (oracle)**: zero misprediction penalty computed by an ISS-level model
    (no fetch bubbles, branches resolved without penalty) — upper bound on achievable gain.
-3. **Offline predictor model** (trace-driven): direction accuracy and MPKI for the configured
-   predictor (bimodal) and the capacity ceiling — validates accuracy claims and the design-space
-   recommendations of `recommended_config.md` (gshare is out of scope).
+3. **Offline predictor model (RM-02, `bpsim`) — dropped by user scope decision:** not implemented /
+   out of scope; it is not used to validate accuracy claims or the design-space recommendations of
+   `recommended_config.md`. Accuracy claims are instead grounded in the independent ISS/RVFI,
+   BPU-off baseline and M5 measurements (`performance.md`, `isa_tests.md`), without an offline
+   model; no RM-01↔RM-02 cross-model claim is made.
 
 ### 8.3 Workloads
 
@@ -1068,8 +1076,9 @@ self-validation (CRC / expected output) before any cycle number is accepted.
 4. Run each measurement twice; a difference beyond tolerance triggers re-run (flake rule).
 5. Store CSV per run with build/config/seed/date; aggregate per suite; report Δcycles, MPKI, IPC.
 6. Compare with the claims in `bpd_docs/` where measurable with the suites in scope (microbenchmark
-   and synthetic cycles, trace-model accuracy/MPKI); CoreMark and Embench numbers are reference
-   only while benchmark verification is out of scope for this release.
+   and synthetic cycles; implementation counters as diagnostic); offline `bpsim` accuracy/MPKI is
+   out of scope (dropped by user). CoreMark and Embench numbers are reference only while benchmark
+   verification is out of scope for this release.
 
 ### 8.5 Targets and acceptance
 
@@ -1083,8 +1092,8 @@ included.
 | No regression vs baseline | For every microbenchmark and `bpu_stress`: Δcycles ≤ +0.5% (noise tolerance) and total aggregate improvement > 0 vs the no-BPU baseline |
 | Representative gain | Aggregate microbenchmark + `bpu_stress` cycle improvement reported; the published Embench targets (≈ −5.4% / −6.3% for queue 2 / 4) are reference targets until benchmarks are included |
 | CoreMark | Out of scope for this release (unsuitable tester); no CRC/cycle target, not a gate |
-| Direction accuracy | Trace-model accuracy/MPKI reported on microbenchmark/synthetic traces; the published 87.9% aggregate is a reference target until the Embench trace set is run |
-| MPKI | Reported per workload (trace model; implementation counters as diagnostic); no workload regresses beyond tolerance vs baseline |
+| Direction accuracy | No offline trace model (`bpsim` dropped by user); DUT implementation-counter proxy reported on microbenchmarks/synthetics as diagnostic; the published 87.9% aggregate is not validated in this release |
+| MPKI | Reported per workload from implementation counters (diagnostic; no offline trace model — `bpsim` dropped by user); no workload regresses beyond tolerance vs baseline |
 | New configurations | Parameter sweep reproduces the documented sweet spot (BHT 128, BTB 64, default IBTB 64, RAS 4, gshare off) within tolerance on microbenchmarks |
 | Reproducibility | Two independent runs of the same config give identical cycles |
 
@@ -1185,7 +1194,7 @@ architectural mismatch.
 | Bug metrics | Open bugs by severity; discovery/close rate (bug curve) | 0 open S1/S2; S3 waived |
 | Performance | Δcycles, MPKI, IPC vs baseline and claims | §8.5 targets |
 | Regression health | Pass rate, flake rate, runtime | 100% pass, 0 flakes, within budget |
-| Reference-model validation | Mutation/known-answer/cross-model results | 100% of injected model mutations detected |
+| Reference-model validation | Mutation/known-answer results (cross-model RM-01↔RM-02 not applicable — `bpsim` dropped) | 100% of injected model mutations detected (RM-01 9/9 kinds; formal leaf 4/4, EXU 7/7, IFU 2/2) |
 
 Reporting cadence: weekly verification review (coverage, bugs, regressions, risks), milestone
 review (exit criteria checklist), final sign-off report (`verification_report.md`) with evidence
@@ -1215,7 +1224,7 @@ links and explicit list of what was not verified.
 - [ ] All SVA properties fail-free over the full regression and their cover properties hit.
 - [ ] Formal: all P1 properties proven/bounded, no open counterexample, assumptions reviewed.
 - [ ] Regression: 100% pass on the release tree hash (clean checkout of the release commit) across the full matrix; no open flakes.
-- [ ] Reference models validated (mutation + cross-model); ISA model validated.
+- [ ] Reference models validated (mutation; RM-01↔RM-02 cross-model not applicable — `bpsim` dropped by user); ISA model validated.
 - [ ] Performance: microbenchmark/synthetic results validated; targets §8.5 met or deviations waived; benchmark-based verification is out of scope for this release.
 - [ ] Configuration matrix builds and passes; disabled config equals baseline.
 - [ ] Zero open S1/S2 defects; S3 defects have approved waiver/expiry; all defects triaged.
@@ -1237,7 +1246,7 @@ must not be used to bypass an S1/S2 defect.
 
 | ID | Risk | Prob. | Impact | Mitigation / owner |
 |---|---|---|---|---|
-| BPU-RISK-01 | Reference predictor model wrong or shares RTL assumptions | M | H | Independent model from spec; validate with known-answer, mutation (model bugs must be caught), cross-check RM-01 vs RM-02; owner: verification |
+| BPU-RISK-01 | Reference predictor model wrong or shares RTL assumptions | M | H | Independent model from spec; validate with known-answer and mutation (model bugs must be caught; TP-064 `+BP_MODEL_MUTATE` controls); RM-01↔RM-02 cross-check **not applicable — RM-02 offline (`bpsim`) dropped by user scope decision**; owner: verification |
 | BPU-RISK-02 | Commit-stream comparison misses memory/CSR side effects | L | H | Final memory image compare; ISS memory model; directed store/trap tests; formal non-interference properties |
 | BPU-RISK-03 | Block stimulus unrepresentative of real pipeline timing | M | M | Pipeline-emulating driver, wrong-path window/latency; trace-driven replay from core simulation (DVCon-style) |
 | BPU-RISK-04 | RVC/straddle/IBTB/steer-class corners hard to hit | M | H | Directed list (TP-047..TP-050, TP-073..TP-080), generator with alignment/encoding/steer-class constraints, dedicated bins (CG-04/13), formal on alignment/steer rules |
@@ -1288,7 +1297,7 @@ baseline commit; design owner for specification decisions.
 | Role | Responsibility |
 |---|---|
 | Verification lead | Plan ownership, coverage sign-off, waiver approval, status reporting |
-| L1 block verification engineer | UVM predictor env, RM-01/RM-02, block tests, block coverage |
+| L1 block verification engineer | UVM predictor env, RM-01, block tests, block coverage (RM-02 dropped) |
 | L2 core verification engineer | UVM core env, ISS lock-step, directed/random programs, sweeps |
 | Formal engineer | BHT/BTB/RAS/arbiter/IFU properties, miters, proofs |
 | Performance engineer | Microbenchmarks/synthetic performance, MPKI/IPC/cycles, baseline/reference comparison |
@@ -1390,7 +1399,7 @@ Full testpoint definitions are in §4.2; test definitions in §4.3; coverage bin
 | F-027 IBTB indirect target | TP-073..TP-077 | T-B13, T-C07, T-C12 | CG-02/05/13 | A-031/032/033, FV-013 |
 | F-028 RVIUN straddle steer | TP-078, TP-080 | T-B14, T-B16, T-C03 | CG-01/04/08 | A-034/036, FV-014 |
 | F-029 RVCLO low-half steer | TP-079, TP-080 | T-B15, T-B16, T-C02, T-C05 | CG-01/04/08 | A-035/036, FV-014 |
-| — (model validation) | TP-064 | model validation | — | — |
+| — (model validation) | TP-064 | model validation | — | **Implemented/Verified** — RM-01 mutation controls (`+BP_MODEL_MUTATE`; `MUT_REPORT.md`); RM-02 offline dropped (scope note) |
 
 ## Appendix B — Coverage model detail (coverpoints and bins)
 

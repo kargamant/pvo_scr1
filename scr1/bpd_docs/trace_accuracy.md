@@ -1,5 +1,11 @@
 # Трейс-точность направления (Stage-2): эталонная модель предсказателя
 
+> **Scope note (user decision, `drop bpsim`):** RM-02 offline (`bpsim`) is dropped / out of scope
+> for this release; the numbers below are historical background only, are **not** reproduced or
+> claimed as validation evidence, and RM-01↔RM-02 cross-model is not claimed. Accuracy claims are
+> grounded in independent ISS/RVFI, BPU-off baseline and M5 measurements (`performance.md`,
+> `isa_tests.md`).
+
 ## 1. Метод
 
 - **Трейс из RTL:** tb под `-DSCR1_BP_TRACE` печатает на каждую retired **условную**

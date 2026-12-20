@@ -192,7 +192,17 @@ core 72/72 → 707/962/85.8847/138/117/+0 бинов, X 64/64; full package 62/7
 core 77/77 → 707/962/85.8847/+0 бинов, X 69/69, replay 5/5 на combined RTL (`proposals/B10INT.md`).
 Ограничения: full all-on only; X-входы санитизируются в 0, core-X-выходы маскируются; mid/late reset с
 `+BP_TRACE` не проверялись; leaf-блоки/таблицы (не IFU control/архитектурный поток); trace ~1,7 КБ/цикл,
-в патч не включён; +0 бинов, core 58/72 не меняется; TP-064/RM-02 offline и TP-071 profile counters — open.
+в патч не включён; +0 бинов, core 58/72 не меняется; TP-064 implemented/verified (RM-01 mutation controls); RM-02 offline (`bpsim`) dropped by user — scope note; TP-071 profile counters — open.
+
+**TP-064 / BPU-RISK-01 (RM-01 mutation controls, negative-control only):** `+BP_MODEL_MUTATE=<kind>`
+в L1 (`bp_ref_pkg.sv`/`bp_pkg.sv`; default off; `none`/отсутствие = PASS, тесты не менялись, +0 бинов).
+Per-block: `bht`→`bp_loop_directed` 20 mismatches (pattern 68, random 23), `btb`→loop 2 / alias 8,
+`ibtb`→alias 4, `ras`→`bp_callret_directed` 21 (random 287), `btfn`→loop 4 / pattern 2; table-compare:
+`table_bht`→loop 1 (sat[64] dut=00 exp=01), `table_btb`→loop 1 / alias 1, `table_ibtb`→alias 1,
+`table_ras`→random 1 (ra[0] dut=00000fbc exp=00000fb8; на пустой таблице — инверсия valid[0]);
+все caught rc=1, `model_fault_hits>0`; независимость: `bht`/`btb`/`btfn` на callret и `ibtb`/`ras`
+на loop — PASS. **RM-02 offline (`bpsim`) dropped by user — out of scope; RM-01↔RM-02 cross-model
+не заявляется.** Детали/логи — `MUT_REPORT.md`, `/tmp/mut_*`.
 **Combined RTL (full package):** capture/replay PASS на `bpu_callret_kinds` (622), `bpu_trap` (160),
 `bpu_print` (95), `bpu_safe` (699), `bpu_wrong_path_ras` (92) — D-02 tie-off `btb_flush_i=0` не мешает;
 flush-события `fence.i` (SMC) в trace v1 не наблюдаются (не заявляется).

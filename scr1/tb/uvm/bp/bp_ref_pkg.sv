@@ -38,7 +38,59 @@ class bp_cfg;
     endfunction
 endclass
 
+// Negative-control mutation kinds for RM-01 (TP-064 / BPU-RISK-01 condition (g)).
+// Selected only by +BP_MODEL_MUTATE=<kind> in the L1 scoreboard; MUT_NONE (default)
+// leaves the reference model bit-identical to the unmutated RM-01. Each per-block
+// kind injects one fault into the model's own computation (never into the DUT or
+// into the scoreboard's pass/fail logic); table_* kinds inject a fault into the
+// expected-table copy used only by the end-of-test table compare.
+typedef enum int {
+    MUT_NONE = 0,
+    MUT_BHT,
+    MUT_BTB,
+    MUT_IBTB,
+    MUT_RAS,
+    MUT_BTFN,
+    MUT_TABLE_BHT,
+    MUT_TABLE_BTB,
+    MUT_TABLE_IBTB,
+    MUT_TABLE_RAS
+} bp_mut_e;
+
+function automatic bp_mut_e bp_mut_parse(input string s);
+    case (s)
+        "", "none", "off", "0": return MUT_NONE;
+        "bht":         return MUT_BHT;
+        "btb":         return MUT_BTB;
+        "ibtb":        return MUT_IBTB;
+        "ras":         return MUT_RAS;
+        "btfn":        return MUT_BTFN;
+        "table_bht":   return MUT_TABLE_BHT;
+        "table_btb":   return MUT_TABLE_BTB;
+        "table_ibtb":  return MUT_TABLE_IBTB;
+        "table_ras":   return MUT_TABLE_RAS;
+        default:       return MUT_NONE;
+    endcase
+endfunction
+
+function automatic string bp_mut_name(input bp_mut_e k);
+    case (k)
+        MUT_BHT:        return "bht";
+        MUT_BTB:        return "btb";
+        MUT_IBTB:       return "ibtb";
+        MUT_RAS:        return "ras";
+        MUT_BTFN:       return "btfn";
+        MUT_TABLE_BHT:  return "table_bht";
+        MUT_TABLE_BTB:  return "table_btb";
+        MUT_TABLE_IBTB: return "table_ibtb";
+        MUT_TABLE_RAS:  return "table_ras";
+        default:        return "none";
+    endcase
+endfunction
+
 class bp_ref_model;
+    bp_mut_e     mut = MUT_NONE;   // negative-control only; default off
+    int unsigned n_mut_hits = 0;   // number of injected-fault activations
     int unsigned bht_n, bht_w;
     int unsigned btb_n, btb_w;
     int unsigned ibtb_n, ibtb_w;
@@ -131,6 +183,11 @@ class bp_ref_model;
         int unsigned idx = bht_idx(idx_raw);
         valid_o = bht_valid[idx];
         taken_o = bht_sat[idx][1];
+        // negative control: wrong BHT direction on a valid entry
+        if (mut == MUT_BHT && valid_o) begin
+            taken_o = ~taken_o;
+            n_mut_hits++;
+        end
     endfunction
 
     function void bht_update(input bit [31:0] idx_raw, input bit taken);
@@ -155,6 +212,11 @@ class bp_ref_model;
         bit [31:0] tag = btb_tag_of(pc);
         hit_o = btb_valid[idx] && (btb_tag[idx] == tag);
         target_o = btb_target[idx];
+        // negative control: BTB target off by 4 on a hit
+        if (mut == MUT_BTB && hit_o) begin
+            target_o = target_o ^ 32'h0000_0004;
+            n_mut_hits++;
+        end
         safe_o = btb_safe[idx];
         is_cond_o = btb_is_cond[idx];
         rvclo_o = btb_rvclo[idx];
@@ -180,6 +242,11 @@ class bp_ref_model;
         bit [31:0] tag = ibtb_tag_of(pc);
         hit_o = ibtb_valid[idx] && (ibtb_tag[idx] == tag);
         target_o = ibtb_target[idx];
+        // negative control: IBTB target off by 4 on a hit
+        if (mut == MUT_IBTB && hit_o) begin
+            target_o = target_o ^ 32'h0000_0004;
+            n_mut_hits++;
+        end
     endfunction
 
     function void ibtb_update(input bit [31:0] pc, input bit [31:0] target);
@@ -217,6 +284,11 @@ class bp_ref_model;
         end
         if (flush) begin
             for (int i = 0; i < ras_d; i++) begin v[i] = 1'b0; r[i] = '0; end
+        end
+        // negative control: wrong RAS push data (top-of-stack bit 2 flipped)
+        if (mut == MUT_RAS && push) begin
+            r[0] = r[0] ^ 32'h0000_0004;
+            n_mut_hits++;
         end
         for (int i = 0; i < ras_d; i++) begin ras_valid[i] = v[i]; ras_ra[i] = r[i]; end
     endfunction
@@ -283,6 +355,11 @@ class bp_ref_model;
 
         cond_btfn = instr_b ? imm_b[31] : imm_cb[31];
         cond_taken = bht_valid_i ? bht_taken_i : cond_btfn;
+        // negative control: wrong BTFN direction for conditional branches
+        if (mut == MUT_BTFN && (instr_b || instr_cb)) begin
+            cond_taken = ~cond_taken;
+            n_mut_hits++;
+        end
         instr_b_taken = (instr_b || instr_cb) && cond_taken;
 
         res.taken = vd && (instr_j || instr_cj || instr_b_taken);

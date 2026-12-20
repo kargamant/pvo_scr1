@@ -39,10 +39,21 @@
 Данные невалидных записей не сравниваются: массивы тегов/целей BTB/IBTB не сбрасываются
 RTL и могут быть X. Это закрывает требование плана о сравнении содержимого таблиц (TP-062).
 
+## Negative-control мутации (`+BP_MODEL_MUTATE`, TP-064)
+
+`build_phase` читает опциональный плюсарг `+BP_MODEL_MUTATE=<kind>` (по умолчанию/`none` — off;
+неизвестный kind → `uvm_fatal`) и передаёт его в `bp_ref_model.mut`; `+BP_MODEL_MUTATE=none`
+или отсутствие плюсарга не меняют ни один чек (0 mismatches). Виды per-block
+(`bht`/`btb`/`ibtb`/`ras`/`btfn`) меняют ожидания модели на лету; виды `table_bht`/`table_btb`/
+`table_ibtb`/`table_ras` портят только копию ожидаемой таблицы в `check_phase` (per-cycle
+выходы не меняются). Детали и матрица — [bp_ref_model](./bp_ref_model.md) и `MUT_REPORT.md`.
+Это negative-control режим: он не используется для покрытия и не входит в штатные прогоны.
+
 ## Диагностика и счётчики
 
 - `chk(cond, msg)` увеличивает `n_checks`; при нарушении — `n_err++` и `uvm_error("BP/SB",
   ...)` (первые 20 сообщений), в тексте — DUT/expected и ключевой контекст (индекс/PC).
-- `report_phase` печатает `n_checks` и `n_err` с пометкой о сравнении таблиц.
+- `report_phase` печатает `n_checks`, `n_err`, `mutation=<kind>` и `model_fault_hits=<n>` с
+  пометкой о сравнении таблиц.
 - `bp_smoke` выносит вердикт в `report_phase` (после `check_phase`), поэтому ошибки
   сравнения таблиц влияют на PASS/FAIL.
