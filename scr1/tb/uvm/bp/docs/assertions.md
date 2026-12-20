@@ -219,10 +219,11 @@ RTL в `<repo-root>/pvo_verif_bpd` не менялся; мутации внос�
    `scr1/src/**` не изменён. Свойство `p_req_held` было over-constrained: при stall в такте T
    redirect/stop в T+1 легально заменяет непринятый адрес; consequent теперь допускает
    `pc_new_req_i2 || stop_fetch`, иначе требует `req && addr stable`. Результаты: исторически L2
-   imem sweep 6×48 = **288/288 PASS** (и dmem 288/288); цикл 6: **dmem 6×55 = 330/330**,
-   **imem 6×55 = 327/330** (54/55 тестов × 6 = 324/324; `bpu_overlap_rvi` 3/6 — D-01/OI-11,
-   см. п.10; новые `bpu_straddle_pair`/`bpu_misfetch_q4` проходят все 6 паттернов, включая
-   `55555555`/`AAAAAAAA`/`00000000`); исторически 315/318 (53 теста); core xsim
+   imem sweep 6×48 = **288/288 PASS** (и dmem 288/288); C31-baseline: **dmem 6×58 = 348/348**,
+   **imem 6×58 = 345/348** (57/58 тестов × 6 = 342/342; `bpu_overlap_rvi` 3/6 — D-01/OI-11,
+   см. п.10; cycle-6 `bpu_straddle_pair`/`bpu_misfetch_q4` и C31 `bpu_irq_soft/ext/timer`
+   проходят все 6 паттернов, включая `55555555`/`AAAAAAAA`/`00000000`); исторически 54/55×6
+   = 324/324 (6×55 = 327/330); исторически 315/318 (53 теста); core xsim
    `bpu_safe/ras/misfetch/trap` с
    `IMEM_STALL=55555555/AAAAAAAA/7FFFFFFF/00000000/1/3` PASS, `req_no_ack>0` (473/473/2/471/14604/7082;
    `bpu_ras` 136, with DMEM=1 124), `A-028 fails=0`; default `FFFFFFFF` бит-в-бит эквивалентен. Ветка **exercised, не вакуумна**.
@@ -254,7 +255,7 @@ RTL в `<repo-root>/pvo_verif_bpd` не менялся; мутации внос�
     существующие SVA (36 ID, включая A-017/A-033/A-034/A-035/A-036/A-028) этот сценарий не
     ловят: `bpu_overlap_rvi` проходит default L2/core/X-sweep с `BPU_SVA_SUMMARY CORE failures=0`,
     но под `IMEM_PATTERN ∈ {55555555, AAAAAAAA, 00000000}` архитектурно расходится с ISS
-    (imem **327/330**; affected tests = `bpu_overlap_rvi` only; новые тесты цикла 6 проходят
+    (imem **345/348**; affected tests = `bpu_overlap_rvi` only; cycle-6 и C31 тесты проходят
     все 6 паттернов; корень — `scr1_pipe_ifu.sv:1059`, у safe-класса нет `~entered_high_ff`).
     **Проверенный proposal фикса** (`scr1/bpd_docs/proposals/d01fix.patch`, изолированный worktree, НЕ применён)
     содержит опциональный блок: RM-01/A-012 обновлены на контракт `safe/rvclo ⇒ ~entered_high`
@@ -267,7 +268,7 @@ RTL в `<repo-root>/pvo_verif_bpd` не менялся; мутации внос�
     `safe_class && btb_steer_req && entered_high |-> !btb_steer_req` / подавление safe-steer при
     `entered_high=1` до fix/decision design owner; после RTL-фикса добавить SVA + safe-аналог
     `bpu_entered_high`. До этого «36/36 SVA fail-free» не означает отсутствие дефекта; регрессия —
-    `bpu_overlap_rvi` с I-side wait (`imem 327/330`; 54/55 ×6 = 324/324; affected tests =
+    `bpu_overlap_rvi` с I-side wait (`imem 345/348`; 57/58 ×6 = 342/342; affected tests =
     `bpu_overlap_rvi` only).
 
 11. **D-02/OI-13 (OPEN, S2/S1) — SMC + `fence.i` stale BTB target:** существующие 36 SVA
@@ -283,6 +284,6 @@ RTL в `<repo-root>/pvo_verif_bpd` не менялся; мутации внос�
     proposal фикса A** (`scr1/bpd_docs/proposals/D02_FIX.md`, не применён): BTB flush на `fence.i`
     (`btb_flush_i`, `valid_q<='0` приоритетно; `exu2ifu_fencei_o = exu_queue_vd &
     exu_queue.fencei_req`); SMC diagnostics `bpu_smc_btb*` 3/3 PASS на CFG-01/02/06/15-03/
-    15-21/15-22; L2 55/55, core 69/69, coverage 707/962, X 61/61; formal covers 17/17, mut 2/2/7/7;
+    15-21/15-22; L2 55/55, core 69/69, coverage 707/962, X 61/61 (pre-C31); formal covers 17/17, mut 2/2/7/7;
     UVM-модель `btb_flush` обязательна с SMC-тестами; FV-016 limitation corrupt/non-SMC остаётся
-    (вариант B не реализован). **Combined D-01+D-02 fix A + recovery** (`scr1/bpd_docs/proposals/{COMBINED.md,RECOVERY.md}`, не применён): A-037 1453 suppressed/0 fails, formal covers 17/17, mut 2/2/7/7; SMC regressions PASS; 55-set без recovery 704/962/138/120, imem 330/330; с `bpu_steer_rvc_misfetch` + special `bpu_overlap_rvi_imemwait0` — 56 тестов/71 прогон, 707/962/85.8847/138/117/85.80%, imem 336/336, core 71/71; тест PASS на baseline/combined; 58-set (+3 SMC) 58/58, imem 348/348, core 72/72, X 64/64, coverage 704/962; в минимальном 56/71 варианте X4 63/66, dmem 336/354, matrix/codecov 56 отдельно не перезапускались; full integrated 59/74: 707/962/85.8847/138/117/85.80%, L2 59/59, imem 354/354, dmem 354/354, ISA 56/56, core 74/74, X 66/66 (+L1 130/0), matrix 52/52 (CFG-13 27/27), CG-09 13/13 (31/34), codecov 115/115; M5 fixed-RTL PASS (`lfsr` 51598, `mix` 26049, `stress` 352611; P01–P05 −20.67%, +stress −24.60%; `performance.md` §4a, при принятии заменить §4/claims).
+    (вариант B не реализован). **Combined D-01+D-02 fix A + recovery** (`scr1/bpd_docs/proposals/{COMBINED.md,RECOVERY.md}`, не применён): A-037 1453 suppressed/0 fails, formal covers 17/17, mut 2/2/7/7; SMC regressions PASS; 55-set без recovery 704/962/138/120, imem 330/330; с `bpu_steer_rvc_misfetch` + special `bpu_overlap_rvi_imemwait0` — 56 тестов/71 прогон, 707/962/85.8847/138/117/85.80%, imem 336/336, core 71/71; тест PASS на baseline/combined; historical pre-C31 combined/recovery: 55-set без recovery 704/962/138/120; 58-set (+3 SMC) 58/58, imem 348/348, core 72/72, X 64/64, coverage 704/962; C31-baseline full integrated ожидается 62/77 (не перезапускалось); в минимальном 56/71 варианте X4 63/66, dmem 336/354, matrix/codecov 56 отдельно не перезапускались; full integrated 59/74: 707/962/85.8847/138/117/85.80%, L2 59/59, imem 354/354, dmem 354/354, ISA 56/56, core 74/74, X 66/66 (+L1 130/0), matrix 52/52 (CFG-13 27/27), CG-09 13/13 (31/34), codecov 115/115; M5 fixed-RTL PASS (`lfsr` 51598, `mix` 26049, `stress` 352611; P01–P05 −20.67%, +stress −24.60%; `performance.md` §4a, при принятии заменить §4/claims).

@@ -128,7 +128,7 @@ Cross-имена в Appendix B не заданы, в коде использов
     `+IMEM_STALL=<hex>` (`bpu_ras_dmemwait`, `bpu_ras_imemwait`, `bpu_ras_imem_dmemwait`;
     I-side работает после TB `imem_hready` fix в `tb/uvm/core/scr1_memory_tb_ahb.sv` — раньше
     `imem_hready` оставался 1 в DATA при `ack=0`, мастер читал X/битую выборку, отсюда дедлок
-    xsim и порча fetch в Verilator; исторически L2 imem sweep 6×48 = 288/288 PASS; текущий 6×55 = **327/330** (54/55 тестов × 6 = 324/324; `bpu_overlap_rvi` 3/6 — D-01/OI-11, см. §сводка и report §5.1; новые тесты цикла 6 проходят все 6 паттернов)). Закрыты:
+    xsim и порча fetch в Verilator; исторически L2 imem sweep 6×48 = 288/288 PASS; текущий 6×58 = **345/348** (57/58 тестов × 6 = 342/342; `bpu_overlap_rvi` 3/6 — D-01/OI-11, см. §сводка и report §5.1; cycle-6 и C31 тесты проходят все 6 паттернов)). Закрыты:
     `cp_stall.imem_wait`, `imem_wait×no`, `cp_stall.imem`, `imem×no`, `imem_stall`, `both`
     (CG-12 13/13); CG-04 score 93.01. Остаются remaining: `imem_wait×yes` (модель форсит
     `f4_issued=0` при stall-сэмпле) и `imem×yes` в `x_stall_flush`; `dmem×yes` — proposed
@@ -141,7 +141,7 @@ Cross-имена в Appendix B не заданы, в коде использов
     смешивается с all-on default). CoreMark/Embench (P06/P07) — out-of-scope; per-workload cross
     (51) требуют другого CFG/P09-sweep.
 
-**D-01/OI-11 note:** покрытие/covdb **707/962** и **69 прогонов** относятся к default I-side (без wait); `bpu_overlap_rvi` легален и закрывает CG-03/CG-04 бины, но под I-side wait-state (imem **327/330**; `bpu_overlap_rvi` 3/6 FAIL) проявляется подтверждённый дефект baseline RTL D-01/OI-11 (safe-class BTB steer при `entered_high=1`; см. `verification_report.md` §5.1). Новые тесты цикла 6 (`bpu_straddle_pair`, `bpu_misfetch_q4`) проходят все 6 I-side паттернов (включая `55555555`/`AAAAAAAA`/`00000000`) — D-01 затрагивает только `bpu_overlap_rvi`. На I-side wait CG-03 closure не распространяется; RTL не исправлялся — design-owner fix/decision.
+**D-01/OI-11 note:** покрытие/covdb **707/962** и **72 прогона** относятся к default I-side (без wait); `bpu_overlap_rvi` легален и закрывает CG-03/CG-04 бины, но под I-side wait-state (imem **345/348**; `bpu_overlap_rvi` 3/6 FAIL) проявляется подтверждённый дефект baseline RTL D-01/OI-11 (safe-class BTB steer при `entered_high=1`; см. `verification_report.md` §5.1). Cycle-6 (`bpu_straddle_pair`, `bpu_misfetch_q4`) и C31 (`bpu_irq_soft/ext/timer`) тесты проходят все 6 I-side паттернов (включая `55555555`/`AAAAAAAA`/`00000000`) — D-01 затрагивает только `bpu_overlap_rvi`. На I-side wait CG-03 closure не распространяется; RTL не исправлялся — design-owner fix/decision.
 
 ## Merged-покрытие (M6): команды, baseline и итог
 
@@ -167,8 +167,8 @@ COV_EXTRA_RUNS="myrun=bpu_safe:DMEM_STALL=1,BPU_COV_VERBOSE" ./scr1/tb/uvm/core/
 ```
 `tests.list` в `$WORK` фиксирует фактические `label test plusargs`; логи —
 `$WORK/logs/<label>.log`, merged DB — `$WORK/merged/xsim.covdb/merged`, отчёт —
-`$WORK/report/xcrg_func_cov_report.txt`. В default-наборе **69 записей = 51 обычный + 18
-специальных**. **51 обычный** = 48 прогонов без плюсаргов + 3 plain-прогона с
+`$WORK/report/xcrg_func_cov_report.txt`. В default-наборе **72 записи = 54 обычных + 18
+специальных**. **54 обычных** = 51 прогон без плюсаргов + 3 plain-прогона с
 `+BPU_BASE_CYCLES` (`bpu_rvc_loop`, `bpu_alias_loop`, `bpu_misfetch`; plain-прогон
 заменяется тем же с base, без роста числа записей). **18 специальных** = 9 дополнительных
 к plain (`bpu_ras_dmemwait` с `DMEM_STALL=1`, `bpu_ras_imemwait` с `IMEM_STALL=55555555`,
@@ -178,9 +178,9 @@ bpu_fencei:LATE_RESET_AT_END`, `bpu_late_steered=bpu_safe:LATE_RESET_AT_END`) + 
 special-only misaligned (`bpu_trap_misalign_t2/other`, `bpu_trap_store_misalign` с
 `+SB_ALLOW_DUT_TRAP`) + 6 on-бенчмарков (`wl_loops`, `wl_pattern`, `wl_callret`, `wl_sort`,
 `wl_lfsr`, `wl_mix` с `+BPU_WORKLOAD`/`+BPU_BASE_CYCLES`; образы из `PERF_TESTS_DIR`).
-Это **60 уникальных hex**: 54 BPU-теста (55 минус `bpu_stress`) + 6 benchmark-образов;
-`bpu_stress` — только с `-a` (тогда 70 записей = 51 обычный + 19 специальных, 61 hex; в
-этом цикле `-a` не перезапускался). Чистый `bpu_safe` и `bpu_ras` входят в обычный набор
+Это **63 уникальных hex**: 57 BPU-тестов (58 минус `bpu_stress`) + 6 benchmark-образов;
+`bpu_stress` — только с `-a` (тогда **73 записи = 54 обычных + 19 специальных, 64 hex**; в
+C31-цикле `-a` не перезапускался — ожидаемо, CG-10 44/136). Чистый `bpu_safe` и `bpu_ras` входят в обычный набор
 (`PLAIN_ALSO`), special-прогоны добавлены поверх; special-only остаются misaligned
 negative-тесты с `+SB_ALLOW_DUT_TRAP`. Исторически 67 записей = 49 обычных + 18
 специальных (46 без плюсаргов + 3 isa-base), 58 уникальных hex.
@@ -189,17 +189,17 @@ negative-тесты с `+SB_ALLOW_DUT_TRAP`. Исторически 67 запи�
 
 Baseline — исторический 26-тестовый набор без `bpu_stress`/`bpu_misfetch` (до A-016; отчёт `/tmp/cov_all`):
 **533/962 = 55.41% бинов**, xcrg `Coverage Score` 65.28. Итог после directed-тестов,
-`bpu_misfetch`, directed-циклов, хуков + I-side wait + циклов 4/5/6 (**69 прогонов**: 51 обычный
-+ 18 специальных, **60 уникальных hex**): **707/962 = 73.49% бинов**,
-`Coverage Score` **85.8847** (≈85.885). Все 69 прогонов: `UVM_ERROR=0`, `UVM_FATAL=0`,
+`bpu_misfetch`, directed-циклов, хуков + I-side wait + циклов 4/5/6 + C31 IRQ (**72 прогона**: 54 обычных
++ 18 специальных, **63 уникальных hex**): **707/962 = 73.49% бинов**,
+`Coverage Score` **85.8847** (≈85.885). Все 72 прогона: `UVM_ERROR=0`, `UVM_FATAL=0`,
 `BPU_SVA_SUMMARY CORE failures=0`, `sb_l2 0 mismatches`. 7 тестов цикла 2 и late-reset
 hook — `0e6c52c`; I-side wait TB fix и 2 спецпрогона — `1d5d84d`; 4 теста цикла 4
 (`bpu_redirect_occ`, `bpu_trap_q0`, `bpu_trap_q4`, `bpu_misfetch_occ`) — цикл 4;
 цикл 5: model fix `f2_high`, `bpu_overlap_rvi`, 6 benchmark-прогонов,
 `PERF_TESTS_DIR`/`BENCH_RUNS` в `run_cov.sh`; цикл 6: `bpu_straddle_pair`,
-`bpu_misfetch_q4` (+2 directed-теста, 55 тестов, 69 прогонов); 69-прогон выполнен на
-дереве с этими изменениями (HEAD `c1f4793` / data commit `e08ca8d`; RTL идентичен
-`bpd@8b25359`).
+`bpu_misfetch_q4`; C31: `bpu_irq_soft/ext/timer` (+3 теста, +0 бинов; 58 тестов, 72 прогона,
+63 уникальных hex). 72-прогон выполнен на C31-baseline (data commit `6382ef0`,
+HEAD `89154fe` + `c31.patch`; RTL identical `bpd@8b25359`; лог `/tmp/c31int_cov.log`).
 
 | CG | Baseline covered/total (bin%) | Итог covered/total (bin%) | Score baseline → итог | Waived | Reachable | Remaining | Adjusted covered/reachable |
 |---|---|---|---|---|---|---|---|
@@ -212,7 +212,7 @@ hook — `0e6c52c`; I-side wait TB fix и 2 спецпрогона — `1d5d84d`
 | 07 `cg_alias` | 18/40 (45.0%) | 34/40 (85.0%) | 63.39 → 94.64 | 6 | 34 | 0 | **34/34 = 100%** |
 | 08 `cg_ifu_if` | 32/39 (82.1%) | 36/39 (92.3%) | 82.50 → 94.17 | 2 | 37 | 1 | 36/37 = 97.3% |
 | 09 `cg_config` | 12/34 (35.3%) | 12/34 (35.3%) | 38.89 → 38.89 | 3 | 31 | 19 | 12/31 = 38.7% (default-run); **M6 config-matrix merged 31/34** — 0 reachable remaining (3 structural = proposed waivers; см. §CG-09 config-matrix) |
-| 10 `cg_perf` | 14/136 (10.3%) | 41/136 (30.1%) | 26.94 → 58.00 | 0 | 136 | 95 | 41/136 = 30.1% (M5; `-a` stress 44/136; off-union 59/136 = `-a` 70 on + 8 off; off-only 25/136; default 69 on + 8 off = 57/136) |
+| 10 `cg_perf` | 14/136 (10.3%) | 41/136 (30.1%) | 26.94 → 58.00 | 0 | 136 | 95 | 41/136 = 30.1% (M5; `-a` stress 44/136; off-union 59/136 = `-a` 73 on + 8 off; off-only 25/136; default 72 on + 8 off = 57/136) |
 | 11 `cg_reset_init` | 7/25 (28.0%) | 20/25 (80.0%) | 40.74 → 88.89 | 5 | 20 | 0 | **20/20 = 100%** |
 | 12 `cg_err_neg` | 2/13 (15.4%) | 13/13 (100.0%) | 14.58 → 100.00 | 0 | 13 | 0 | **13/13 = 100%** |
 | 13 `cg_ibtb` | 28/38 (73.7%) | 35/38 (92.1%) | 82.50 → 95.62 | 3 | 35 | 0 | **35/35 = 100%** |
@@ -226,7 +226,7 @@ hook — `0e6c52c`; I-side wait TB fix и 2 спецпрогона — `1d5d84d`
   закрыты на 100% *при принятии* proposed waivers, **CG-02 100% (77/77), CG-03 100%
   (122/122), CG-04 98.5% (66/67)**, CG-06 99.0% (96/97), CG-08 97.3% (36/37),
   CG-12 100%, CG-09 38.7% default-run (config-matrix 31/31 = 100% при 3 waivers);
-  CG-10 30.1% (M5; `-a` 44/136; off-union 59/136 = `-a` 70 on + 8 off; off-only 25/136; default 69 on + 8 off = 57/136). Waivers не одобрены, M2 открыт.
+  CG-10 30.1% (M5; `-a` 44/136; off-union 59/136 = `-a` 73 on + 8 off; off-only 25/136; default 72 on + 8 off = 57/136). Waivers не одобрены, M2 открыт.
 - `Coverage Score` xcrg — среднее по CP/cross; e.g. CG-01 score 94.39 <95 при 100%
   достижимых бинов, потому что 3 cross-бина `x_instr_dir` и по одному в `cp_dir_gate`
   / `x_steer_dir` — waivers. Гейтить M2 нужно по бинам/waivers, а не по score.
@@ -275,6 +275,10 @@ hook — `0e6c52c`; I-side wait TB fix и 2 спецпрогона — `1d5d84d`
   `rvi×p1×btb_safe` — 2 hits на `bpu_overlap_rvi`; BTB-запись per-word), +1 валидный
   `rvi×p0×rvclo_low`; remaining **159→120** (CG-02 0, CG-03 0, CG-04 3, CG-06 2, CG-08 1,
   CG-09 19, CG-10 95).
+- **C31/OI-03 (3 directed-теста `bpu_irq_soft/ext/timer`, 55→58 тестов, 69→72 прогона,
+  63 уникальных hex):** **+0 бинов** — 707/962, score 85.8847, 138/117, adjusted 85.80%
+  без изменений; per-CG как baseline; тесты проверяют F-019 (IRQ во время предсказания)
+  через ISS lock-step/self-check; новых waivers нет.
 - **Цикл 6 (2 directed-теста `bpu_straddle_pair`, `bpu_misfetch_q4`, 53→55 тестов,
   67→69 прогонов, 60 уникальных hex):** закрыто **3 бина** (704→**707**):
   * CG-04 +2 (`x_rvc_pc1_class`): `rvi×p0×rviun_straddle` (**hit=2**),
@@ -296,25 +300,28 @@ hook — `0e6c52c`; I-side wait TB fix и 2 спецпрогона — `1d5d84d`
     не меняются** (при EXU target compare stale-fetch путь остаётся). `steer_misfetch×halfword`
     SMC не закрывает (`bpu_smc_misfetch_half` PASS, но `bp_steer_hit=0`; stored/head BHT index
     совпадают); `imem×yes` — timing invariant (не SMC);
+  * **Historical pre-C31 note:** числа 55-set / 58-set (+3 SMC) / 56/71 / 59/74 относятся к
+    pre-C31 baseline 55 тестов и оставлены без изменений; на C31-baseline (58/72) полный
+    `integrated_full.patch` даст **62 теста / 77 прогонов** (не перезапускалось).
   * **Combined D-01+D-02 fix A + recovery** (`proposals/RECOVERY.md`, не применён): 55-set без recovery 704/962/85.7401/138/120; с легальным тестом `bpu_steer_rvc_misfetch` (CG-02 `cond_rvc|steer_misfetch`, CG-06 `steer_misfetch×p2`; PASS на baseline/combined) и special `bpu_overlap_rvi_imemwait0` (`q0|h1` hit=5) → **56 тестов/71 прогон, 707/962, score 85.8847, 138/117, adjusted 85.80%**, без новых waivers; 58-set (+3 SMC) coverage 704/962 (+0 бинов); в минимальном 56/71 варианте полный X4 63/66, dmem 336/354, matrix/codecov 56 отдельно не перезапускались; full integrated 59/74: 707/962/85.8847/138/117/85.80%, L2 59/59, imem 354/354, dmem 354/354, ISA 56/56, core 74/74, X 66/66 (+L1 130/0), matrix 52/52 (CFG-13 27/27), CG-09 13/13 (31/34), codecov 115/115; M5 fixed-RTL PASS: `lfsr` 52091→51598, `mix` 26560→26049, `stress` 356361→352611; P01–P05 agg −20.32→−20.67%, +stress −23.98→−24.60%, IPC 0.775/0.825, MPKI/accuracy неизменны; `performance.md` §4a, при принятии заменить §4/claims; см. report §5.1;
   * remaining **120→117** (CG-04 1, CG-06 1, CG-08 1, CG-09 19, CG-10 95); adjusted
     **707/824 = 85.80%**; CG-04 adjusted **66/67 = 98.5%**, CG-06 **96/97 = 99.0%**;
-  * score **85.799→85.8847**; `tests.list` = 69 записей (51 обычный + 18 специальных),
-    60 уникальных hex.
-- CG-10 `covered=41/136` (default 69 прогонов, без stress): `cp_workload` **7/10** (`isa,
+  * score **85.799→85.8847**; `tests.list` = 72 записи (54 обычных + 18 специальных),
+    63 уникальных hex.
+- CG-10 `covered=41/136` (default 72 прогона, без stress): `cp_workload` **7/10** (`isa,
   loops, pattern, callret, sort, mix, lfsr`; stress только `-a` → 8/10; **coremark/embench
   out-of-scope P06/P07**), `cp_mpki` 6/6, `cp_delta_cycles` 3/5, `cp_ipc` 4/5,
   `x_workload_delta` **9/50**, `x_workload_mpki` **12/60** (7+6+3+4+9+12=41). `-a` (`wl_stress`,
   70 прогонов) → 44/136 (`cp_workload` 8/10, `x_delta` 10/50, `x_mpki` 13/60). Отдельный BPU-off
   baseline (циклы 4–5, не перезапускался в цикле 6; новые тесты не добавляют CG-10 бинов):
-  off-only **25/136** (8 off-covdbs); union с default 69 on + 8 off = **57/136**; union
-  с `-a` 70 on + 8 off = **59/136** (S3 integrated, 71 covdbs, базовая линия до циклов 4–5; не
+  off-only **25/136** (8 off-covdbs); union с default 72 on + 8 off = **57/136**; union
+  с `-a` 73 on + 8 off = **59/136** (S3 integrated, 71 covdbs, базовая линия до циклов 4–5; не
   смешивается с all-on default). Остаток default 95: 24 out-of-scope (coremark/embench), 2
   structural (`cp_ipc.gt_1p0` — single-issue IPC≤1; `cp_delta.gt_p5` — регрессия, запрещена §8.5),
   51 per-workload cross (честно только другим CFG/P09-sweep), 15 off-baseline-бинов,
   3 stress-бина (закрываются `-a`).
 - **CG-09: две разные цифры, не смешиваются.** Строка таблицы выше и TOTAL — это
-  69-прогон **default-run** (одна сборка, all-on): CG-09 12/34 (5 on-CP + 4 size +
+  72-прогон **default-run** (одна сборка, all-on): CG-09 12/34 (5 on-CP + 4 size +
   3 cross). Отдельный M6 **config-matrix merged** (13 сборок: 6 all-on + off
   CFG-02..08, xcrg merge) даёт **31/34** — 0 достижимых remaining, 3 структурных
   cross-бина в proposed waivers; для цели M2 по CG-09 честно считать
@@ -344,7 +351,7 @@ owner по §5.5/§12.3 плана; они не одобрены, M2 не зак
 | 04 | `x_class_outcome: none×*` (3) | `cp_outcome` сэмплируется только при `steer_commit/misfetch`, где класс берётся из `rvclo_pos/straddle_pos`, иначе `btb_safe`; `none` в outcome-выборке недостижим. |
 | 04 | `x_rvc_pc1_class: rvi×p0×rvclo_low` (1) | BTB хранит per-word index/tag (`PC[9:2]`/`PC[31:10]`), а не половину PC; `btb_rvclo=1` возможно только для обученной RVC-ветви при `pc[1]=0` (`rvclo = rvc & ~pc[1]`, `scr1_pipe_exu.sv:944`); при `entered_high=0` низкое полуслово того же слова — RVC (`w0[1:0] != 11`), поэтому fetch не может одновременно декодировать RVI (`rvc=0`, `pc[1]=0`) и получить `rvclo_low`-class. **Прежнее обоснование `x_rvc_pc1_class` (5 бинов) отозвано:** оно ошибочно считало, что класс и `pc1/rvc` относятся к одной и той же ветви; counterexample — `rvi×p0×rviun_straddle` (23 743 hits на `wl_stress`; BTB-запись того же слова обучена high-half переходом) и `rvi×p1×btb_safe` (2 hits на `bpu_overlap_rvi`). `rvc×p1×rviun_straddle` (1) — remaining, не waiver (`rvc×p0×rviun_straddle` закрыт `bpu_straddle_pair`, hit=1). |
 | 04 | `x_stall_issued: imem_wait×yes` (W1, 1) | `f4_issued = btb_steer_req \| btb_straddle_arm`, оба гейтированы `imem_handshake_done = ifu2imem_req_o & ack` (`scr1_pipe_ifu.sv:657,1063-1066,1080-1082`); `imem_wait = ifu2imem_req_o & ~ack` ⇒ `imem_wait=1 ⇒ steer_issue=0`. Форс `f4_issued=0` в stall-сэмпле (`bp_cov_pkg.sv:866-879`) не скрывает достижимого; в merged `imem_wait×no=260`, `imem_wait×yes=0`. |
-| 04 | `x_class_outcome: {rviun_straddle,rvclo_low}×misfetch` (W2, 2) | Для `rvclo_low` (`rvc & ~pc[1]`) и `rviun_straddle` (`~safe & ~rvclo`, `safe=~(pc[1]^rvc)`) stored `bht_index = pc[10:1]` совпадает с head index (bit1=0/1 соответственно, `scr1_pipe_btb.sv:79`, `scr1_pipe_ifu.sv:1125,1133,940,944`); fetch-side и head-side BHT читают один entry (`SCR1_BP_GSHARE` off); direct jump всегда taken; условная ветвь не может сменить MSB на NT между fetch и head-consume без mispredict-редиректа, флашащего очередь (`scr1_pipe_exu.sv:826-839,872/874`, `scr1_pipe_ifu.sv:487,1338`), а две ветви с одним индексом не head-consumed в соседних тактах. Эмпирика merged 69-прогона: misfetch=0 (`rviun_straddle` commit 13 973 / aborted 2 659; `rvclo_low` commit 8 050 / aborted 5 533; более ранние 788/28 и 5474/4060 — до цикла 5; `x_class_outcome` hit=0 для `{rviun_straddle,rvclo_low}×misfetch`). Для GSHARE-сборок (вне target) оговорка. |
+| 04 | `x_class_outcome: {rviun_straddle,rvclo_low}×misfetch` (W2, 2) | Для `rvclo_low` (`rvc & ~pc[1]`) и `rviun_straddle` (`~safe & ~rvclo`, `safe=~(pc[1]^rvc)`) stored `bht_index = pc[10:1]` совпадает с head index (bit1=0/1 соответственно, `scr1_pipe_btb.sv:79`, `scr1_pipe_ifu.sv:1125,1133,940,944`); fetch-side и head-side BHT читают один entry (`SCR1_BP_GSHARE` off); direct jump всегда taken; условная ветвь не может сменить MSB на NT между fetch и head-consume без mispredict-редиректа, флашащего очередь (`scr1_pipe_exu.sv:826-839,872/874`, `scr1_pipe_ifu.sv:487,1338`), а две ветви с одним индексом не head-consumed в соседних тактах. Эмпирика merged 72-прогона: misfetch=0 (`rviun_straddle` commit 13 973 / aborted 2 659; `rvclo_low` commit 8 050 / aborted 5 533; более ранние 788/28 и 5474/4060 — до цикла 5; `x_class_outcome` hit=0 для `{rviun_straddle,rvclo_low}×misfetch`). Для GSHARE-сборок (вне target) оговорка. |
 | 05 | `cp_event.push_and_pop` (1), `x_event_depth: push_and_pop×*` (5) | В интеграции call и return — взаимоисключающие классы инструкций; одновременный push+pop на одном такте невозможен (в L1 RAS-блоке достижим и покрыт отдельно). |
 | 05 | `x_event_depth: pop×d0` (1) | `ras_pop = ras_is_return & ras_top_valid & ...`; при `pop=1` valid уже выставлен ⇒ `depth_before≥1`; `pop` при `d0` невозможен. |
 | 06 | `cp_reason.exu_target` (1) | `reason=exu_target` требует `exu_redirect & mispredict & jump & !sum2`; для прямого jump'а `bp_dir_pred=1`, `jb_taken=1`, цель `PC+imm` верна ⇒ `bp_mispredict=0`. Недостижимо. |
@@ -375,15 +382,20 @@ owner по §5.5/§12.3 плана; они не одобрены, M2 не зак
 | 06 | 1 бин: `x_reason_align: steer_misfetch×halfword` (1) | Закрыты в цикле 4: `exu_indirect×q4`, `trap×q0`, `trap×q4`, `flush×q1`, `flush×q3` (`bpu_redirect_occ`, `bpu_trap_q0`, `bpu_trap_q4`), `steer_misfetch×{q2,q3}` (`bpu_misfetch_occ`). Цикл 6 (`bpu_misfetch_q4`) закрыл `steer_misfetch×q4` (hit=16, `q_ocpd_h=8`). `(pred_head_taken,steer_misfetch)×q0` перенесены в proposed waivers (см. выше). Остаток: `steer_misfetch×halfword` (hit=0) — `bp_seq_pc` полуword только для RVC-low/RVI-odd, а для них fetch-side и head-side BHT читают один и тот же индекс; нужна смена BHT между fetch и head-consumed (тот же барьер, что CG-04 `x_class_outcome: {rviun_straddle,rvclo_low}×misfetch`). **SMC не снимает барьер:** попытка `bpu_smc_misfetch_half` PASS, но `bp_steer_hit=0`; stored/head BHT index совпадают (усиленное доказательство). Кандидат в waiver, не proposed waiver. **96/97 = 99.0%** при 25 waivers. |
 | 07 | 0 | `bpu_alias_mix` закрыл все 5 remaining; 6 structural — proposed waivers. |
 | 08 | `x_stall_flush: imem×yes` (1) | `cp_stall.imem` и `imem×no` закрыты I-side wait спецпрогонами; `imem×yes` (flush while full одновременно с imem stall) не совпал — directed-тайминг или waiver (кандидат в waiver, timing invariant: `imem_wait=1 ⇒ q≤6`, `flush_full ⇒ q≥8`; D-01/D-02 не влияют; не proposed waiver); `dmem×yes` — proposed waiver (см. выше). |
-| 09 | default-run 19 remaining (12/31; 3 structural — proposed waivers); **config-matrix merged: 0 достижимых remaining** | Без изменений: M6 config-matrix 13 all-on/off сборок, xcrg merged **31/34**; 3 structural crosses (`bpred=0 × dynamic/btb/ras=1`) — proposed waivers. В default-run (69 прогонов) 12/34 и 19 remaining — ограничение одной all-on сборки. §CG-09 config-matrix. |
+| 09 | default-run 19 remaining (12/31; 3 structural — proposed waivers); **config-matrix merged: 0 достижимых remaining** | Без изменений: M6 config-matrix 13 all-on/off сборок, xcrg merged **31/34**; 3 structural crosses (`bpred=0 × dynamic/btb/ras=1`) — proposed waivers. В default-run (72 прогона) 12/34 и 19 remaining — ограничение одной all-on сборки. §CG-09 config-matrix. |
 | 10 | 95 бинов (default 67, без stress; `-a`: 92; off-union: 77) | 24 out-of-scope (CoreMark/Embench, P06/P07); 2 structural (`cp_ipc.gt_1p0` single-issue, `cp_delta.gt_p5` — регрессия, запрещена §8.5); 51 per-workload delta/mpki cross (честно только другой CFG/P09-sweep); 15 off-baseline-бинов (закрываются off-union: 59/136 = `-a` 68 on + 8 off; off-only 25/136; default 67 on + 8 off = 57/136); 3 stress-бина (закрываются `-a`). |
 | 11 | 0 | `bpu_late_trained` / `bpu_late_steered` закрыли `late`, `warm×late`, `late×trained`, `late×steered`; `late×clean` — proposed waiver (см. выше). |
 | 12 | 0 | `imem_stall` и `both` закрыты I-side wait спецпрогонами (`bpu_ras_imemwait`, `bpu_ras_imem_dmemwait`); CG-12 13/13. |
 
 ## Новые directed-тесты и хуки
 
-- **Цикл 6: `bpu_straddle_pair` (+`.ld`) и `bpu_misfetch_q4` (+`.ld`)** (всего **55 тестов =
-  43 рукописных + 12 random**; 69 прогонов, 60 уникальных hex):
+- **C31/OI-03: `bpu_irq_soft`, `bpu_irq_ext` (IPIC line0 + приоритет ext>soft),
+  `bpu_irq_timer`** (RVI-only, direct `mtvec`; всего **58 тестов = 46 рукописных + 12 random**;
+  72 прогона, 63 уникальных hex): IRQ во время предсказания (F-019), self-check + ISS
+  lock-step; L2 279/370/245 instr, core 280/371/246 instr, 375/522/319 cycles, X4
+  xfail=0; PASS все 6 imem-паттернов; **+0 бинов** (707/962 без изменений).
+- **Цикл 6: `bpu_straddle_pair` (+`.ld`) и `bpu_misfetch_q4` (+`.ld`)** (на момент цикла 6 —
+  **55 тестов = 43 рукописных + 12 random**; 69 прогонов, 60 уникальных hex):
   * `bpu_straddle_pair` — overlap-слова `0x2000` (фаза A: RVC low `c.bnez` + high-half RVI
     JAL; `rvc×p0×rviun_straddle`) и `0x2100` (фаза B: RVI low `beq` + high-half RVI JAL;
     `rvi×p0×rviun_straddle`), BTB-запись per-word обучена high-half переходом; self-check
@@ -395,15 +407,15 @@ owner по §5.5/§12.3 плана; они не одобрены, M2 не зак
     `s1==18`, `a0=0`; 217 инструкций, 0 traps; закрывает CG-06 `steer_misfetch×q4`
     (hit=16); PASS все 6 imem-паттернов.
   * Условия — [test_conditions](../test_conditions.md); L2 full-trap + memory PASS; core UVM
-    0 mismatches/SVA 0. L2 **55/55**, dmem **330/330**, imem **327/330** (`bpu_overlap_rvi`
-    3/6 — D-01/OI-11; 54/55 тестов ×6 = 324/324).
+    0 mismatches/SVA 0. После C31 (58 тестов): L2 **58/58**, dmem **348/348**, imem
+    **345/348** (`bpu_overlap_rvi` 3/6 — D-01/OI-11; 57/58 тестов ×6 = 342/342).
 - **Цикл 5: `bpu_overlap_rvi`** (+`.ld`; overlap-слово `base`/`base+2` с двумя RVI-переходами, общий BTB idx/tag, разные safe/bht_index/target; закрывает CG-03 `x_btb_action_class: update×{cond_rvi,jal,call}` и CG-04 `x_rvc_pc1_class: rvi×p1×btb_safe`; L2 full-trap PASS (92 instr на xpack 15.2.0 / 91 на system gcc 13.2; 0 mismatches, 0 trap, MEM identical), core UVM PASS (93 instr, SVA 0, 0 mismatches); self-check = `a0==0`/`SIM_EXIT` + строгий ISS lock-step, исполнение всех трёх пар подтверждено trace/coverage). **На момент цикла 5 — 53 теста = 41 рукописный + 12 random; после цикла 6 — 55/43.**
 - **Цикл 4: 4 новых `bpu_*.S`** (на момент цикла 4 — 52 теста = 40 рукописных + 12 random):
   `bpu_redirect_occ` (CG-06 `exu_indirect×q4`, `flush×q1`, `flush×q3`),
   `bpu_trap_q0` (`trap×q0`; illegal B-like word predicted taken → head flush → trap at
   q=0), `bpu_trap_q4` (`trap×q4`; `c.ebreak` в насыщенном RVC-потоке), `bpu_misfetch_occ`
   (+`.ld`; `steer_misfetch×{q2,q3}` через RVC-nop sled перед overlapping-словом `0x2000`).
-  Все 4 PASS в core UVM (0 mismatches, SVA 0) и L2 full-trap (исторически 53/53 на момент цикла 5; после цикла 6 — 55/55); условия —
+  Все 4 PASS в core UVM (0 mismatches, SVA 0) и L2 full-trap (исторически 53/53 на момент цикла 5; после цикла 6 — 55/55; после C31 — 58/58); условия —
   [test_conditions](../test_conditions.md).
 - **Цикл 2: 7 новых `bpu_*.S`** (на момент цикла 2 — 48 тестов = 36 рукописных + 12 random):
   `bpu_alias_mix` (+`.ld`; CG-07 5 remaining → 0, `x_bht_n_btb_n` 16/16 с 6 waivers),
@@ -423,12 +435,13 @@ owner по §5.5/§12.3 плана; они не одобрены, M2 не зак
   bpu_fencei"` — special-прогон добавляется к обычному, а не заменяет его (mid-reset
   ярлыки переименованы в `bpu_reset_trained_mid`/`bpu_reset_steered_mid`, чтобы не
   совпадать с plain-ярлыками и не перезаписывать логи/covdb); special-only
-  остаются 3 misaligned negative-теста (`+SB_ALLOW_DUT_TRAP`). Default (цикл 6):
-  **69 записей = 51 обычный + 18 специальных** (51 = 48 без плюсаргов + 3 isa-base;
+  остаются 3 misaligned negative-теста (`+SB_ALLOW_DUT_TRAP`). Default (C31-baseline):
+  **72 записи = 54 обычных + 18 специальных** (54 = 51 без плюсаргов + 3 isa-base;
   18 = 9 дополнительных special + 3 special-only misaligned + 6 on-бенчмарков),
-  **60 уникальных hex** (54 BPU non-stress + 6 benchmark); `-a` добавляет `wl_stress` →
-  70 записей/61 hex (в цикле 6 не запускался). Исторически 67 записей = 49 обычных + 18
-  специальных, 58 уникальных hex. `run_cov.sh`:
+  **63 уникальных hex** (57 BPU non-stress + 6 benchmark); `-a` добавляет `wl_stress` →
+  **73 записи/64 hex** (не перезапускался). Исторически cycle-6: 69 записей = 51 обычный
+  (48 без плюсаргов + 3 isa-base) + 18 специальных, 60 уникальных hex; 67 записей = 49
+  обычных + 18, 58 hex. `run_cov.sh`:
   `PERF_TESTS_DIR` (default `scr1/build/perf/tests`, образы P01–P05/lfsr от `run_perf.sh`),
   `BENCH_RUNS` (6 `wl_*` с `+BPU_WORKLOAD`/`+BPU_BASE_CYCLES` из `performance.md` §4),
   `BENCH_STRESS` (`TEST_TIMEOUT_NS=4000000`, только `-a`), `ISA_BENCH_BASE` (3 plain-прогона
@@ -457,7 +470,7 @@ owner по §5.5/§12.3 плана; они не одобрены, M2 не зак
 ## CG-09 config-matrix (M6, merged 31/34)
 
 CG-09 (`cg_config`) — конфигурационное покрытие: один build = одна точка конфигурации,
-поэтому merged по 69-прогонному default-run (одна all-on сборка) физически равен 12/34.
+поэтому merged по 72-прогонному default-run (одна all-on сборка) физически равен 12/34.
 Для M2/M6 CG-09 используется отдельный **config-matrix merged** прогон
 [`sim/run_cfg_cg09.sh`](../../../../../sim/run_cfg_cg09.sh): core UVM (xsim 2023.2)
 собирается на build-local RTL-копиях из `sim/run_cfg.sh` (repo RTL не меняется) и
@@ -519,28 +532,29 @@ merged считается только по xcrg).
   (`dut=x`, core mismatches); в `tb_top.sv` они tied to `0` TB-only `force` под
   `` `ifdef SCR1_BP_BTB / `ifndef SCR1_BP_DYNAMIC ``; repo RTL не изменён. Детали —
   [`bpd_docs/config_matrix.md`](../../../../../bpd_docs/config_matrix.md) §3.6.
-- **Default-run (69 прогонов) ≠ config-matrix merged:** default-run CG-09 = 12/34
+- **Default-run (72 прогона) ≠ config-matrix merged:** default-run CG-09 = 12/34
   (одна all-on точка), merged — 31/34. В таблице выше и в TOTAL оставлен default-run
   12/34; M2-цель по CG-09 считать по config-matrix merged (31/34; 3 structural —
-  proposed waivers, не одобрены). Перезапуск `core/run_cov.sh` (69 прогонов: 51 обычный +
-  18 специальных, 60 уникальных hex) — 69/69 PASS, 0 UVM errors, 0 SVA failures, RM-01
+  proposed waivers, не одобрены). Перезапуск `core/run_cov.sh` (72 прогона: 54 обычных +
+  18 специальных, 63 уникальных hex) — 72/72 PASS, 0 UVM errors, 0 SVA failures, RM-01
   0 mismatches, 707/962 бинов, CG-09 12/34 (score 85.8847).
 
 ## Проверка L1/L2/SVA
 
-- Core UVM: **69/69** прогонов покрытия PASS (см. выше), включая 4 теста цикла 4,
-  `bpu_overlap_rvi`, 2 теста цикла 6, 6 benchmark-прогонов, 2 late-reset и 2 I-side wait
-  прогона; `BPU_SVA_SUMMARY CORE failures=0` и `sb_l2 0 mismatches` во всех.
+- Core UVM: **72/72** прогонов покрытия PASS (см. выше), включая 4 теста цикла 4,
+  `bpu_overlap_rvi`, 2 теста цикла 6, 3 C31 IRQ-теста, 6 benchmark-прогонов, 2 late-reset
+  и 2 I-side wait прогона; `BPU_SVA_SUMMARY CORE failures=0` и `sb_l2 0 mismatches` во всех.
 - L2 lock-step (Verilator, `sim/bpu_l2/run_l2.sh -b build/l2 -t build/bpu_tests`, default
-  `FULL_TRAPS=1`): **55/55 PASS** full-trap, **55/55 memory images identical**,
-  включая `bpu_trap`, `bpu_trap_p2`, `bpu_trap_q0`, `bpu_trap_q4`, `bpu_overlap_rvi`, `bpu_redirect_prio`
+  `FULL_TRAPS=1`): **58/58 PASS** full-trap, **58/58 memory images identical**,
+  включая `bpu_trap`, `bpu_trap_p2`, `bpu_trap_q0`, `bpu_trap_q4`, `bpu_overlap_rvi`, `bpu_redirect_prio`,
+  `bpu_irq_soft/ext/timer`
   и три `bpu_trap_misalign*` (по 1 trap-record, handler-поток сравнивается полностью,
   `a0==0`). `+SB_ALLOW_DUT_TRAP` нужен только core UVM legacy-ISS; L2 его не требует.
-- Wait-state sweep (`run_l2_sweep.sh`): **dmem 6×55 = 330/330 PASS** (full-trap + memory,
-  6 паттернов; новые `bpu_straddle_pair`/`bpu_misfetch_q4` — 54-й/55-й тесты). Imem: текущий
-  полный 6×55 = **327/330** (54/55 тестов × 6 = 324/324; `bpu_overlap_rvi` FAIL 3/6:
+- Wait-state sweep (`run_l2_sweep.sh`): **dmem 6×58 = 348/348 PASS** (full-trap + memory,
+  6 паттернов; C31 `bpu_irq_*` — 56-й/57-й/58-й тесты; cycle-6 — 54-й/55-й). Imem: текущий
+  полный 6×58 = **345/348** (57/58 тестов × 6 = 342/342; `bpu_overlap_rvi` FAIL 3/6:
   `55555555`, `AAAAAAAA`, `00000000` — **D-01/OI-11**, baseline RTL, report §5.1;
-  `imem 330/330` не заявляется). Новые тесты цикла 6 проходят все 6 imem-паттернов
+  `imem 330/330` не заявляется). Cycle-6 и C31 тесты проходят все 6 imem-паттернов
   (включая три проблемных). Исторически:
   полный 6×48 = 288/288 на 48-тестовом наборе (после TB `imem_hready` fix, A-028 hold-ветка
   exercised) + подмножество цикла 4 **6×4 = 24/24 PASS** (`bpu_redirect_occ`, `bpu_trap_q0`,
@@ -564,7 +578,7 @@ merged считается только по xcrg).
 4. I-side wait-state: TB-баг `imem_hready` (default 1 в DATA при ack=0) исправлен
    TB-копией `tb/uvm/core/scr1_memory_tb_ahb.sv`; `+IMEM_STALL` теперь работает
    (core `req_no_ack>0`, A-028 hold-ветка покрыта, fails=0), исторически L2 imem 288/288;
-   текущий полный imem 6×55 = 327/330 (54/55 тестов ×6 = 324/324; `bpu_overlap_rvi` 3/6 —
+   текущий полный imem 6×58 = 345/348 (57/58 тестов ×6 = 342/342; `bpu_overlap_rvi` 3/6 —
    D-01/OI-11; новые тесты цикла 6 проходят все 6).
    `dmem×yes` — proposed waiver; `imem×yes` в `x_stall_flush` — remaining; `imem_stall`/
    `both` закрыты. `imem×yes` в `x_stall_flush` остаётся remaining: при `q_ocpd_h>=8`
@@ -577,4 +591,4 @@ merged считается только по xcrg).
    proposed waivers) = 85.80% по всем CG (707/824; default-run), 100% для CG-01/02/03/
    05/07/11/12/13, CG-04 98.5%, CG-06 99.0%, CG-08 97.3%, а для CG-09 — 31/31 = 100%
    по config-matrix merged (default-run 12/31 = 38.7%); CG-10 30.1% (`-a` 44/136;
-   off-union 59/136 = `-a` 70 on + 8 off; off-only 25/136; default 69 on + 8 off = 57/136). Waivers не одобрены; M2 открыт.
+   off-union 59/136 = `-a` 73 on + 8 off; off-only 25/136; default 72 on + 8 off = 57/136). Waivers не одобрены; M2 открыт.

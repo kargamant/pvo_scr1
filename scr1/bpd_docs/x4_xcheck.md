@@ -29,21 +29,21 @@ internal X benign). RTL `scr1/src/**`, общие доки, `tb_top.sv`, `run_co
 X-монитора с машинным гейтом по всему набору и отчёта; `CFG-14` числился «Not run»
 в [`config_matrix.md`](config_matrix.md), а T-C29 — «Open».
 
-**Current-set note (cycle-6 re-run at HEAD `c1f4793` / data commit `e08ca8d`):** the
-X-sweep below is re-executed on the **current 55-test BPU set**: **61 core runs = 51 plain +
-10 special**, **54 unique non-stress hex** + L1 X-bench; **61/61 PASS**,
-`X4 RESULT CORE: pass=61 fail=0`. The 7 non-special special runs re-run a test already in
+**Current-set note (C31-integrated baseline, data commit `6382ef0`; RTL identical to `c1f4793`/`8b25359`):** the
+X-sweep below is re-executed on the **current 58-test BPU set**: **64 core runs = 54 plain +
+10 special**, **57 unique non-stress hex** + L1 X-bench; **64/64 PASS**,
+`X4 RESULT CORE: pass=64 fail=0`. The 7 non-special special runs re-run a test already in
 the plain set; the 3 special-only misaligned tests (`bpu_trap_misalign_t2/other`,
 `bpu_trap_store_misalign`) are run once each with `SB_ALLOW_DUT_TRAP`. `bpu_stress` remains
 excluded (500 us core UVM timeout; passes in L2 and with `run_cov.sh -a`/
 `TEST_TIMEOUT_NS=4000000`). The previous 53-test sweep (**59 runs = 49 plain + 10 special,
 52/53 hex**, build `20dada3`/`0d7c20a`, `/tmp/x4_m6c`) and the historical 48-test sweep
 (54 runs = 44 plain + 10 special, 47/48 hex, build `5312897`) are historical. The 2 I-side
-wait specials are part of the 69-run coverage default, not of the X-sweep.
+wait specials are part of the 72-run coverage default, not of the X-sweep.
 
-**D-01/OI-11 note:** X-sweep выполняется на default I-side (без wait-state) и даёт 61/61;
+**D-01/OI-11 note:** X-sweep выполняется на default I-side (без wait-state) и даёт 64/64;
 он **не** покрывает D-01/OI-11 (safe-class BTB steer при `entered_high=1` под I-side wait):
-`bpu_overlap_rvi` проходит X-sweep, но падает на 3/6 I-side wait-паттернов (imem **327/330**;
+`bpu_overlap_rvi` проходит X-sweep, но падает на 3/6 I-side wait-паттернов (imem **345/348**;
 см. [`verification_report.md`](verification_report.md) §5.1). Новые тесты цикла 6
 (`bpu_straddle_pair`, `bpu_misfetch_q4`) проходят X-sweep и **все 6 I-side wait-паттернов**
 (включая `55555555`/`AAAAAAAA`/`00000000`) — D-01 к ним не относится. C29/CFG-14 остаётся
@@ -54,9 +54,9 @@ wait specials are part of the 69-run coverage default, not of the X-sweep.
 4-state xsim, «directed set in 4-state mode» + X monitor. Отдельной сборки CFG-14 не
 требует: это та же all-on сборка (параметры CFG-01), запущенная на 4-state xsim с
 X-монитором. В текущем re-run используется all-on default build (BHT 1024/10, BTB 256/8,
-IBTB 64/6, RAS 4, Q4, RVC on) и **61-прогонный набор** (51 обычный + 10 специальных); все
-55 hex из `scr1/build/bpu_tests` кроме `bpu_stress` (он не укладывается в 500 us таймаут
-core UVM и исключён и в X-sweep, и в default coverage-регрессии) — 54 уникальных теста.
+IBTB 64/6, RAS 4, Q4, RVC on) и **64-прогонный набор** (54 обычных + 10 специальных); все
+58 hex из `scr1/build/bpu_tests` кроме `bpu_stress` (он не укладывается в 500 us таймаут
+core UVM и исключён и в X-sweep, и в default coverage-регрессии) — 57 уникальных тестов.
 
 ## 2. Методика X-инъекции и X-монитора
 
@@ -199,36 +199,36 @@ A031[tag_miss=12]`. Итого: 130 явных X-проверок, 0 ошибо�
 X-update не изменили valid-состояние; валидные чтения/предсказания совпали с эталоном;
 mid-run reset с X на всех входах очистил состояние.
 
-### 3.2 Core: 61-прогонный all-on sweep с `+X_INJECT` и X-монитором
+### 3.2 Core: 64-прогонный all-on sweep с `+X_INJECT` и X-монитором
 
-Команда: `./scr1/sim/run_x4.sh all --build --jobs 4 --out-base /tmp/x4_m6d` (~3 мин;
-сборка ядра привязана к `c1f4793` / data commit `e08ca8d`, per-run `xsim.dir` snapshot +
-plusarg-гейт по `# xsim` command line); логи — `/tmp/x4_m6d/logs/core_<label>.log`, сводка —
-`/tmp/x4_m6d/summary.txt`, план — `/tmp/x4_m6d/tests.list`. Все 61 прогонов прошли
-plusarg-гейт (фактическая command line `# xsim` = плановой, проверено по всем 61 логам
+Команда: `./scr1/sim/run_x4.sh all --build --jobs 4 --out-base /tmp/x4_c31int` (~3 мин;
+сборка ядра привязана к data commit `6382ef0` (HEAD `89154fe` + `c31.patch`; RTL identical), per-run `xsim.dir` snapshot +
+plusarg-гейт по `# xsim` command line); логи — `/tmp/x4_c31int/logs/core_<label>.log`, сводка —
+`/tmp/x4_c31int/summary.txt`, план — `/tmp/x4_c31int/tests.list`. Все 64 прогона прошли
+plusarg-гейт (фактическая command line `# xsim` = плановой, проверено по всем 64 логам
 программно).
 
-- **61 прогон = 54 различных теста** из 55 hex `scr1/build/bpu_tests`: **51 обычный +
+- **64 прогона = 57 различных тестов** из 58 hex `scr1/build/bpu_tests`: **54 обычных +
   10 специальных** (`bpu_ras_dmemwait`, `bpu_reset_trained_mid`, `bpu_reset_steered_mid`,
   `bpu_reset_early`, `bpu_reset_midclean`, `bpu_trap_misalign_t2`, `bpu_trap_misalign_other`,
   `bpu_trap_store_misalign`, `bpu_late_trained`, `bpu_late_steered`). Исключён только
   `bpu_stress` (500 us core-таймаут; в L2 проходит и в `run_cov.sh -a` с `TEST_TIMEOUT_NS=4000000`).
-- **61/61 PASS**; на всех 61: `X4_MONITOR ... xfail=0`, `inject=1`,
+- **64/64 PASS**; на всех 64: `X4_MONITOR ... xfail=0`, `inject=1`,
   `BPU_SVA_SUMMARY CORE failures=0`, `UVM_ERROR : 0`, `UVM_FATAL : 0`, `[TEST] PASS`,
   L2/ISS — 0 mismatches.
-- Агрегат по 61 прогону: **116 110** сравненных инструкций (774 trap-tail записи),
-  **143 883** такта, **1 425 835** X-проверок монитора, **0** ошибок X/SVA/UVM/ISS;
-  инъекция активна **144 029** тактов: BHT 123 685, BTB 119 591, IBTB 135 850,
-  RAS 135 937 тактов с реально форсированным X (`$isunknown` после `force`);
-  gated-benign X наблюдён на BTB 108 011 и IBTB 134 837 тактах, BTFN в core — 0
+- Агрегат по 64 прогонам: **117 007** сравненных инструкций (774 trap-tail записи),
+  **145 099** такта, **1 437 492** X-проверок монитора, **0** ошибок X/SVA/UVM/ISS;
+  инъекция активна **145 251** тактов: BHT 124 656, BTB 120 588, IBTB 137 064,
+  RAS 137 150 тактов с реально форсированным X (`$isunknown` после `force`);
+  gated-benign X наблюдён на BTB 109 023 и IBTB 136 025 тактах, BTFN в core — 0
   (в нормальном исполнении `head_instr` известен; gated BTFN-X проверен в L1).
-  Относительно 59-прогонного sweep (`20dada3`, `/tmp/x4_m6c`) прирост дают ровно 2 новых
-  теста цикла 6: **+328 инструкций, +2 408 тактов, +16 606 X-проверок** (и +2 412
-  inj-тактов, +1 857 gated BTB, +2 386 gated IBTB); все 59 прежних прогонов дали те же
-  значения счётчиков (115 782 инструкции, 141 475 тактов, 1 409 229 X-проверок, 141 617
-  inj-тактов).
+  Относительно 61-прогонного sweep на 55-тестовом baseline (`c1f4793`/`e08ca8d`, `/tmp/x4_m6d`)
+  прирост дают ровно 3 новых C31-теста (`bpu_irq_soft/ext/timer`): **+897 инструкций,
+  +1 216 тактов, +11 657 X-проверок** (и +1 222 inj-тактов, +1 012 gated BTB, +1 188 gated
+  IBTB); все 61 прежних прогонов дали те же значения счётчиков (116 110 инструкций,
+  143 883 такта, 1 425 835 X-проверок, 144 029 inj-тактов).
 
-Выборочно (полные строки — в `/tmp/x4_m6d/summary.txt`):
+Выборочно (полные строки — в `/tmp/x4_c31int/summary.txt`):
 
 | Прогон | Инстр. | Такты | X-проверок | xfail | inj_cycles | inj BHT/BTB/IBTB/RAS | gated BTB/IBTB |
 |---|---|---|---|---|---|---|---|
@@ -254,9 +254,12 @@ plusarg-гейт (фактическая command line `# xsim` = планово�
 | **`bpu_overlap_rvi`** (cycle 5) | 92 | 141 | 1 179 | 0 | 143 | 133/122/142/141 | 118/141 |
 | **`bpu_misfetch_q4`** (cycle 6, new) | 218 | 2 248 | 15 276 | 0 | 2 250 | 2 214/2 226/2 249/2 249 | 1 704/2 231 |
 | **`bpu_straddle_pair`** (cycle 6, new) | 110 | 160 | 1 330 | 0 | 162 | 150/148/157/161 | 153/155 |
+| **`bpu_irq_soft`** (C31, new) | 280 | 375 | 3 614 | 0 | 377 | 295/302/374/374 | 307/372 |
+| **`bpu_irq_ext`** (C31, new) | 371 | 522 | 4 973 | 0 | 524 | 421/434/521/521 | 439/516 |
+| **`bpu_irq_timer`** (C31, new) | 246 | 319 | 3 070 | 0 | 321 | 255/261/319/318 | 266/300 |
 
 Во всех строках `inject=1`, SVA failures=0, 0 mismatches. Все остальные 39 прогонов
-(61 − 22 строки таблицы: 15 прежних + 5 цикла 4/5 + 2 цикла 6; включая `bpu_rand1..12`,
+(64 − 25 строк таблицы: 15 прежних + 5 цикла 4/5 + 2 цикла 6 + 3 C31; включая `bpu_rand1..12`,
 `bpu_rvclo*`, `bpu_straddle`, `bpu_ibtb`, `bpu_trap_*`, `bpu_reset_steered*`, оставшиеся
 reset/late-reset/`SB_ALLOW_DUT_TRAP` специальные) — PASS с теми же гейтами.
 
@@ -264,7 +267,7 @@ reset/late-reset/`SB_ALLOW_DUT_TRAP` специальные) — PASS с тем�
 
 Чтобы отделить эффект инъекции от обычного 4-state прогона, в историческом 54-прогонном
 sweep тот же build был прогнан на `bpu_safe` без `+X_INJECT` (отдельный out-base
-`/tmp/x4_base`); в текущем 61-прогонном re-run baseline-прогон не повторялся:
+`/tmp/x4_base`); в текущем 64-прогонном re-run baseline-прогон не повторялся:
 
 ```
 X4_MONITOR cycles=697 xchecks=7201 xfail=0 inject=0 inj_cycles=0 inj[bht=0 btb=0 ibtb=0 ras=0]
@@ -286,10 +289,10 @@ BPU_SVA_SUMMARY CORE failures=0
 | Core default `bpu_safe` (штатный `run.sh`, без hook) | `OUT=/tmp/x4_core_def scr1/tb/uvm/core/run.sh build` + `run bpu_safe.hex PRELOAD` | **PASS: 667 instructions**; `[BP_PRED] 698 cycles, 19857 checks, 0 mismatches`; SVA CORE failures=0; UVM_ERROR=0; L2 667 instr, 0 mismatches |
 | Core `bpu_safe` с X-монитором без инъекции | `/tmp/x4_base` | PASS, 19857 checks, xfail=0 (см. §3.3) |
 
-L2/ISA-наборы в текущем cycle-6 re-run перепроверены отдельно на том же неизменном RTL:
-L2 **55/55** (config matrix CFG-01/02/09/12 55/55, codecov 111/111), ISA **56/56** (31 с);
-X-sweep покрывает 54 из 55 hex (`bpu_stress` исключён). Для `bpu_stress` и остальных
-54 тестов поведение в 4-state не изменилось — 61-прогонный X-sweep прошёл 61/61.
+L2/ISA-наборы в текущем C31 re-run перепроверены отдельно на том же неизменном RTL:
+L2 **58/58** (config matrix CFG-01/02/09/12 58/58, codecov 114/114), ISA **56/56** (31 с);
+X-sweep покрывает 57 из 58 hex (`bpu_stress` исключён). Для `bpu_stress` и остальных
+57 тестов поведение в 4-state не изменилось — 64-прогонный X-sweep прошёл 64/64.
 
 ## 4. Ограничения и честная область применимости
 
@@ -316,7 +319,7 @@ X-sweep покрывает 54 из 55 hex (`bpu_stress` исключён). Дл�
    проверяются `predict_taken/is_branch=0`, в core на нормальном исполнении — 0
    таких тактов).
 4. **`bpu_stress` не входит в core sweep** (500 us таймаут core UVM; исключён и в
-   `run_cov.sh`). В 61-прогонный набор входят 54/55 hex.
+   `run_cov.sh`). В 64-прогонный набор входят 57/58 hex.
 5. **CFG-14 в этой работе — только all-on default sizes** (1024/256/64/4, Q4, RVC).
    4-state прогоны других конфигураций (например, CFG-06/07/08 с TB tie-off) в этот
    sweep не входят; для них в `tb_top.sv` уже есть отдельный tie-off, но отдельных
@@ -333,8 +336,8 @@ X-sweep покрывает 54 из 55 hex (`bpu_stress` исключён). Дл�
 
 | Пункт | Статус после этой работы | Остаток / оговорка |
 |---|---|---|
-| **C29** (T-C29: programs in xsim 4-state, X monitor) | **Закрыто (simulation, 4-state xsim)**: формализованный X-injection sweep + X-монитор; **61 core-прогон all-on (54/55 теста) + L1 X-bench; 0 X-ошибок** | Остаётся только вне-симуляционная часть (formal 4-state, FV-012) и оговорки §4 (scope инъекции, `bpu_stress`) |
-| **CFG-14** (4-state X run, all on) | **Закрыто для all-on 4-state прогона + X-монитора**: **61/61 PASS (54/55 тестов; `bpu_stress` исключён)**, X monitor `xfail=0` | `bpu_stress` (таймаут core UVM); 4-state других CFG; formal 4-state |
+| **C29** (T-C29: programs in xsim 4-state, X monitor) | **Закрыто (simulation, 4-state xsim)**: формализованный X-injection sweep + X-монитор; **64 core-прогон all-on (57/58 тестов) + L1 X-bench; 0 X-ошибок** | Остаётся только вне-симуляционная часть (formal 4-state, FV-012) и оговорки §4 (scope инъекции, `bpu_stress`) |
+| **CFG-14** (4-state X run, all on) | **Закрыто для all-on 4-state прогона + X-монитора**: **64/64 PASS (57/58 тестов; `bpu_stress` исключён)**, X monitor `xfail=0` | `bpu_stress` (таймаут core UVM); 4-state других CFG; formal 4-state |
 | **TP-057** (X-propagation: no X на выходах; gated X benign) | **Закрыто на уровне 4-state симуляции**: A-001..004, RM-01 knownness, strict 4-state scoreboard, X-монитор (0 X на валидных/архитектурных выходах); gated X (BTB/IBTB payload при `hit=0`, BTFN target при `vd=0`) продемонстрирован и benign | Формальное доказательство X-propagation (FV-012 4-state) — открыто (M4) |
 
 Не закрывается этой работой: C31 (interrupts), B10 (trace replay), формальные
@@ -349,8 +352,8 @@ X-sweep покрывает 54 из 55 hex (`bpu_stress` исключён). Дл�
 работать.
 
 ```bash
-# Полный воспроизводимый sweep: L1 X-bench + 61 core-прогон (+X_INJECT + X-монитор)
-./scr1/sim/run_x4.sh all --build --jobs 4 --out-base /tmp/x4_m6d
+# Полный воспроизводимый sweep: L1 X-bench + 64 core-прогон (+X_INJECT + X-монитор)
+./scr1/sim/run_x4.sh all --build --jobs 4 --out-base /tmp/x4_c31int
 
 # Только L1 X-bench / только core (переиспользуя сборку)
 ./scr1/sim/run_x4.sh l1 --build
@@ -360,9 +363,9 @@ X-sweep покрывает 54 из 55 hex (`bpu_stress` исключён). Дл�
 ./scr1/sim/run_x4.sh core --no-build --inject \
   --tests "bpu_safe bpu_misfetch bpu_trap bpu_reset_trained bpu_trap_illegal_raw0"
 
-# Baseline без инъекции, но с X-монитором (отдельный base, чтобы сохранить 61-сводку)
-mkdir -p /tmp/x4_base && cp -a /tmp/x4_m6d/uvm /tmp/x4_base/uvm \
-  && cp /tmp/x4_m6d/verification_commit.txt /tmp/x4_base/
+# Baseline без инъекции, но с X-монитором (отдельный base, чтобы сохранить 64-сводку)
+mkdir -p /tmp/x4_base && cp -a /tmp/x4_c31int/uvm /tmp/x4_base/uvm \
+  && cp /tmp/x4_c31int/verification_commit.txt /tmp/x4_base/
 ./scr1/sim/run_x4.sh core --no-build --no-inject --tests "bpu_safe" --out-base /tmp/x4_base
 
 # Штатные регрессии (без hook; отдельные OUT в /tmp)
@@ -373,10 +376,10 @@ OUT=/tmp/x4_core_def ./scr1/tb/uvm/core/run.sh build
 OUT=/tmp/x4_core_def ./scr1/tb/uvm/core/run.sh run "$PWD/scr1/build/bpu_tests/bpu_safe.hex" PRELOAD
 ```
 
-Артефакты текущего re-run (эфемерные, в `/tmp`): сборки `/tmp/x4_m6d/l1`, `/tmp/x4_m6d/uvm`;
-логи `/tmp/x4_m6d/logs/l1_x_leaf.log`, `/tmp/x4_m6d/logs/core_<label>.log`; сводка
-`/tmp/x4_m6d/summary.txt`, список прогонов `/tmp/x4_m6d/tests.list`; отметка сборки
-`/tmp/x4_m6d/verification_commit.txt` = `c1f4793` (data commit `e08ca8d`). Исторические
+Артефакты текущего re-run (эфемерные, в `/tmp`): сборки `/tmp/x4_c31int/l1`, `/tmp/x4_c31int/uvm`;
+логи `/tmp/x4_c31int/logs/l1_x_leaf.log`, `/tmp/x4_c31int/logs/core_<label>.log`; сводка
+`/tmp/x4_c31int/summary.txt`, список прогонов `/tmp/x4_c31int/tests.list`; отметка сборки
+`/tmp/x4_c31int/verification_commit.txt` = `c1f4793` (data commit `e08ca8d`). Исторические
 артефакты: `/tmp/x4_m6c/*` — 59-прогонный sweep на 53 тестах (`20dada3`/`0d7c20a`);
 `/tmp/x4_fix/*` — 54-прогонный sweep на 48 тестах (`5312897`); `/tmp/x4_base/uvm`,
 `/tmp/x4_l1_def`, `/tmp/x4_core_def` — исторические регрессионные out-каталоги. При смене
@@ -395,11 +398,11 @@ RTL/TB не менялись).
 54-прогонный sweep на `5312897` дал `X4 RESULT CORE: pass=54 fail=0` (47/48 тестов).
 
 **Текущий re-run (cycle 6, HEAD `c1f4793` / data commit `e08ca8d`):**
-`./scr1/sim/run_x4.sh all --build --jobs 4 --out-base /tmp/x4_m6d` — сборка core
-привязана к `c1f4793` (`/tmp/x4_m6d/verification_commit.txt`); RTL/TB с `5312897` не
+`./scr1/sim/run_x4.sh all --build --jobs 4 --out-base /tmp/x4_c31int` — сборка core
+привязана к `c1f4793` (`/tmp/x4_c31int/verification_commit.txt`); RTL/TB с `5312897` не
 менялись (добавлены 2 directed-теста `bpu_straddle_pair`, `bpu_misfetch_q4` и доки);
-**61 прогон (51 plain + 10 special; 54/55 теста)**, `X4 RESULT CORE: pass=61 fail=0`,
-`X4 RESULT L1 PASS`; программная проверка всех 61 логов подтвердила: каждая фактическая
+**64 прогона (54 plain + 10 special; 57/58 тестов)**, `X4 RESULT CORE: pass=64 fail=0`,
+`X4 RESULT L1 PASS`; программная проверка всех 64 логов подтвердила: каждая фактическая
 command line `# xsim` содержит ровно плановые plusargs и ни одного лишнего; 0 X/SVA/UVM/ISS
 ошибок; агрегаты — §3.2. 3 special-only misaligned теста идут с `SB_ALLOW_DUT_TRAP`,
 7 остальных special-прогонов повторяют тест из plain-набора. Предыдущий 59-прогонный
@@ -410,22 +413,22 @@ re-run (`20dada3`/`0d7c20a`, `/tmp/x4_m6c`, 52/53 теста) и 54-прогон
 
 - [`verification_plan.md`](verification_plan.md): `BPU-T-C29` — closed по симуляции;
   `BPU-TP-057` — simulation-часть закрыта, formal 4-state остаётся; `BPU-CFG-14` —
-  **61 прогон all-on 4-state с X-монитором (54/55 тестов, `bpu_stress` исключён)**;
+  **64 прогона all-on 4-state с X-монитором (57/58 тестов, `bpu_stress` исключён)**;
   §4.3/§9 ссылаются на `x4_xcheck.md`.
-- [`config_matrix.md`](config_matrix.md): `CFG-14` — выполнено (61/61 PASS, 54/55 тестов,
+- [`config_matrix.md`](config_matrix.md): `CFG-14` — выполнено (64/64 PASS, 57/58 тестов,
   агрегаты §3.2); оговорки `bpu_stress`/formal 4-state сохранены.
 - [`verification_checklist.md`](verification_checklist.md) и
   [`verification_report.md`](verification_report.md): C29/CFG-14/TP-057 обновлены до
-  **61/61 (54/55 тестов)** и агрегатов §3.2; формальный 4-state оставлен открытым.
+  **64/64 (57/58 тестов)** и агрегатов §3.2; формальный 4-state оставлен открытым.
 - [`assertions.md`](../tb/uvm/bp/docs/assertions.md) и
   [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md): CG-11 `x_free` — coverage-бина,
   твёрдые X-гейты — A-001..004, RM-01 knownness, `!==` scoreboard и X-монитор (ссылка
   на `x4_xcheck.md`).
-- **Числа для синхронизации (текущий re-run, cycle 6):** 61 прогон / 54 различных теста
-  (55 hex минус `bpu_stress`; 51 plain + 10 special); 116 110 инструкций (774 trap-tail);
-  143 883 такта; 1 425 835 X-проверок; 0 X/SVA/UVM/ISS-ошибок; инъекция 144 029 тактов
-  (BHT 123 685 / BTB 119 591 / IBTB 135 850 / RAS 135 937); gated X BTB 108 011 / IBTB
-  134 837; L1 X-bench 130 проверок / 0 fail / SVA 0; default `bpu_safe` 19 857 проверок
+- **Числа для синхронизации (текущий re-run, C31 baseline 58 тестов):** 64 прогона / 57 различных тестов
+  (58 hex минус `bpu_stress`; 54 plain + 10 special); 117 007 инструкций (774 trap-tail);
+  145 099 такта; 1 437 492 X-проверок; 0 X/SVA/UVM/ISS-ошибок; инъекция 145 251 тактов
+  (BHT 124 656 / BTB 120 588 / IBTB 137 064 / RAS 137 150); gated X BTB 109 023 / IBTB
+  136 025; L1 X-bench 130 проверок / 0 fail / SVA 0; default `bpu_safe` 19 857 проверок
   (X-монитор 7 201); L1 `bp_smoke` 2568; `bp_sva_directed` 2967. Исторические:
   59-прогонный sweep (`20dada3`) — 115 782 инструкции, 141 475 тактов, 1 409 229
   X-проверок, инъекция 141 617 тактов; 54-прогонный sweep (`5312897`) — 115 203

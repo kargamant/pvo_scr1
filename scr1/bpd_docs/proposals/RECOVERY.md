@@ -1,5 +1,12 @@
 # Recovery of combined-fix lost coverage bins (`q0|h1`, `cond_rvc|smc`, `steer_misfetch×p2`)
 
+> **Note (2026-12-20):** numbers in this document (55-set / 58-set (+3 SMC) / recovery
+> 56/71 / full 59/74) are **historical relative to the pre-C31 55-test baseline** and are
+> kept unchanged. The C31-integrated baseline is now 58 tests / 72 runs (55 + 3 IRQ);
+> applying the combined/recovery/full packages on top of it gives 58+4=62 tests etc.
+> (**not re-run**). See `C31INT_REPORT.md` and `INTEGRATED.md`.
+
+
 Источник: worktree `/home/toast/pvo_rec` (HEAD `4002a83` + combined D-01+D-02 fix A, uncommitted);
 это самодостаточная durable-сводка (полный worktree-отчёт `/home/toast/pvo_rec/RECOVERY_REPORT.md` в repo не входит).
 Новые файлы: `rec_new/bpu_steer_rvc_misfetch.S/.ld`; diff скриптов — `rec_special.patch`.

@@ -1,5 +1,14 @@
 # Integrated D-01 + D-02 fix A + recovery + special + 3 SMC regressions — end-to-end validation
 
+> **Note (2026-12-20):** this validation was run on the **pre-C31 baseline (55 tests /
+> 69 runs)**; `integrated_full.patch` is not applied to main. With the C31-integrated
+> baseline (58 tests / 72 runs, data commit `6382ef0`) applying
+> `integrated_full.patch` is expected to give **62 tests / 77 runs** (L2 62/62, imem
+> 372/372, dmem 372/372, ISA 56/56, X 69/69, CFG 52/52 (CFG-13 30/30), codecov 118/118
+> = 62 BPU + 56 ISA, coverage 707/962/85.8847/138/117/85.80%) — **not re-run**; all
+> numbers below are the validated pre-C31 baseline evidence.
+
+
 > Durable snapshot (`f258089`). Замечания §8.8 о необновлённых M5-доках относятся к моменту
 > прогона worktree; в `f258089` добавлены `performance.md` §4a и синхронизированы report/plan/
 > checklist/proposals. Актуальные числа — §7; baseline `performance.md` §4 остаётся baseline RTL.

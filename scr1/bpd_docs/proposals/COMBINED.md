@@ -1,5 +1,12 @@
 # Combined D-01 + D-02 fix A — проверенный пакет для owner
 
+> **Note (2026-12-20):** numbers in this document (55-set / 58-set (+3 SMC) / recovery
+> 56/71 / full 59/74) are **historical relative to the pre-C31 55-test baseline** and are
+> kept unchanged. The C31-integrated baseline is now 58 tests / 72 runs (55 + 3 IRQ);
+> applying the combined/recovery/full packages on top of it gives 58+4=62 tests etc.
+> (**not re-run**). See `C31INT_REPORT.md` and `INTEGRATED.md`.
+
+
 **Статус:** оба proposal-фикса объединены и проверены в изолированном worktree
 `/home/toast/pvo_combined` (HEAD `4002a83`, detached); **не применены** к baseline; RTL main не
 изменён. Патчи: `combined.patch` (RTL + verification/formal/model + 3 SMC-теста) и

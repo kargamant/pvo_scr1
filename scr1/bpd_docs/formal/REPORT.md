@@ -1,5 +1,15 @@
 # Отчёт: формальная верификация BPU (M4, BPU-FV-001..016)
 
+> **C31-baseline note (2026-12-20):** formal **не перезапускался** — RTL `scr1/src/**` не
+> изменён (C31 меняет только ISS/TB и добавляет 3 теста `bpu_irq_soft/ext/timer`;
+> data commit `6382ef0`), поэтому все формальные
+> результаты ниже **не затронуты (RTL identical)**. C31/OI-03 интегрирован (baseline 58
+> тестов / 72 прогона); IRQ-сценарии F-019 теперь проверяются симуляционно (ISS lock-step /
+> core UVM / X4), формальный IRQ-нюанс (retire + `take_irq`) остаётся bounded, см. ниже.
+> Исторические числа fix A / combined / full integrated в этом отчёте — pre-C31 baseline 55
+> тестов; на C31-baseline full integrated ожидается 62 теста / 77 прогонов (не
+> перезапускалось).
+
 **Статус:** частичное закрытие M4 (без overclaim). Доказаны (unbounded) листовые свойства
 BHT, BTB, IBTB, RAS на малых конфигурациях; RAS дополнительно доказан unbounded на
 `P_DEPTH=2` и `8` (триаж `P_DEPTH=2` FAIL закрыт: артефакт Yosys, не баг RTL — §6).
@@ -46,7 +56,7 @@ depth 4/5, covers 32/32 на depth 5, 7/7 мутаций; k-induction/unbounded 
   **Проверенный proposal фикса A** (`scr1/bpd_docs/proposals/D02_FIX.md`, не применён): `btb_flush_i` +
   `exu2ifu_fencei_o = exu_queue_vd & exu_queue.fencei_req`; SMC diagnostics 3/3 PASS на
   CFG-01/02/06/15-03/15-21/15-22; formal leaf/EXU/IFU PASSED (covers 17/17, mut 2/2/7/7; flush
-  tied 0 в harness); L2 55/55, core 69/69, coverage 707/962, X 61/61. **FV-016 limitation
+  tied 0 в harness); L2 55/55, core 69/69, coverage 707/962, X 61/61 (pre-C31; на C31-baseline fix A не перезапускался). **FV-016 limitation
   corrupt/non-SMC остаётся** (вариант B/EXU target compare не реализован); на fix A
   `bpu_smc_rvc_p1` hit=0/+0 бинов — не интегрировать; owner decision A/B/waiver. **Combined D-01+D-02 fix A + recovery** (scr1/bpd_docs/proposals/{COMBINED.md,RECOVERY.md}, не применён): leaf 59 covers/4/4, EXU d4/d5 covers 32/32 + 7/7, IFU BMC d8 + covers 17/17 + mut 2/2 (обновлённые D-01 FV-007/014 + D-02 flush tied 0); FV-016 corrupt/non-SMC limitation остаётся; 55-set без recovery 704/962 (138/120), imem 330/330; с `bpu_steer_rvc_misfetch` + special `q0|h1` — 56 тестов/71 прогон, 707/962/85.8847/138/117/85.80%, imem 336/336, core 71/71; 58-set (+3 SMC) 72/72, imem 348/348, coverage 704/962; в минимальном 56/71 варианте X4 63/66, dmem 336/354, matrix/codecov 56 отдельно не перезапускались (исторические); full integrated 59/74: L2 59/59, imem 354/354, dmem 354/354, ISA 56/56, core 74/74, X 66/66 (+L1 130/0), matrix 52/52 (CFG-13 27/27), CG-09 13/13 (31/34), codecov 115/115, 707/962/85.8847/138/117/85.80% (`INTEGRATED.md`); M5 fixed-RTL PASS: `lfsr` 52091→51598, `mix` 26560→26049, `stress` 356361→352611; P01–P05 agg −20.32→−20.67%, +stress −23.98→−24.60%, IPC 0.775/0.825, MPKI/accuracy неизменны; `performance.md` §4a, при принятии заменить §4/claims.
 - **Регрессии** (HEAD `20dada3`): leaf `./run_formal.sh` — PASSED (unbounded
@@ -460,9 +470,11 @@ include — мёртвый код (нигде не вызываются), пер
   **Нюанс IRQ:** training не гейтится `exu2csr_take_irq_o`; если IRQ взят в том же такте,
   что и retiring control transfer (`exu_queue_vd & rdy`), инструкция считается
   retired (`instret=1`, `mepc=next PC`), и обучение происходит. Это достижимо и покрыто
-  cover'ом `retire && branch_req && take_irq`; в текущей среде IRQ не генерируются
-  (A-03, `OI-03`), поэтому это зафиксировано как поведение/вопрос к IRQ-тестам, а не как
-  дефект. Утверждение «training подавлен при IRQ» в RTL **не** выполняется для
+  cover'ом `retire && branch_req && take_irq`; ранее IRQ не генерировались в среде
+  (A-03, `OI-03`), теперь C31/OI-03 интегрирован: `bpu_irq_soft/ext/timer` генерируют
+  soft/ext/timer IRQ в симуляции (ISS lock-step/core/X4 PASS), но формальный harness
+  (RTL identical) не перезапускался, поэтому это по-прежнему зафиксировано как
+  поведение/вопрос, а не как дефект. Утверждение «training подавлен при IRQ» в RTL **не** выполняется для
   одновременного IRQ+retire; для исключений — выполняется.
 - **Reset (EXU-часть FV-012):** после reset `pc_curr_ff == SCR1_RST_VECTOR (0x200)`,
   `exu_queue_vd=0`, training-импульсы 0, BTB/IBTB valid=0.

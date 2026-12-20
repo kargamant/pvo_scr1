@@ -18,12 +18,14 @@
 
 Дополнительно: `bpu_stress` (`scr1/sim/tests/bpu/bpu_stress.S`, ~302k инструкций) включён
 в тот же прогон как synthetic workload; существующие на момент M5 41 BPU L2 и 56 ISA тестов
-перепроверены на том же BPU-on билде (исторически). Текущий BPU-набор — **55 тестов**
-(43 рукописных + 12 random; цикл 6 добавил `bpu_straddle_pair`, `bpu_misfetch_q4`):
-L2 **55/55 PASS** full-trap + memory, dmem sweep 6×55 = **330/330**, imem 6×55 = **327/330**
-(54/55 тестов × 6 = 324/324; `bpu_overlap_rvi` 3/6 — D-01/OI-11; новые тесты проходят
-все 6 I-side паттернов), ISA **56/56** (HEAD `c1f4793` / data commit `e08ca8d`);
-см. [`verification_report.md`](verification_report.md).
+перепроверены на том же BPU-on билде (исторически). Текущий BPU-набор — **58 тестов**
+(46 рукописных + 12 random; цикл 6 добавил `bpu_straddle_pair`, `bpu_misfetch_q4`;
+C31/OI-03 интегрирован — 3 IRQ-теста `bpu_irq_soft/ext/timer`):
+L2 **58/58 PASS** full-trap + memory, dmem sweep 6×58 = **348/348**, imem 6×58 = **345/348**
+(57/58 тестов × 6 = 342/342; `bpu_overlap_rvi` 3/6 — D-01/OI-11; cycle-6 и C31 тесты проходят
+все 6 I-side паттернов), ISA **56/56** (C31-baseline data commit `6382ef0`, HEAD
+`89154fe` + `c31.patch`; RTL identical — M5-числа §4/§4a **не затронуты** и не
+перезапускались); см. [`verification_report.md`](verification_report.md).
 
 ## 2. Workload'ы
 
@@ -191,15 +193,15 @@ avg_cg_cov=<X>% cycles=<...> instret=<...> mispred=<...>`; `BPU_COV_CG id=CG-10`
 `wl_pattern`, `wl_callret`, `wl_sort`, `wl_lfsr`, `wl_mix`) с реальными `BPU_BASE_CYCLES` из §4
 + `ISA_BENCH_BASE` для 3 plain-прогонов (`bpu_rvc_loop` 48107, `bpu_alias_loop` 354,
 `bpu_misfetch` 121 — plain-прогон заменяется тем же с base, без роста числа записей) дают в
-default **69-прогоне** **CG-10 41/136** (`cp_workload` **7/10** — isa + 6 бенчмарков без stress;
+default **72-прогоне** **CG-10 41/136** (`cp_workload` **7/10** — isa + 6 бенчмарков без stress;
 `cp_mpki` 6/6, `cp_delta_cycles` 3/5, `cp_ipc` 4/5, `x_workload_delta` **9/50**,
 `x_workload_mpki` **12/60**; 7+6+3+4+9+12=41). Новые 2 теста цикла 6 — plain-прогоны с
 `workload=isa`, CG-10 бинов не добавляют (41/136 без изменений). `-a` добавляет `wl_stress`
-(`TEST_TIMEOUT_NS=4000000`, 70 прогонов/61 hex; в цикле 6 не перезапускался) → **44/136**
+(`TEST_TIMEOUT_NS=4000000`, **73 прогона / 64 hex** на C31-baseline; **не перезапускался** — ожидаемо) → **44/136**
 (`cp_workload` 8/10, `x_workload_delta` 10/50, `x_workload_mpki` 13/60). Отдельный BPU-off
 baseline (циклы 4–5; не перезапускался в цикле 6): 8 off-covdbs (7 off-бенчмарков +
-1 off-default) дают **off-only 25/136**; **union с default 69 on + 8 off = 57/136**;
-**union с `-a` 70 on + 8 off = 59/136** (S3 integrated, 71 covdbs, базовая линия до
+1 off-default) дают **off-only 25/136**; **union с default 72 on + 8 off = 57/136**;
+**union с `-a` 73 on + 8 off = 59/136** (S3 integrated, 71 covdbs, базовая линия до
 циклов 4–5; не смешивается с default all-on).
 Остаток CG-10: 24 out-of-scope (`coremark`/`embench`, P06/P07), 2 structural (`cp_ipc.gt_1p0`
 — single-issue IPC≤1; `cp_delta.gt_p5` — регрессия, запрещена §8.5), 51 per-workload
@@ -208,7 +210,7 @@ Run-integration: `PERF_TESTS_DIR` (default `scr1/build/perf/tests`, образы
 `BENCH_RUNS`, `BENCH_STRESS`, `ISA_BENCH_BASE` в `scr1/tb/uvm/core/run_cov.sh`. Логи/ковдбы:
 `/tmp/cg10_patch_work` (63-прогон с `-a`), `/tmp/cg10_on2`, `/tmp/cg10_off_uvm`; исторический
 отчёт цикла 5 — `/tmp/cov_final2_work` (67 прогонов); текущий цикл 6 —
-`/tmp/m6d_cov_work` (69 прогонов, `PERF_TESTS_DIR=/tmp/cg10_perf`).
+`/tmp/c31int_cov_work` (C31-baseline 72 прогона, `PERF_TESTS_DIR=/tmp/cg10_perf`; log `/tmp/c31int_cov.log`; 63 уникальных hex = 57 BPU non-stress + 6 benchmark); `-a` (73) и off-union не перезапускались — числа 44/136 и 59/136 исторические/ожидаемые без изменений (CG-10 бины те же).
 
 Замечание: `BPU_COV_SUMMARY`/CG-10 монитор считают `cycles`/`instret` на 1 больше, чем
 `BP_PROFILE`/`BPU_SVA_PERF` (например, loops: 30375/28228 против 30374/28227);
@@ -277,8 +279,8 @@ bash sim/bpu_l2/run_isa.sh -b build/perf/l2_on -t build/isa_tests
   Δcycles не является репрезентативной оценкой для произвольного ПО. `mix` намеренно
   содержит полиморфный jump table (1025 indirect mispredicts) как стресс I-BTB.
 - CG-10: один sample на прогон (`7/136` бинов, `cov=11.72%`); merged **41/136** в default
-  69-прогоне (`cp_workload` 7/10, `x_delta` 9/50, `x_mpki` 12/60; `-a` 44/136 = 8/10,
-  10/50, 13/60); off-only 25/136; off-union 59/136 (`-a` 70 on + 8 off; default 69 on + 8 off =
+  72-прогоне (`cp_workload` 7/10, `x_delta` 9/50, `x_mpki` 12/60; `-a` 44/136 = 8/10,
+  10/50, 13/60); off-only 25/136; off-union 59/136 (`-a` 73 on + 8 off; default 72 on + 8 off =
   57/136); 24 бина CoreMark/Embench
   out-of-scope, 2 structural, 51 per-workload cross — другой CFG/P09; 15 off-baseline и 3
   stress-бина. Полная закрытость CG-10 не достигалась и в M2 не требуется.
@@ -296,12 +298,12 @@ bash sim/bpu_l2/run_isa.sh -b build/perf/l2_on -t build/isa_tests
 предсказатель снижает циклы на всех 7 workload'ах (Δ −13.88% … −31.36%, агрегат −20.32%
 по P01–P05 и −23.98% с `bpu_stress`), регрессий > +0.5% нет, результаты детерминированы,
 BPU-on/off архитектурно идентичны (ISS + память), self-check'и PASS; на момент M5
-существующие 41 BPU L2 и 56 ISA тестов PASS (исторически). Текущий BPU-набор — **55 тестов**
-(43 рукописных + 12 random), L2 **55/55 PASS**; dmem **330/330** (6×55), imem **327/330**
-(6×55; `bpu_overlap_rvi` 3/6 — D-01/OI-11; 54/55 ×6 = 324/324; новые тесты проходят все 6);
+существующие 41 BPU L2 и 56 ISA тестов PASS (исторически). Текущий BPU-набор — **58 тестов**
+(46 рукописных + 12 random), L2 **58/58 PASS**; dmem **348/348** (6×58), imem **345/348**
+(6×58; `bpu_overlap_rvi` 3/6 — D-01/OI-11; 57/58 ×6 = 342/342; новые тесты проходят все 6);
 ISA **56/56**.
 CG-10 подключается штатными плюсаргами и сэмплирует `cg_perf` на каждом workload
-(7/136 бинов на прогон; merged 41/136 в default 69-прогоне, `-a` 44/136, off-union 59/136 = `-a` 70 on + 8 off, off-only 25/136, default 69 on + 8 off = 57/136). Claims из
+(7/136 бинов на прогон; merged 41/136 в default 72-прогоне, `-a` 44/136, off-union 59/136 = `-a` 73 on + 8 off, off-only 25/136, default 72 on + 8 off = 57/136). Claims из
 `bpd_docs/` по Embench/CoreMark/точности offline-модели/рекомендованным размерам в этом
 релизе не перепроверялись и остаются reference targets; числа M5 получены только из
 реальных прогонов, зафиксированных в `scr1/build/perf/perf_runs.csv`.
