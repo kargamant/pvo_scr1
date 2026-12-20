@@ -23,6 +23,8 @@ Score 85.8847, **138 proposed waivers / 117 remaining**, reachable 824, adjusted
 | `smc_diag/bpu_smc_rvc_p1.S/.ld` | SMC-прототип покрытия (не интегрировать: на baseline даёт hit=2/709/962/137/116, но зависит от stale BTB; на fix A hit=0/+0) |
 | `rec_special.patch` | recommended special run `bpu_overlap_rvi IMEM_STALL=00000000` + `run_x4.sh` counters для combined fix (см. `RECOVERY.md`) |
 | `rec_new/bpu_steer_rvc_misfetch.S/.ld` | легальный D-01-compliant directed-тест, восстанавливающий 2 contract-бина (`cond_rvc|steer_misfetch`, `steer_misfetch×p2`); PASS на baseline и combined (см. `RECOVERY.md`) |
+| `integrated_full.patch` | **полный рекомендованный owner-пакет** (23 файла: combined RTL/formal/model + 3 SMC-регрессии + `bpu_steer_rvc_misfetch` + special/scripts); `git apply --check` OK на `c715c9a`/`3872bad`; sha256 `3b385e24…` |
+| `INTEGRATED.md` | end-to-end валидация полного пакета: **59 тестов / 74 прогона / 707/962 / 85.8847 / 138/117 / 85.80%**, L2 59/59, imem 354/354, dmem 354/354, ISA 56/56, core 74/74, X 66/66 (+L1 130/0), matrix 52/52 (CFG-13 27/27), CG-09 13/13 (31/34), codecov 115/115, formal PASSED, M5 fixed-RTL PASS с новыми числами (включая `stress`) |
 | `D01_FIX.md`, `D02_FIX.md`, `SMC_FINDINGS.md`, `COMBINED.md`, `RECOVERY.md` | отчёты с результатами, ограничениями и решениями owner |
 
 ## Как применить (для owner, НЕ в main baseline автоматически)

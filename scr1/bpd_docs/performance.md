@@ -120,6 +120,29 @@ build-local копию `scr1/src` в `<OUT>/src_off` и комментирует
 - `mispred` BPU-off = 0/нет (предсказателя нет); `always-NT` колонки — эталонный прокси
   по retired-трейсу, не DUT-счётчик.
 
+## 4a. M5 на combined fixed RTL (proposal D-01+D-02 fix A + recovery; НЕ применён)
+
+Ниже — **перемеренные** `run_perf.sh` числа на combined fixed RTL (proposal
+`scr1/bpd_docs/proposals/integrated_full.patch`, worktree `/home/toast/pvo_integrated`, HEAD
+`c715c9a` + пакет; main RTL не изменён). §4 выше относится к **baseline RTL**; при принятии D-01
+fix таблицы §4/claims нужно заменить этими числами. Источник: `proposals/INTEGRATED.md` §7,
+логи `/tmp/int_perf*` (baseline-контроль `/tmp/int_perf_base*` воспроизвёл §4 точно).
+
+| Workload | Cycles on baseline | Cycles on fixed RTL | Δ | Изменение |
+|---|---:|---:|---:|---|
+| loops | 30 374 | 30 374 | 0 | без изменений |
+| pattern | 23 536 | 23 536 | 0 | без изменений |
+| callret | 36 915 | 36 915 | 0 | без изменений |
+| sort | 59 508 | 59 508 | 0 | без изменений |
+| lfsr | 52 091 | **51 598** | −493 (−0.946%) | IPC 0.823→0.831 |
+| mix | 26 560 | **26 049** | −511 (−1.924%) | IPC 0.736→0.750 |
+| stress | 356 361 | **352 611** | −3 750 (−1.052%) | IPC 0.849→0.858 |
+| **P01–P05 agg** | 228 984 | **227 980** | **−20.32%→−20.67%** | IPC 0.771→0.775 |
+| **selected + stress** | 585 345 | **580 591** | **−23.98%→−24.60%** | IPC 0.819→0.825 |
+
+MPKI (61.8 / 61.9) и dir accuracy (77.3% / 77.7%) не изменились; регрессий > +0.5% нет;
+determinism/self-check/ISS lock-step/memory/on-off stream — PASS. D-01 contract (suppressed
+high-half safe steer) слегка улучшает `lfsr`/`mix`/`stress` и не меняет остальные workload'ы.
 ## 5. CG-10 (`cg_perf`) в core UVM
 
 Хуки уже были в `scr1/tb/uvm/bp/bp_cov_pkg.sv` (строки ~1280–1310): `+BPU_WORKLOAD=<name>`

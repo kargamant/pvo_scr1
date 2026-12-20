@@ -65,6 +65,10 @@ D-01 fix меняет циклы RVC-heavy workload: `wl_lfsr` 51599 vs 52092, `
 (tied 0); FV-016 corrupt/non-SMC; полная CFG-15/09..12/RAS8/Q2OFF; D-01 `SCR1_NEW_PC_REG` caveat;
 I-BTB/RAS не сбрасываются; SMC без `fence.i` вне контракта.
 
+## Полный интегрированный пакет (end-to-end, `INTEGRATED.md`)
+
+`integrated_full.patch` (23 файла) = combined RTL/formal/model + 3 SMC-регрессии + `bpu_steer_rvc_misfetch` + special/scripts; проверен на едином дереве: **59 тестов / 74 прогона / 64 уникальных hex**, 74/74 PASS, **707/962, 85.8847, 138/117, 85.80%**, L2 59/59, imem 354/354, dmem 354/354, ISA 56/56, X 66/66 (+L1 130/0), matrix 52/52 (CFG-01/02/09/12 59/59, **CFG-13 27/27**), CG-09 13/13 (31/34), codecov **115/115**, formal leaf/EXU/IFU PASSED, M5 fixed-RTL PASS. M5: `lfsr` 52091→51598, `mix` 26560→26049, **`stress` 356361→352611**, P01–P05 agg −20.32→−20.67%, +stress −23.98→−24.60%, IPC 0.775/0.825, MPKI/accuracy неизменны. Минимальный вариант 56/71 (без SMC-регрессий) даёт то же покрытие, но оставляет D-02 fix A без default SMC-регрессии; рекомендуется full 59-test пакет.
+
 ## Рекомендация owner
 
 Принимать **оба фикса вместе** (RTL + contract/model updates + опциональные SMC-регрессии):

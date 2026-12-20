@@ -50,6 +50,10 @@
 (полный прогон не запускался). M5 re-run при принятии D-01 fix; полный sign-off re-run
 (L2/imem/dmem/ISA/core/X/formal/codecov/config/coverage) обязателен.
 
+## Полный интегрированный пакет
+
+`integrated_full.patch` (+3 SMC-регрессии) проверен end-to-end: **59 тестов / 74 прогона / 64 уникальных hex**, 74/74 PASS, **707/962, 85.8847, 138/117, 85.80%**, L2 59/59, imem 354/354, dmem 354/354, X 66/66, matrix 52/52 (CFG-13 27/27), CG-09 13/13 (31/34), codecov 115/115, formal PASSED, M5 fixed-RTL PASS (`INTEGRATED.md`).
+
 ## Не проверено
 
 Полный X4 63/66 (только single new test), config matrix/codecov на 56/59 тестах, dmem
