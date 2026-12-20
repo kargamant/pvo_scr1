@@ -29,7 +29,7 @@ internal X benign). RTL `scr1/src/**`, общие доки, `tb_top.sv`, `run_co
 X-монитора с машинным гейтом по всему набору и отчёта; `CFG-14` числился «Not run»
 в [`config_matrix.md`](config_matrix.md), а T-C29 — «Open».
 
-**Current-set note (C31-integrated baseline, data commit `6382ef0`; RTL identical to `c1f4793`/`8b25359`):** the
+**Current-set note (C31-integrated baseline, data commit `6382ef0`; RTL identical to `8b25359`):** the
 X-sweep below is re-executed on the **current 58-test BPU set**: **64 core runs = 54 plain +
 10 special**, **57 unique non-stress hex** + L1 X-bench; **64/64 PASS**,
 `X4 RESULT CORE: pass=64 fail=0`. The 7 non-special special runs re-run a test already in
