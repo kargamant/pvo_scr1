@@ -25,6 +25,7 @@ Score 85.8847, **138 proposed waivers / 117 remaining**, reachable 824, adjusted
 | `rec_new/bpu_steer_rvc_misfetch.S/.ld` | легальный D-01-compliant directed-тест, восстанавливающий 2 contract-бина (`cond_rvc|steer_misfetch`, `steer_misfetch×p2`); PASS на baseline и combined (см. `RECOVERY.md`) |
 | `integrated_full.patch` | **полный рекомендованный owner-пакет** (23 файла: combined RTL/formal/model + 3 SMC-регрессии + `bpu_steer_rvc_misfetch` + special/scripts); `git apply --check` OK на `c715c9a`/`3872bad`; sha256 `3b385e24…` |
 | `INTEGRATED.md` | end-to-end валидация полного пакета: **59 тестов / 74 прогона / 707/962 / 85.8847 / 138/117 / 85.80%**, L2 59/59, imem 354/354, dmem 354/354, ISA 56/56, core 74/74, X 66/66 (+L1 130/0), matrix 52/52 (CFG-13 27/27), CG-09 13/13 (31/34), codecov 115/115, formal PASSED, M5 fixed-RTL PASS с новыми числами (включая `stress`) |
+| `C31.md`, `c31.patch` | **P2 C31/OI-03 interrupts (validated proposal, не интегрирован):** ISS IRQ model + 3 теста `bpu_irq_soft/ext/timer` (RVI, direct `mtvec`, IPIC line0 для ext); `c31.patch` 7 файлов (sha256 `3117082f…`, apply-check на `16af645`); baseline: L2 58/58, ISA 56/56, core 72/72 → 707/962/85.8847 (+0 бинов), X 3/3, CFG-13 28/28; combined fixed RTL L2 3/3 PASS; IPIC/timing caveat — см. `C31.md` |
 | `D01_FIX.md`, `D02_FIX.md`, `SMC_FINDINGS.md`, `COMBINED.md`, `RECOVERY.md` | отчёты с результатами, ограничениями и решениями owner |
 
 ## Как применить (для owner, НЕ в main baseline автоматически)
