@@ -181,8 +181,8 @@ CG-09: `/tmp/c31int_cg09/cg09_summary.txt` and `report/xcrg_func_cov_report.txt`
 
   
 > **Scope note:** the 52-config matrix below was executed on the **current 58-test BPU
-> set** (46 directed + 12 random) on the C31-integrated baseline (worktree
-> `6382ef0` (from `89154fe` + `c31.patch`); RTL identical to `bpd@8b25359`),
+> set** (46 directed + 12 random) on the C31-integrated baseline (дерево
+> `6382ef0` (`89154fe` + `c31.patch`; RTL identical to `bpd@8b25359`),
 > in 208 s with `-p 4 -j 5`; `run_cfg.sh` exited 0 with
 > `failures=0`. All 52 `result.txt` report `build_ok=1` and `smoke=PASS`; the 7 KEY
 > configs report `micro_bad=0`; no `FAIL_*` log remains. Test counts: CFG-01/02/09/12

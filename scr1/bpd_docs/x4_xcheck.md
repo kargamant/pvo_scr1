@@ -379,7 +379,7 @@ OUT=/tmp/x4_core_def ./scr1/tb/uvm/core/run.sh run "$PWD/scr1/build/bpu_tests/bp
 Артефакты текущего re-run (эфемерные, в `/tmp`): сборки `/tmp/x4_c31int/l1`, `/tmp/x4_c31int/uvm`;
 логи `/tmp/x4_c31int/logs/l1_x_leaf.log`, `/tmp/x4_c31int/logs/core_<label>.log`; сводка
 `/tmp/x4_c31int/summary.txt`, список прогонов `/tmp/x4_c31int/tests.list`; отметка сборки
-`/tmp/x4_c31int/verification_commit.txt` = `c1f4793` (data commit `e08ca8d`). Исторические
+`/tmp/x4_c31int/verification_commit.txt` = `89154fe` (data commit `6382ef0`; RTL identical). Исторические
 артефакты: `/tmp/x4_m6c/*` — 59-прогонный sweep на 53 тестах (`20dada3`/`0d7c20a`);
 `/tmp/x4_fix/*` — 54-прогонный sweep на 48 тестах (`5312897`); `/tmp/x4_base/uvm`,
 `/tmp/x4_l1_def`, `/tmp/x4_core_def` — исторические регрессионные out-каталоги. При смене
@@ -397,19 +397,19 @@ RTL/TB не менялись).
 лишнего `MID_RESET/LATE_RESET/DMEM_STALL/IMEM_STALL/SB_ALLOW_DUT_TRAP`). Исторический
 54-прогонный sweep на `5312897` дал `X4 RESULT CORE: pass=54 fail=0` (47/48 тестов).
 
-**Текущий re-run (cycle 6, HEAD `c1f4793` / data commit `e08ca8d`):**
+**Текущий re-run (C31-baseline, data commit `6382ef0`; build `89154fe`):**
 `./scr1/sim/run_x4.sh all --build --jobs 4 --out-base /tmp/x4_c31int` — сборка core
-привязана к `c1f4793` (`/tmp/x4_c31int/verification_commit.txt`); RTL/TB с `5312897` не
-менялись (добавлены 2 directed-теста `bpu_straddle_pair`, `bpu_misfetch_q4` и доки);
-**64 прогона (54 plain + 10 special; 57/58 тестов)**, `X4 RESULT CORE: pass=64 fail=0`,
+привязана к `89154fe` (`/tmp/x4_c31int/verification_commit.txt`; RTL identical `bpd@8b25359`,
+C31 добавляет ISS IRQ + 3 теста `bpu_irq_soft/ext/timer`); **64 прогона (54 plain + 10
+special; 57/58 тестов, `bpu_stress` исключён)**, `X4 RESULT CORE: pass=64 fail=0`,
 `X4 RESULT L1 PASS`; программная проверка всех 64 логов подтвердила: каждая фактическая
 command line `# xsim` содержит ровно плановые plusargs и ни одного лишнего; 0 X/SVA/UVM/ISS
 ошибок; агрегаты — §3.2. 3 special-only misaligned теста идут с `SB_ALLOW_DUT_TRAP`,
-7 остальных special-прогонов повторяют тест из plain-набора. Предыдущий 59-прогонный
-re-run (`20dada3`/`0d7c20a`, `/tmp/x4_m6c`, 52/53 теста) и 54-прогонные агрегаты
-(`/tmp/x4_fix`) — исторические.
+7 остальных special-прогонов повторяют тест из plain-набора. Исторические: 61-прогонный
+cycle-6 re-run (`e08ca8d`, 55 тестов), 59-прогонный (`0d7c20a`/`20dada3`, 53 теста,
+`/tmp/x4_m6c`) и 54-прогонные агрегаты (`/tmp/x4_fix`, 48 тестов).
 
-## 7. Синхронизация с общими доками (выполнена в cycle-6 re-run)
+## 7. Синхронизация с общими доками (выполнена в C31-baseline re-run)
 
 - [`verification_plan.md`](verification_plan.md): `BPU-T-C29` — closed по симуляции;
   `BPU-TP-057` — simulation-часть закрыта, formal 4-state остаётся; `BPU-CFG-14` —

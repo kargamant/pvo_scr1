@@ -188,7 +188,7 @@ RM-01↔RM-02 **не документированы** — открытый пу�
 | Coverage model/merge | `bp_cov_pkg.sv`, `core/run_cov.sh`, xcrg | 13 CG / 84 CP / 39 cross / 962 бина; событийное сэмплирование; bin-таблица отдельно от Score | `./scr1/tb/uvm/core/run_cov.sh -o /tmp/uvm_cov -w /tmp/cov_work`; [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md) |
 | Config matrix | `sim/run_cfg.sh`, `sim/run_cfg_cg09.sh` | 52 конфигурации: build-local патч, strict L2, micro sweep; CG-09 core UVM/xsim (13 конфигов: all-on + off CFG-02..08, merged 31/34) | [`config_matrix.md`](config_matrix.md); `bash scr1/sim/run_cfg.sh -p 4 -j 5` (prerequisite: один раз `run_perf.sh`); `bash scr1/sim/run_cfg_cg09.sh -p 3` |
 | Performance | `sim/run_perf.sh`, `sim/tests/benchmarks/perf/` | P01–P05, lfsr, `bpu_stress`; BPU-on/off; self-check, ISS, memory, determinism | [`performance.md`](performance.md); `bash scr1/sim/run_perf.sh` |
-| Code coverage | `sim/run_codecov.sh`, `codecov_report.py`, `scr1_ahb_wrapper_cov.c` | Verilator 5.055 line/branch/expr/toggle на 111 L2 (58 BPU + 56 ISA; cycle-6 re-run `e08ca8d`; исторически 109 на 53 BPU) | [`code_coverage.md`](code_coverage.md); `bash scr1/sim/run_codecov.sh --with-isa` |
+| Code coverage | `sim/run_codecov.sh`, `codecov_report.py`, `scr1_ahb_wrapper_cov.c` | Verilator 5.055 line/branch/expr/toggle на 114 L2 (58 BPU + 56 ISA; C31-baseline data commit `6382ef0`; исторически 111 на 55 BPU, 109 на 53 BPU) | [`code_coverage.md`](code_coverage.md); `bash scr1/sim/run_codecov.sh --with-isa` |
 
 **Инструменты:** xsim 2023.2 (UVM/SVA/SFC/xcrg; `--relax` для baseline IFU, RTL не менялся);
 Verilator 5.055 (L2/perf/config/codecov; 2-state, не эталон SVA/SFC); formal — Yosys 0.71
@@ -217,7 +217,7 @@ Verilator 5.055 (L2/perf/config/codecov; 2-state, не эталон SVA/SFC); fo
 #### 4.2.1 Merged functional coverage (72 прогона)
 
 Источник: `/tmp/c31int_cov_work/` (C31-baseline full 72-прогон: `report/cov_summary.txt`,
-`report/xcrg_func_cov_report.txt`, `tests.list`, `logs/`); выполнен 2026-12-20 на worktree
+`report/xcrg_func_cov_report.txt`, `tests.list`, `logs/`); выполнен 2026-12-20 на дереве
 `6382ef0` (from `89154fe` + `c31.patch`: ISS IRQ + 3 теста; RTL identical
 `bpd@8b25359`); лог `/tmp/c31int_cov.log`; `72/72 PASS`, `UVM_ERROR=0`, `UVM_FATAL=0`,
 `BPU_SVA_SUMMARY CORE failures=0`, `sb_l2 0 mismatches`; 63 уникальных hex; `bpu_irq_*`
@@ -637,7 +637,7 @@ baseline RTL D-01/OI-11** (safe-class BTB steer не подавляется пр
 design-owner fix/decision; §5.1). dmem sweep 6×58 = **348/348** (включая `bpu_overlap_rvi`,
 лог `/tmp/c31int_dmem_sweep.log`), default L2 **58/58**, X-sweep **64/64** — т.е. аномалия
 специфична для I-side wait states. Исторические: 315/318 (6×53, 52/53×6=312/312), 288/288
-(6×48) + 24/24 (6×4); в те subset `bpu_overlap_rvi` не входил. Поэтому `imem 330/330 (6×58)`
+(6×48) + 24/24 (6×4); в те subset `bpu_overlap_rvi` не входил. Поэтому `imem 348/348 (6×58)`
 **не заявляется**; ISA **56/56** на текущем дереве переподтверждён (31 с, 14 592 инструкции,
 68 trap, 0 mismatches, 56/56 memory; build `2e8b8ff`, RTL identical,
 `ALLOW_COMMIT_MISMATCH=1`; лог `/tmp/c31int_isa_run.log`).
@@ -693,7 +693,7 @@ RTL не исправлялся в верификационной ветке).**
 - **Требуется:** design-owner fix baseline RTL (генерировать `entered_high` при включённом BTB
   и гейтить safe-steer по `~entered_high_ff`, проверить RVC-at-high/RVI-low/straddle; добавить
   safe-аналог `bpu_entered_high` + SVA A-037) или явное решение/waiver владельца; до этого
-  imem 330/330 и «нет дефектов» не заявляются; CG-03 closure по `bpu_overlap_rvi` относится
+  imem 348/348 (без дефектов) не заявляются; CG-03 closure по `bpu_overlap_rvi` относится
   к default `FFFFFFFF` и на I-side wait не распространяется; новые тесты цикла 6 D-01 не
   затрагивают (проходят все 6 паттернов; imem 345/348, affected tests = `bpu_overlap_rvi`
   only). Верификационная ветка RTL не меняет (`git diff 8b25359 -- scr1/src` пуст).
@@ -972,7 +972,7 @@ pipe_top), `scr1/bpd_docs/proposals/d02fix.patch` (RTL + формальные ha
 #### C31/OI-03 (P2) — interrupts: INTEGRATED в baseline (58 тестов / 72 прогона)
 
 **Статус: Integrated / Closed (P2).** `proposals/c31.patch` (7 файлов: ISS IRQ `rv32_iss.[ch]`,
-`iss_main.c`, `dpi_iss.c` + `bpu_irq_soft/ext/timer.S`; sha256 `3117082f…`) применён в worktree
+`iss_main.c`, `dpi_iss.c` + `bpu_irq_soft/ext/timer.S`; sha256 `3117082f…`) применён в дереве
 `6382ef0` (from `89154fe`; RTL `scr1/src/**` не изменён). `proposals/C31.md`
 и `proposals/c31.patch` оставлены как historical proposal artifact; фактическая валидация —
 `C31INT_REPORT.md` и `/tmp/c31int_*`. OI-03 закрыт; BPU-T-C31 Implemented; A-03 update — SIM/IPIC

@@ -279,7 +279,7 @@ toggles. These reset/tied points are unchanged by the 114-test run.
 ## 6. Conclusion for M6 and remaining work
 
 1. **Coverage flow is reproducible** (`run_codecov.sh`), and the 114-test run
-   (58 BPU + 56 ISA) completed on the C31-integrated tree (worktree
+   (58 BPU + 56 ISA) completed on the C31-integrated tree (дерево
    `6382ef0` (from `89154fe` + `c31.patch`); RTL identical; 2m12s with
    `--no-build`): **114/114 L2 PASS**, exit 0, 114 per-test DBs merged, Verilator 5.055
    line/branch/expr/toggle instrumentation, lcov/annotated sources and

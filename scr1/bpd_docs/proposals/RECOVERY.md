@@ -68,5 +68,5 @@ X/formal/codecov/config/coverage) обязателен.
 В минимальном 56-тест/71-прогон варианте полный X4 63/66, config matrix/codecov на 56 тестах,
 dmem 6×56 отдельно не перезапускались (для full integrated 59/74 всё проверено: X 66/66, matrix
 52/52, codecov 115/115, dmem 354/354); `-a` stress/off-union, синтез/area/timing, формальная
-динамика flush-пути; baseline main остаётся 55 тестов / 69 прогонов / 707/962 / 138/117
-(proposal/test не интегрированы).
+динамика flush-пути; pre-C31 baseline был 55 тестов / 69 прогонов / 707/962 / 138/117,
+текущий main — C31-integrated 58/72 (proposal/test D-01/D-02 не интегрированы).

@@ -2,12 +2,12 @@
 
 Это **durable-копии проверенных proposal-артефактов** для design owner. RTL `scr1/src/**` в
 main не изменён (`git diff 8b25359 -- scr1/src` пуст). **Статус на 2026-12-20:** C31/OI-03
-(ISS IRQ model + 3 теста) **интегрирован в baseline** в data commit `6382ef0`
-(HEAD `89154fe` + применённый `c31.patch`; в main — после применения `c31int.patch`) и
-перепроверен на 58 тестах / 72 прогонах → **707/962 = 73.49%**, Score 85.8847, **138
-proposed waivers / 117 remaining**, reachable 824, adjusted 85.80% (без изменений). D-01 и
-D-02 proposals по-прежнему **НЕ применены**; в main baseline остаётся 55 тестов / 69 прогонов
-(707/962) до принятия `c31int.patch`.
+(ISS IRQ model + 3 теста) **интегрирован в baseline** в data commit `6382ef0` (доки — `8dd7e73`)
+и перепроверен на **58 тестах / 72 прогонах** → **707/962 = 73.49%**, Score 85.8847, **138
+proposed waivers / 117 remaining**, reachable 824, adjusted 85.80% (без изменений). Текущий
+main baseline — **C31-integrated 58/72**; 55/69 — pre-C31 historical. D-01 и D-02 proposals
+по-прежнему **НЕ применены**. `c31int.patch` — worktree snapshot (код = `6382ef0`; доки
+superseded `8dd7e73`, в main не входит).
 
 Временные `/tmp`-копии патчей/логов и рабочие worktree-каталоги могут очищаться/не переживать
 перезапуски; файлы в этом каталоге — отслеживаемая (tracked) версия proposal-патчей, отчётов и
@@ -29,7 +29,7 @@ D-02 proposals по-прежнему **НЕ применены**; в main baseli
 | `rec_new/bpu_steer_rvc_misfetch.S/.ld` | легальный D-01-compliant directed-тест, восстанавливающий 2 contract-бина (`cond_rvc|steer_misfetch`, `steer_misfetch×p2`); PASS на baseline и combined (см. `RECOVERY.md`) |
 | `integrated_full.patch` | **полный рекомендованный owner-пакет** (23 файла: combined RTL/formal/model + 3 SMC-регрессии + `bpu_steer_rvc_misfetch` + special/scripts); `git apply --check` OK на `c715c9a`/`3872bad`; sha256 `3b385e24…` |
 | `INTEGRATED.md` | end-to-end валидация полного пакета (на pre-C31 baseline 55 тестов): **59 тестов / 74 прогона / 707/962 / 85.8847 / 138/117 / 85.80%**, L2 59/59, imem 354/354, dmem 354/354, ISA 56/56, core 74/74, X 66/66 (+L1 130/0), matrix 52/52 (CFG-13 27/27), CG-09 13/13 (31/34), codecov 115/115, formal PASSED, M5 fixed-RTL PASS с новыми числами (включая `stress`) |
-| `C31.md`, `c31.patch` | **P2 C31/OI-03 interrupts — Integrated in baseline (data commit `6382ef0`; data commit `6382ef0`):** ISS IRQ model + 3 теста `bpu_irq_soft/ext/timer` (RVI, direct `mtvec`, IPIC line0 для ext); `c31.patch` 7 файлов (sha256 `3117082f…`); применён к `89154fe`; full re-baseline 58 тестов/72 прогона: L2 58/58, ISA 56/56, imem 345/348, dmem 348/348, X 64/64, CFG 52/52 (CFG-13 28/28), CG-09 31/34, codecov 114/114, core 72/72 → 707/962/85.8847 (+0 бинов); combined fixed RTL L2 3/3 PASS (ранее); IPIC/timing caveat — см. `C31.md`/`C31INT_REPORT.md` |
+| `C31.md`, `c31.patch` | **P2 C31/OI-03 interrupts — Integrated in baseline (data commit `6382ef0`; docs `8dd7e73`):** ISS IRQ model + 3 теста `bpu_irq_soft/ext/timer` (RVI, direct `mtvec`, IPIC line0 для ext); `c31.patch` 7 файлов (sha256 `3117082f…`); применён к `89154fe`; full re-baseline 58 тестов/72 прогона: L2 58/58, ISA 56/56, imem 345/348, dmem 348/348, X 64/64, CFG 52/52 (CFG-13 28/28), CG-09 31/34, codecov 114/114, core 72/72 → 707/962/85.8847 (+0 бинов); combined fixed RTL L2 3/3 PASS (ранее); IPIC/timing caveat — см. `C31.md`/`C31INT_REPORT.md` |
 | `D01_FIX.md`, `D02_FIX.md`, `SMC_FINDINGS.md`, `COMBINED.md`, `RECOVERY.md` | отчёты с результатами, ограничениями и решениями owner |
 
 ## Как применить (для owner, НЕ в main baseline автоматически)
@@ -38,9 +38,8 @@ D-02 proposals по-прежнему **НЕ применены**; в main baseli
 # на чистом 3872bad (RTL baseline 8b25359; git apply --check проверен для d01fix/d02fix/combined/rec_special)
 git apply scr1/bpd_docs/proposals/combined.patch          # RTL + formal/model + SMC-тесты
 git apply scr1/bpd_docs/proposals/combined_rtl_only.patch # только RTL
-# P2 C31/OI-03 interrupts (ISS IRQ + 3 теста) — уже применён в baseline (data commit `6382ef0`);
-# в main — применить c31int.patch (или c31.patch на чистом 89154fe):
-git apply scr1/bpd_docs/proposals/c31.patch
+# P2 C31/OI-03 interrupts (ISS IRQ + 3 теста) — УЖЕ в baseline (data commit `6382ef0`, main 58/72);
+# c31.patch/c31int.patch — historical snapshot (для чистого 89154fe: git apply c31.patch):
 ```
 
 Порядок применения/валидации, ожидаемые числа и открытые решения — в `COMBINED.md`,

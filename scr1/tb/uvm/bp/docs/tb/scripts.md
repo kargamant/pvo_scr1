@@ -131,7 +131,7 @@ DUT/ISS (high-half RVI на halfword-aligned PC при I-side stall; D-01/OI-11 
 `verification_report.md`). Cycle-6 (`bpu_straddle_pair` 109 instr, `bpu_misfetch_q4` 217
 instr) и C31 (`bpu_irq_soft/ext/timer`) тесты проходят все 6 паттернов, включая три
 проблемных, — D-01 affected tests = `bpu_overlap_rvi` only. Это **не waiver**; RTL не
-исправлялся — design-owner fix/decision; `imem 330/330` не заявляется.
+исправлялся — design-owner fix/decision; `imem 348/348 (без дефектов)` не заявляется.
 Исторические: 315/318 (6×53, 52/53×6=312/312), 288/288 (6×48) + 24/24 (6×4).
 
 ## ISA pretests (T-C26): `build_isa_tests.sh`, `run_isa.sh`
