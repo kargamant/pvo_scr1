@@ -49,6 +49,9 @@ typedef struct {
     uint32_t   csr_mcause;       /* bit 31 interrupt, bits [3:0] exception code */
     uint32_t   csr_mtval;
     uint32_t   csr_mcounten;     /* bits 0 and 2 */
+    uint32_t   irq_pending;      /* mip pending bits: MSIP=1<<3, MTIP=1<<7, MEIP=1<<11 */
+    /* Minimal IPIC CSR model (SCR1_IPIC_EN builds): line 0 enable gates MEIP. */
+    uint32_t   ipic_idxr, ipic_ier, ipic_imr, ipic_iinvr;
 } rv32_iss_t;
 
 typedef struct {
@@ -68,6 +71,8 @@ typedef struct {
 void rv32_reset(rv32_iss_t *s, const rv32_env_t *env, uint32_t reset_pc);
 /* Enable (1) or disable (0) the SCR1 CSR/trap model. Disabled after rv32_reset. */
 void rv32_set_full_traps(rv32_iss_t *s, int enable);
+/* Set the pending interrupt lines (mip bits 3/7/11; other bits ignored). */
+void rv32_set_irq(rv32_iss_t *s, uint32_t pending);
 void rv32_step(rv32_iss_t *s, rv32_retire_t *r);
 int  rv32_is_timing_csr(uint32_t csr);
 /* 32-bit equivalent of a 16-bit compressed instruction, 0 if illegal/unsupported. */

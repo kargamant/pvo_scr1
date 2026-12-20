@@ -22,6 +22,14 @@
 #define MEM_BYTES (1u << 20)
 static uint8_t mem[MEM_BYTES];
 
+static uint32_t irq_pending = (1u << 7);   /* timer_irq is 1 right after reset */
+static uint64_t mtimecmp = 0;              /* mtimecmp reset value */
+
+static void update_mtip(void) {
+    if (mtimecmp == 0) irq_pending |= (1u << 7);   /* mtime >= 0 -> pending */
+    else               irq_pending &= ~(1u << 7);
+}
+
 static uint32_t ld(void *ctx, uint32_t a, int n) {
     (void)ctx; uint32_t v = 0;
     for (int i = n - 1; i >= 0; i--) v = (v << 8) | mem[(a + i) & (MEM_BYTES - 1)];
@@ -31,9 +39,28 @@ static void st(void *ctx, uint32_t a, int n, uint32_t v) {
     (void)ctx;
     /* Simulation MMIO (SIM_PRINT/SOFT_IRQ/EXT_IRQ at 0xF000_0000..0xF000_02FF) and the
      * SCR1 timer registers (0x0049_0000..0x0049_0017) are handled by the TB/router, not
-     * by RAM; do not mirror them into the memory image. */
-    if ((a & 0xFFFFF000u) == 0xF0000000u) return;
-    if (a >= 0x00490000u && a < 0x00490020u) return;
+     * by RAM; do not mirror them into the memory image. Track the IRQ lines the way the
+     * TB/timer update them: a store to SIM_SOFT_IRQ_ADDR/SIM_EXT_IRQ_ADDR sets the pending
+     * bit to the written low bit; a write to MTIMECMPLO/HI updates mtimecmp (mtime itself
+     * is not modelled) and MTIP is pending iff mtimecmp == 0 (mtime >= 0). */
+    if ((a & 0xFFFFF000u) == 0xF0000000u) {
+        if (a == 0xF0000200u) {
+            if (v & 1u) irq_pending |= (1u << 3); else irq_pending &= ~(1u << 3);
+        } else if (a == 0xF0000100u) {
+            if (v & 1u) irq_pending |= (1u << 11); else irq_pending &= ~(1u << 11);
+        }
+        return;
+    }
+    if (a >= 0x00490000u && a < 0x00490020u) {
+        if (a == 0x00490010u) {
+            mtimecmp = (mtimecmp & 0xFFFFFFFF00000000ULL) | (uint64_t)v;
+            update_mtip();
+        } else if (a == 0x00490014u) {
+            mtimecmp = (mtimecmp & 0x00000000FFFFFFFFULL) | ((uint64_t)v << 32);
+            update_mtip();
+        }
+        return;
+    }
     for (int i = 0; i < n; i++) { mem[(a + i) & (MEM_BYTES - 1)] = v & 0xff; v >>= 8; }
 }
 static int tcsr(void *ctx, uint32_t csr, uint64_t order, uint32_t *v) {
@@ -84,9 +111,11 @@ int main(int argc, char **argv) {
     rv32_env_t env = { ld, st, tcsr, NULL };
     rv32_reset(&s, &env, reset);
     rv32_set_full_traps(&s, full);
+    irq_pending = (1u << 7); mtimecmp = 0;   /* timer_irq=1 after reset (mtimecmp=0) */
     long n = 0;
     int stopped_trap = 0;
     while (s.pc != stop && n < max) {
+        rv32_set_irq(&s, irq_pending);
         rv32_step(&s, &r);
         printf("RVFI %llu %u %u %u %u %u\n", (unsigned long long)r.order, r.pc, r.pc_next,
                r.rd_addr, r.rd_wdata, r.trap);

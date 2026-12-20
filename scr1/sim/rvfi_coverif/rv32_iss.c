@@ -97,6 +97,15 @@ uint32_t rv32_rvc_expand(uint16_t c){
 }
 
 void rv32_set_full_traps(rv32_iss_t *s, int enable){ s->full_traps = enable ? 1 : 0; }
+void rv32_set_irq(rv32_iss_t *s, uint32_t pending){ s->irq_pending = pending & 0x888u; }
+
+/* IRQ lines visible in mip/IRQ entry. In SCR1 baseline builds SCR1_IPIC_EN is set: the
+ * external line reaches mip.MEIP through the IPIC (line 0 pending & enabled). */
+static uint32_t irq_effective(const rv32_iss_t *s){
+    uint32_t p = s->irq_pending & 0x888u;
+    if (!(s->ipic_ier & 1u)) p &= ~(1u << 11);
+    return p;
+}
 
 /* ---- SCR1 CSR read/write subset for the full trap mode ------------------------------ */
 /* Returns 1 and *val when the read is legal, 0 when it raises illegal instruction. */
@@ -117,8 +126,19 @@ static int csr_read_val(rv32_iss_t *s, uint32_t csr, uint32_t *val, int *timing)
         case 0x341: v=s->csr_mepc & ~1u; break;
         case 0x342: v=s->csr_mcause & 0x8000000Fu; break;
         case 0x343: v=s->csr_mtval; break;
-        case 0x344: v=0u; break;   /* mip: interrupt lines are idle in these tests */
+        case 0x344: v=irq_effective(s); break;   /* mip: pending IRQ lines (IPIC-gated ext) */
         case 0x7E0: v=s->csr_mcounten & 0x5u; break;
+        /* IPIC (0xBF0..0xBF7): minimal model needed for the external-IRQ directed test */
+        case 0xBF0: v=0x10u; break;                       /* CISV: void vector */
+        case 0xBF1: v=0u; break;                          /* CICSR: no vector in service */
+        case 0xBF2: v=((s->irq_pending>>11)&1u) & ~s->ipic_imr; break; /* IPR: line 0 level */
+        case 0xBF3: v=0u; break;                          /* ISVR */
+        case 0xBF4: case 0xBF5: v=0u; break;              /* EOI / SOI */
+        case 0xBF6: v=s->ipic_idxr & 0xFu; break;         /* IDX */
+        case 0xBF7: { uint32_t i=s->ipic_idxr&0xFu;
+            v=((((s->irq_pending>>11)&1u) & ~(s->ipic_imr>>i)) << 0)
+             |(((s->ipic_ier>>i)&1u)<<1) | (((s->ipic_imr>>i)&1u)<<2)
+             |(((s->ipic_iinvr>>i)&1u)<<3) | (3u<<8) | (i<<12); break; } /* ICSR */
         default:
             if(csr>=0xC00 && csr<=0xC1F){ is_cnt=1; is_hi=0; }             /* user HPM counters */
             else if(csr>=0xC80 && csr<=0xC9F){ is_cnt=1; is_hi=1; }
@@ -154,6 +174,14 @@ static int csr_write_val(rv32_iss_t *s, uint32_t csr, uint32_t w){
         case 0x343: s->csr_mtval=w; return 1;
         case 0x344: return 1;   /* mip is derived from IRQ lines: write ignored, no exception */
         case 0x7E0: s->csr_mcounten=w & 0x5u; return 1;
+        /* IPIC writes: only IER/IMR/IINV for the indexed line are needed by the tests */
+        case 0xBF1: case 0xBF2: case 0xBF4: case 0xBF5: return 1;
+        case 0xBF6: s->ipic_idxr=w & 0xFu; return 1;
+        case 0xBF7: { uint32_t i=s->ipic_idxr&0xFu, b=1u<<i;
+            if(w&2u) s->ipic_ier|=b; else s->ipic_ier&=~b;
+            if(w&4u) s->ipic_imr|=b; else s->ipic_imr&=~b;
+            if(w&8u) s->ipic_iinvr|=b; else s->ipic_iinvr&=~b;
+            return 1; }
         default:
             if(csr>=0xB00 && csr<=0xB1F) return (csr&0x1fu)==1 ? 0 : 1; /* mcycle/minstret writable */
             if(csr>=0xB80 && csr<=0xB9F) return (csr&0x1fu)==1 ? 0 : 1;
@@ -170,11 +198,32 @@ void rv32_reset(rv32_iss_t *s, const rv32_env_t *env, uint32_t reset_pc){
     s->csr_mtvec_base=SCR1_MTVEC_RESET; s->csr_mtvec_mode=0;
     s->csr_mie=0; s->csr_mscratch=0; s->csr_mepc=0;
     s->csr_mcause=0; s->csr_mtval=0; s->csr_mcounten=5; /* CY=1, IR=1 */
+    s->irq_pending=0;
+    s->ipic_idxr=0; s->ipic_ier=0; s->ipic_imr=0; s->ipic_iinvr=0;
 }
 
 void rv32_step(rv32_iss_t *s, rv32_retire_t *r){
     uint32_t *x=s->x, pc=s->pc;
     uint64_t order=s->order;
+    int full=s->full_traps;
+    /* Interrupt entry is modelled as an architectural redirect at the start of a step,
+     * exactly like the SCR1 EXU (which redirects on the retiring edge; the RVFI tap emits
+     * no record for the IRQ entry itself). MIE/MPIE are updated, mepc = interrupted PC,
+     * mcause = 0x80000000|code, mtval = 0, and the instruction at mtvec (direct) or
+     * mtvec+4*code (vectored) is fetched and executed in this step. Priority matches
+     * scr1_pipe_csr: external (11) > software (3) > timer (7). */
+    if(full && s->csr_mstatus_mie){
+        uint32_t act = s->csr_mie & irq_effective(s);
+        if(act){
+            uint32_t code = (act & (1u<<11)) ? 11u : (act & (1u<<3)) ? 3u : 7u;
+            s->csr_mepc = pc & ~1u;
+            s->csr_mcause = 0x80000000u | code;
+            s->csr_mtval = 0;
+            s->csr_mstatus_mpie = s->csr_mstatus_mie;
+            s->csr_mstatus_mie = 0;
+            pc = s->csr_mtvec_base + ((s->csr_mtvec_mode & 1u) ? (4u * code) : 0u);
+        }
+    }
     uint32_t raw=LD(pc,2), insn, ilen;
     if((raw&3)!=3){ insn=rv32_rvc_expand((uint16_t)raw); ilen=2; }  /* compressed -> expand */
     else          { insn=LD(pc,4);                       ilen=4; }
@@ -183,7 +232,6 @@ void rv32_step(rv32_iss_t *s, rv32_retire_t *r){
     uint32_t seq=pc+ilen, next=seq, rfi_next=seq, wv=0; int wen=0, trap=0, mask_rdd=0;
     uint32_t trap_cause=0, trap_tval=0;
     uint32_t mwe=0, mmask=0, maddr=0, mdata=0, cwe=0, ccmd=0, caddr=0, cdata=0;
-    int full=s->full_traps;
 
         switch(opcode){
         case 0x37: wv=insn&0xfffff000; wen=1; break;                       /* LUI  */
