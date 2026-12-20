@@ -34,6 +34,8 @@ Score 85.8847, **138 proposed waivers / 117 remaining**, reachable 824, adjusted
 # на чистом 3872bad (RTL baseline 8b25359; git apply --check проверен для d01fix/d02fix/combined/rec_special)
 git apply scr1/bpd_docs/proposals/combined.patch          # RTL + formal/model + SMC-тесты
 git apply scr1/bpd_docs/proposals/combined_rtl_only.patch # только RTL
+# P2 C31/OI-03 interrupts (ISS IRQ + 3 теста; не входит в baseline):
+git apply scr1/bpd_docs/proposals/c31.patch
 ```
 
 Порядок применения/валидации, ожидаемые числа и открытые решения — в `COMBINED.md`,
