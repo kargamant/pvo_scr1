@@ -43,7 +43,7 @@ FAIL; cycle-trace; core xsim `+IMEM_STALL=55555555` FAIL; 36 SVA не ловят
   `steer_misfetch×p2`, CG-08 `q0|h1`); восстановление — special `bpu_overlap_rvi
   IMEM_STALL=00000000` (+1) и directed-тест/2 waiver по 2 contract-бина; см. `COMBINED.md`,
   `RECOVERY.md`.
-- M5 impact: `wl_lfsr` 51599 vs 52092, `wl_mix` 26050 vs 26561 → M5 re-run требуется.
+- M5 fixed-RTL PASS: `lfsr` 52091→51598 (−0.946%, IPC 0.823→0.831), `mix` 26560→26049 (−1.924%, IPC 0.736→0.750), `stress` 356361→352611 (−1.052%, IPC 0.849→0.858); P01–P05 agg 228984→227980 (−20.32→−20.67%), +stress 585345→580591 (−23.98→−24.60%), MPKI/accuracy неизменны; `performance.md` §4a добавлен, при принятии заменить §4/claims.
 
 ## Ограничения/не проверено
 

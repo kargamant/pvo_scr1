@@ -46,9 +46,11 @@
 Принимать **combined RTL (D-01 + D-02 fix A) + `bpu_steer_rvc_misfetch` + special
 `bpu_overlap_rvi_imemwait0`** (+ опционально 3 SMC-регрессии `bpu_smc_btb*`):
 **56 тестов / 71 прогон / 707/962 / 85.8847 / 138 waivers / 117 remaining / 85.80%**, без
-новых waivers. С 3 SMC-регрессиями ожидается 59 тестов / 74 прогона / то же покрытие
-(полный прогон не запускался). M5 re-run при принятии D-01 fix; полный sign-off re-run
-(L2/imem/dmem/ISA/core/X/formal/codecov/config/coverage) обязателен.
+новых waivers. С 3 SMC-регрессиями — full integrated **59 тестов / 74 прогона / 64 hex /
+707/962 / 85.8847 / 138/117 / 85.80%** (проверен end-to-end, `INTEGRATED.md`). M5 fixed-RTL PASS
+(`lfsr` 51598, `mix` 26049, `stress` 352611; P01–P05 −20.67%, +stress −24.60%); `performance.md`
+§4a добавлен, при принятии D-01 заменить §4/claims; полный sign-off re-run (L2/imem/dmem/ISA/core/
+X/formal/codecov/config/coverage) обязателен.
 
 ## Полный интегрированный пакет
 
@@ -56,6 +58,8 @@
 
 ## Не проверено
 
-Полный X4 63/66 (только single new test), config matrix/codecov на 56/59 тестах, dmem
-6×56/6×59, `-a` stress, синтез/area/timing, формальная динамика flush-пути; baseline main
-остаётся 55 тестов / 69 прогонов / 707/962 / 138/117 (proposal/test не интегрированы).
+В минимальном 56-тест/71-прогон варианте полный X4 63/66, config matrix/codecov на 56 тестах,
+dmem 6×56 отдельно не перезапускались (для full integrated 59/74 всё проверено: X 66/66, matrix
+52/52, codecov 115/115, dmem 354/354); `-a` stress/off-union, синтез/area/timing, формальная
+динамика flush-пути; baseline main остаётся 55 тестов / 69 прогонов / 707/962 / 138/117
+(proposal/test не интегрированы).

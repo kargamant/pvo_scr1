@@ -35,6 +35,10 @@ git apply scr1/bpd_docs/proposals/combined.patch          # RTL + formal/model +
 git apply scr1/bpd_docs/proposals/combined_rtl_only.patch # только RTL
 ```
 
-Порядок применения/валидации, ожидаемые числа и открытые решения — в `COMBINED.md` и
-`RECOVERY.md`. Полный sign-off re-run (L2/imem/dmem/ISA/core/X/formal/codecov/config/coverage и
-M5 re-run) остаётся обязательным после принятия любого фикса.
+Порядок применения/валидации, ожидаемые числа и открытые решения — в `COMBINED.md`,
+`RECOVERY.md`, `INTEGRATED.md`. Рекомендованный полный пакет — `integrated_full.patch`
+(59 тестов/74 прогона, 707/962, 85.8847, 138/117, 85.80%; M5 fixed-RTL PASS: `lfsr` 51598,
+`mix` 26049, `stress` 352611; `performance.md` §4a). Полный sign-off re-run
+(L2/imem/dmem/ISA/core/X/formal/codecov/config/coverage) остаётся обязательным после принятия
+любого фикса; при принятии D-01 заменить baseline-таблицы §4/claims в `performance.md` на
+fixed-RTL числа (§4a).

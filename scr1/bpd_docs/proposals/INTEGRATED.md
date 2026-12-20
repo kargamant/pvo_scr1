@@ -1,5 +1,9 @@
 # Integrated D-01 + D-02 fix A + recovery + special + 3 SMC regressions — end-to-end validation
 
+> Durable snapshot (`f258089`). Замечания §8.8 о необновлённых M5-доках относятся к моменту
+> прогона worktree; в `f258089` добавлены `performance.md` §4a и синхронизированы report/plan/
+> checklist/proposals. Актуальные числа — §7; baseline `performance.md` §4 остаётся baseline RTL.
+
 **Worktree:** `/home/toast/pvo_integrated` (detached HEAD `c715c9a`; no commits/pushes made; other
 worktrees untouched; main baseline `scr1/src/**` not modified by this run).
 **Applied package (step 1):**
@@ -67,6 +71,12 @@ changed; see §8).
 | Formal EXU | **PASSED** (bounded): BMC depth 4, covers 32/32 (depth 5), mutations 7/7 | `/tmp/int_formal_exu.log` |
 | Formal IFU integration | **PASSED** (bounded): BMC depth 8 PASSED, covers **17/17** depth 10 (525 326 ms), mutations 2/2 | `/tmp/int_formal_ifu.log` |
 | M5 performance (fixed RTL) | **PASS** (`run_perf.sh` self-check/ISS lock-step/memory/on-off stream/determinism); numbers in §7 | `/tmp/int_perf.log`, `/tmp/int_perf/perf_runs.csv`, `/tmp/int_perf/perf_summary.md` |
+
+> **Примечание к formal-логу:** итоговая строка `/tmp/int_formal_ifu.log`
+> `FORMAL_INTEGRATION: PASSED (bounded BMC depth 8; covers=1 mutations=1; NOT unbounded)`
+> печатает счётчики integration-обвязки (1 cover/1 mutation); авторитетны детальные строки
+> того же лога: `ifu.COV HIT 17/17` (depth 10) и обе мутации `CAUGHT` (2/2); см.
+> `scr1/bpd_docs/formal/REPORT.md`.
 
 ### 2.1 Core UVM details
 

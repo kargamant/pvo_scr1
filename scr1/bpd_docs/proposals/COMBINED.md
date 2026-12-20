@@ -54,9 +54,13 @@ FV-007/014 + D-02 `exu2ifu_fencei_i(1'b0)`). FV-016 corrupt/non-SMC limitation �
 
 ## Влияние на M5
 
-D-01 fix меняет циклы RVC-heavy workload: `wl_lfsr` 51599 vs 52092, `wl_mix` 26050 vs 26561
-(`wl_loops`/`wl_pattern`/`wl_callret`/`wl_sort` без изменений; CFG smoke cycles как baseline) →
-при принятии D-01 fix **M5 numbers нужно перемерить**.
+D-01 fix меняет циклы RVC-heavy workload (fixed-RTL `run_perf.sh` PASS): `lfsr` 52091→**51598**
+(−0.946%, IPC 0.823→0.831), `mix` 26560→**26049** (−1.924%, IPC 0.736→0.750), **`stress`
+356361→352611** (−1.052%, IPC 0.849→0.858); `loops`/`pattern`/`callret`/`sort` без изменений;
+P01–P05 agg 228984→**227980** (−20.32→**−20.67%**, IPC 0.771→0.775), +stress 585345→**580591**
+(−23.98→**−24.60%**, IPC 0.819→0.825); MPKI 61.8/61.9 и dir accuracy 77.3%/77.7% неизменны;
+регрессий >+0.5% нет. `performance.md` §4a добавлен; при принятии D-01 заменить §4
+baseline-таблицы/claims fixed-RTL числами.
 
 ## Прочее
 
@@ -71,8 +75,10 @@ I-BTB/RAS не сбрасываются; SMC без `fence.i` вне контр�
 
 ## Рекомендация owner
 
-Принимать **оба фикса вместе** (RTL + contract/model updates + опциональные SMC-регрессии):
-combined baseline **704/962**, 138 waivers, 120 remaining (или 705/962/138/119/85.56% с
-`q0|h1` special; при восстановлении 2 contract-бинов directed-тестом — 707/962/138/117/85.80%);
-M5 re-run; полный sign-off re-run (L2/imem/dmem/ISA/core/X/formal/codecov/config/coverage).
-Альтернативы: D-02 B (EXU target compare, закрывает и FV-016), D-01/D-02 waiver/scope decision.
+Принимать **full integrated package** (`integrated_full.patch`): **59 тестов / 74 прогона /
+707/962 / 85.8847 / 138/117 / 85.80%**, без новых waivers; M5 fixed-RTL PASS (`lfsr` 51598,
+`mix` 26049, `stress` 352611; P01–P05 −20.67%, +stress −24.60%); `performance.md` §4a
+добавлен, при принятии заменить §4/claims; полный sign-off re-run (L2/imem/dmem/ISA/core/X/
+formal/codecov/config/coverage) обязателен. Минимальный 56/71 (без SMC-регрессий) — то же
+покрытие; full 59 предпочтителен (default SMC-регрессия для D-02 fix A). Альтернативы: D-02 B
+(EXU target compare, закрывает и FV-016), D-01/D-02 waiver/scope decision.
