@@ -47,7 +47,7 @@ mut 2/2; flush tied 0). Combined с D-01: см. `COMBINED.md` (704/962, imem 330
 - `bpu_smc_rvc_p1` на baseline даёт CG-04 `rvc×p1×rviun` hit=2 и CG-01 `cjr×taken` hit=1
   (selective 709/962, 137/116), но зависит от stale BTB; на fix A single-test hit=0/+0, selective
   707/962 (+0) → **не интегрировать**.
-- 3 регрессии `bpu_smc_btb*` (`smc_diag/`) — опциональный блок `combined.patch`/`d02fix`:
+- 3 регрессии `bpu_smc_btb*` (`smc_diag/`) — опциональный блок `combined.patch` (в `d02fix.patch` не входят):
   на baseline падают by design; после фикса PASS; coverage +0 бинов; при интеграции (58 тестов)
   L2 58/58, core 72/72, X 64/64.
 - Вариант B (EXU target compare) не реализован; **FV-016/BPU-A-025 limitation для corrupt/

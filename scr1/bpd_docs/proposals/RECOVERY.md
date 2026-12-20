@@ -1,14 +1,14 @@
 # Recovery of combined-fix lost coverage bins (`q0|h1`, `cond_rvc|smc`, `steer_misfetch×p2`)
 
 Источник: worktree `/home/toast/pvo_rec` (HEAD `4002a83` + combined D-01+D-02 fix A, uncommitted);
-полный отчёт — `/home/toast/pvo_rec/RECOVERY_REPORT.md` (durable-копия результатов ниже).
+это самодостаточная durable-сводка (полный worktree-отчёт `/home/toast/pvo_rec/RECOVERY_REPORT.md` в repo не входит).
 Новые файлы: `rec_new/bpu_steer_rvc_misfetch.S/.ld`; diff скриптов — `rec_special.patch`.
 
 ## Итог
 
 - **Special `bpu_overlap_rvi_imemwait0`** (`IMEM_STALL=00000000`) подтверждён: CG-08
   `x_occ_high: q0|h1` **hit=5** (single-run и merged); `run_cov.sh` (`SPECIALS` +
-  `PLAIN_ALSO += bpu_overlap_rvi`) и `run_x4.sh` (62→63 core) обновлены.
+  `PLAIN_ALSO += bpu_overlap_rvi`) и `run_x4.sh` (62→63 core: 51 plain+11 special → 52 plain+11 special) обновлены.
 - **Легальный directed-тест `bpu_steer_rvc_misfetch`** найден и провалидирован; одним событием
   закрывает оба потерянных D-01 contract-бина: CG-02 `x_head_class_action:
   cond_rvc|steer_misfetch` hit=1 и CG-06 `x_reason_pcoff: steer_misfetch×p2` (head_pc=0x2002).

@@ -17,7 +17,7 @@ Score 85.8847, **138 proposed waivers / 117 remaining**, reachable 824, adjusted
 | `d01fix_rtl_only.patch`, `d01fix_optional.patch` | те же части по отдельности |
 | `d02fix.patch` | D-02/OI-13 fix A proposal: RTL (BTB `btb_flush_i`, EXU `exu2ifu_fencei_o`, IFU/top) + formal harness + BP tie-offs + UVM-модель `btb_flush` |
 | `d02fix_rtl_only.patch`, `d02fix_optional.patch` | те же части по отдельности |
-| `combined.patch` | combined D-01 + D-02 fix A: RTL + verification/formal/model + 3 опциональных SMC-теста `bpu_smc_btb*` (6 файлов) |
+| `combined.patch` | combined D-01 + D-02 fix A: RTL + verification/formal/model + 3 опциональных SMC-теста `bpu_smc_btb*` (6 файлов); в `d02fix.patch` тесты не входят (отдельно `smc_diag/`) |
 | `combined_rtl_only.patch`, `combined_optional.patch` | те же части по отдельности |
 | `smc_diag/bpu_smc_btb*.S/.ld` | диагностические тесты D-02 (direct JAL / cond branch / RVC-low `c.j`): на baseline **FAIL** by design (L2), на fix A **PASS**; регрессия после фикса |
 | `smc_diag/bpu_smc_rvc_p1.S/.ld` | SMC-прототип покрытия (не интегрировать: на baseline даёт hit=2/709/962/137/116, но зависит от stale BTB; на fix A hit=0/+0) |
@@ -28,7 +28,7 @@ Score 85.8847, **138 proposed waivers / 117 remaining**, reachable 824, adjusted
 ## Как применить (для owner, НЕ в main baseline автоматически)
 
 ```bash
-# на чистом baseline 8b25359/.. (проверено на 4002a83; combined применим на 4002a83)
+# на чистом 3872bad (RTL baseline 8b25359; git apply --check проверен для d01fix/d02fix/combined/rec_special)
 git apply scr1/bpd_docs/proposals/combined.patch          # RTL + formal/model + SMC-тесты
 git apply scr1/bpd_docs/proposals/combined_rtl_only.patch # только RTL
 ```

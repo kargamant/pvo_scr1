@@ -13,7 +13,7 @@ FV-007/FV-014. D-02 A: `btb_flush_i` (`valid_q<='0` приоритетно, за
 `exu2ifu_fencei_o = exu_queue_vd & exu_queue.fencei_req`, IFU/top провод; UVM-модель `btb_flush`;
 `exu_fencei` assert. `bp_mispredict`/EXU-сравнение не тронуты; всё под `SCR1_BP_BTB`.
 Пересечения `scr1_pipe_ifu.sv`, `fv_ifu.sv`, `bp_pred_pkg.sv` объединены с сохранением обоих
-изменений; `d01fix` + `d02fix` последовательно дают тот же worktree.
+изменений; `d01fix` + `d02fix` последовательно применяются и воспроизводят 13 tracked-файлов combined; 6 SMC-тестов входят только в `combined.patch`.
 
 ## Результаты 55-набора (без SMC-регрессий)
 

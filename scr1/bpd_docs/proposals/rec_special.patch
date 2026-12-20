@@ -1,5 +1,5 @@
 diff --git a/scr1/sim/run_x4.sh b/scr1/sim/run_x4.sh
-index 7ba6e99..7246c5c 100755
+index 7ba6e99..d10d767 100755
 --- a/scr1/sim/run_x4.sh
 +++ b/scr1/sim/run_x4.sh
 @@ -4,7 +4,7 @@
@@ -7,7 +7,7 @@ index 7ba6e99..7246c5c 100755
  #   * L1 : standalone leaf-block X-injection bench tb_bp_x_leaf
  #          (scr1/tb/uvm/bp/bp_x_leaf_tb.sv + existing bp_assertions BPU-A-001..011,019,031,032)
 -#   * core ALL-ON (CFG-01/CFG-14 all-on): the 61-run core UVM set (51 plain + 10 special runs,
-+#   * core ALL-ON (CFG-01/CFG-14 all-on): the 62-run core UVM set (51 plain + 11 special runs,
++#   * core ALL-ON (CFG-01/CFG-14 all-on): the 63-run core UVM set (52 plain + 11 special runs,
  #          every scr1/build/bpu_tests/*.hex except bpu_stress, which does not fit the core UVM
  #          500 us timeout and is excluded by run_cov.sh as well).  The core build is made from
  #          a /tmp copy of tb_top.sv with scr1/tb/uvm/bp/x4_core_hook.svh inserted before the
@@ -16,7 +16,7 @@ index 7ba6e99..7246c5c 100755
  #            out-base=/tmp/x4 -> core build /tmp/x4/uvm, L1 build /tmp/x4/l1,
  #            logs /tmp/x4/logs, summary /tmp/x4/summary.txt.
 -#   --tests : explicit core test list (overrides the 61-run default; "name:ARG,ARG" runs
-+#   --tests : explicit core test list (overrides the 62-run default; "name:ARG,ARG" runs
++#   --tests : explicit core test list (overrides the 63-run default; "name:ARG,ARG" runs
  #             that hex with extra plusargs; bpu_stress is only allowed explicitly/--include-stress).
  #   --reuse : reuse an existing core build in <out-base>/uvm without rebuilding (build
  #             stamp must match the current verification commit or ALLOW_COMMIT_MISMATCH=1).
@@ -25,7 +25,7 @@ index 7ba6e99..7246c5c 100755
  }
  
 -# Default core run list: 61 runs = 51 plain + 10 special (all scr1/build/bpu_tests/*.hex
-+# Default core run list: 62 runs = 51 plain + 11 special (all scr1/build/bpu_tests/*.hex
++# Default core run list: 63 runs = 52 plain + 11 special (all scr1/build/bpu_tests/*.hex
  # except bpu_stress; no benchmark/imem-wait coverage specials).
  build_default_list() {
      local specials=(
