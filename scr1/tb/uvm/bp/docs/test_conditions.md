@@ -178,7 +178,7 @@ sweep 6×53 = **318/318 PASS** (dmem; 6 паттернов). После цикл
 ISS не моделирует исключение; проверяется trap tail до `SIM_EXIT` и `a0==0`).
 
 
-## B10 trace capture / replay (Integrated/Verified; `B10.md`, `B10INT_REPORT.md`; worktree `/home/toast/pvo_b10int`, HEAD `53720a1`)
+## B10 trace capture / replay (Integrated/Verified; `B10.md`, `proposals/B10INT.md`; baseline commit `8544964`, HEAD `53720a1`)
 
 Core `+BP_TRACE=<file>` (opt-in, full all-on `TB_BP_CORE_SVA_FULL`/CFG-01) пишет trace v1 leaf-портов
 `PIFU.i_bht/i_btb/i_ibtb/i_ras/i_bpred` + финальные таблицы (BHT 1024/BTB 256/IBTB 64/RAS 4); L1
@@ -189,7 +189,7 @@ Core `+BP_TRACE=<file>` (opt-in, full all-on `TB_BP_CORE_SVA_FULL`/CFG-01) пи�
 `bpu_ras`/`bpu_ibtb`/`bpu_wrong_path_ras`/`bpu_trap`/`bpu_print` PASS; интеграционная валидация на baseline
 (58/72): L1 9/9, capture/replay 3/3 на новых трассах (побитно идентичны B10; callret sha256 `eb6b5603…`),
 core 72/72 → 707/962/85.8847/138/117/+0 бинов, X 64/64; full package 62/77 PASS: L2 62/62,
-core 77/77 → 707/962/85.8847/+0 бинов, X 69/69, replay 5/5 на combined RTL (`B10INT_REPORT.md`).
+core 77/77 → 707/962/85.8847/+0 бинов, X 69/69, replay 5/5 на combined RTL (`proposals/B10INT.md`).
 Ограничения: full all-on only; X-входы санитизируются в 0, core-X-выходы маскируются; mid/late reset с
 `+BP_TRACE` не проверялись; leaf-блоки/таблицы (не IFU control/архитектурный поток); trace ~1,7 КБ/цикл,
 в патч не включён; +0 бинов, core 58/72 не меняется; TP-064/RM-02 offline и TP-071 profile counters — open.

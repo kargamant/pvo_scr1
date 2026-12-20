@@ -1,5 +1,7 @@
 # B10INT — интеграция B10/TP-063/F-026 (trace capture + L1 replay) в C31-integrated baseline
 
+> **Durable evidence:** эта копия (`proposals/B10INT.md`) — отчёт о валидации интеграции B10; сам B10 применён в main коммитом `8544964`; `b10int.patch` и worktree `/home/toast/pvo_b10int` — исторические артефакты валидации; доки в main нормализованы пост-коммитом. Формулировки ниже («uncommitted/pending/применить») описывают состояние worktree на момент валидации.
+
 **Worktree:** `/home/toast/pvo_b10int` (detached HEAD `53720a1`; main = C31-integrated baseline
 58 тестов / 72 прогона; RTL identical `bpd@8b25359`).
 **Дата:** 2026-12-20.
