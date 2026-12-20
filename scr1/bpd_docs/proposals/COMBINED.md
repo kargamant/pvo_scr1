@@ -4,7 +4,8 @@
 > 56/71 / full 59/74) are **historical relative to the pre-C31 55-test baseline** and are
 > kept unchanged. The C31-integrated baseline is now 58 tests / 72 runs (55 + 3 IRQ);
 > applying the combined/recovery/full packages on top of it gives 58+4=62 tests etc.
-> (**not re-run**). See `C31INT_REPORT.md` and `INTEGRATED.md`.
+> **Full package on C31-baseline re-validated (62 tests / 77 runs, `integrated_c31.patch`,
+> `INTEGRATED_C31.md`); 59/74 — historical pre-C31.** See `C31INT_REPORT.md` and `INTEGRATED_C31.md`.
 
 
 **Статус:** оба proposal-фикса объединены и проверены в изолированном worktree
@@ -76,16 +77,18 @@ baseline-таблицы/claims fixed-RTL числами.
 (tied 0); FV-016 corrupt/non-SMC; полная CFG-15/09..12/RAS8/Q2OFF; D-01 `SCR1_NEW_PC_REG` caveat;
 I-BTB/RAS не сбрасываются; SMC без `fence.i` вне контракта.
 
-## Полный интегрированный пакет (end-to-end, `INTEGRATED.md`)
+## Полный интегрированный пакет на C31-baseline (end-to-end, `INTEGRATED_C31.md`)
 
-`integrated_full.patch` (23 файла) = combined RTL/formal/model + 3 SMC-регрессии + `bpu_steer_rvc_misfetch` + special/scripts; проверен на едином дереве: **59 тестов / 74 прогона / 64 уникальных hex**, 74/74 PASS, **707/962, 85.8847, 138/117, 85.80%**, L2 59/59, imem 354/354, dmem 354/354, ISA 56/56, X 66/66 (+L1 130/0), matrix 52/52 (CFG-01/02/09/12 59/59, **CFG-13 27/27**), CG-09 13/13 (31/34), codecov **115/115**, formal leaf/EXU/IFU PASSED, M5 fixed-RTL PASS. M5: `lfsr` 52091→51598, `mix` 26560→26049, **`stress` 356361→352611**, P01–P05 agg −20.32→−20.67%, +stress −23.98→−24.60%, IPC 0.775/0.825, MPKI/accuracy неизменны. Минимальный вариант 56/71 (без SMC-регрессий) даёт то же покрытие, но оставляет D-02 fix A без default SMC-регрессии; рекомендуется full 59-test пакет.
+`integrated_c31.patch` (23 файла; sha256 `1e4b808a…`; apply-check `0e5f86b`) = combined RTL/formal/model + 3 SMC-регрессии + `bpu_steer_rvc_misfetch` + special/scripts; проверен на C31-baseline (`0e5f86b`): **62 теста / 77 прогонов / 67 уникальных hex**, 77/77 PASS, **707/962, 85.8847, 138/117, 85.80%**, L2 **62/62**, imem **372/372**, dmem **372/372**, ISA 56/56, X **69/69** (+L1 130/0), matrix **52/52** (CFG-01/02/09/12 62/62, **CFG-13 30/30**), CG-09 13/13 (31/34), codecov **118/118** (fixed-RTL+C31 totals: BPU 95.45/95.24/92.86/50.16, IFU 94.57/93.79/90.35/74.73, EXU 91.21/88.00/82.11/76.83, scope 93.39/91.99/87.12/64.99), formal PASSED, M5 fixed-RTL PASS. Минимальный 56/71 и pre-C31 full 59/74 (`integrated_full.patch`/`INTEGRATED.md`) — historical.
+
+**Pre-C31 historical (`INTEGRATED.md`):** `integrated_full.patch` 59/74, L2 59/59, imem 354/354, X 66/66, CFG-13 27/27, codecov 115/115. M5: `lfsr` 52091→51598, `mix` 26560→26049, **`stress` 356361→352611**, P01–P05 agg −20.32→−20.67%, +stress −23.98→−24.60%, IPC 0.775/0.825, MPKI/accuracy неизменны. Минимальный вариант 56/71 (без SMC-регрессий) даёт то же покрытие, но оставляет D-02 fix A без default SMC-регрессии; рекомендуется full 59-test пакет.
 
 ## Рекомендация owner
 
-Принимать **full integrated package** (`integrated_full.patch`): **59 тестов / 74 прогона /
+Принимать **full integrated package на C31-baseline** (`integrated_c31.patch`): **62 теста / 77 прогонов /
 707/962 / 85.8847 / 138/117 / 85.80%**, без новых waivers; M5 fixed-RTL PASS (`lfsr` 51598,
 `mix` 26049, `stress` 352611; P01–P05 −20.67%, +stress −24.60%); `performance.md` §4a
 добавлен, при принятии заменить §4/claims; полный sign-off re-run (L2/imem/dmem/ISA/core/X/
 formal/codecov/config/coverage) обязателен. Минимальный 56/71 (без SMC-регрессий) — то же
-покрытие; full 59 предпочтителен (default SMC-регрессия для D-02 fix A). Альтернативы: D-02 B
+покрытие; full 62 (C31-baseline) предпочтителен (default SMC-регрессия для D-02 fix A). Альтернативы: D-02 B
 (EXU target compare, закрывает и FV-016), D-01/D-02 waiver/scope decision.

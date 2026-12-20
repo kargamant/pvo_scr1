@@ -4,7 +4,8 @@
 > 56/71 / full 59/74) are **historical relative to the pre-C31 55-test baseline** and are
 > kept unchanged. The C31-integrated baseline is now 58 tests / 72 runs (55 + 3 IRQ);
 > applying the combined/recovery/full packages on top of it gives 58+4=62 tests etc.
-> (**not re-run**). See `C31INT_REPORT.md` and `INTEGRATED.md`.
+> **Full package on C31-baseline re-validated (62 tests / 77 runs, `integrated_c31.patch`,
+> `INTEGRATED_C31.md`); 59/74 — historical pre-C31.** See `C31INT_REPORT.md` and `INTEGRATED_C31.md`.
 
 
 Источник: worktree `/home/toast/pvo_rec` (HEAD `4002a83` + combined D-01+D-02 fix A, uncommitted);
@@ -53,20 +54,21 @@
 Принимать **combined RTL (D-01 + D-02 fix A) + `bpu_steer_rvc_misfetch` + special
 `bpu_overlap_rvi_imemwait0`** (+ опционально 3 SMC-регрессии `bpu_smc_btb*`):
 **56 тестов / 71 прогон / 707/962 / 85.8847 / 138 waivers / 117 remaining / 85.80%**, без
-новых waivers. С 3 SMC-регрессиями — full integrated **59 тестов / 74 прогона / 64 hex /
-707/962 / 85.8847 / 138/117 / 85.80%** (проверен end-to-end, `INTEGRATED.md`). M5 fixed-RTL PASS
+новых waivers. С 3 SMC-регрессиями на C31-baseline — full integrated **62 теста / 77 прогонов / 67 hex /
+707/962 / 85.8847 / 138/117 / 85.80%** (проверен end-to-end, `INTEGRATED_C31.md`; pre-C31
+59/74 — historical `INTEGRATED.md`). M5 fixed-RTL PASS
 (`lfsr` 51598, `mix` 26049, `stress` 352611; P01–P05 −20.67%, +stress −24.60%); `performance.md`
 §4a добавлен, при принятии D-01 заменить §4/claims; полный sign-off re-run (L2/imem/dmem/ISA/core/
 X/formal/codecov/config/coverage) обязателен.
 
 ## Полный интегрированный пакет
 
-`integrated_full.patch` (+3 SMC-регрессии) проверен end-to-end: **59 тестов / 74 прогона / 64 уникальных hex**, 74/74 PASS, **707/962, 85.8847, 138/117, 85.80%**, L2 59/59, imem 354/354, dmem 354/354, X 66/66, matrix 52/52 (CFG-13 27/27), CG-09 13/13 (31/34), codecov 115/115, formal PASSED, M5 fixed-RTL PASS (`INTEGRATED.md`).
+`integrated_c31.patch` (+3 SMC-регрессии на C31-baseline `0e5f86b`) проверен end-to-end: **62 теста / 77 прогонов / 67 уникальных hex**, 77/77 PASS, **707/962, 85.8847, 138/117, 85.80%**, L2 62/62, imem 372/372, dmem 372/372, ISA 56/56, X 69/69 (+L1 130/0), matrix 52/52 (CFG-01/02/09/12 62/62, CFG-13 30/30), CG-09 13/13 (31/34), codecov 118/118, formal PASSED, M5 fixed-RTL PASS (`INTEGRATED_C31.md`). **Pre-C31 historical (`INTEGRATED.md`):** `integrated_full.patch` 59/74, L2 59/59, imem 354/354, X 66/66, CFG-13 27/27, codecov 115/115.
 
 ## Не проверено
 
 В минимальном 56-тест/71-прогон варианте полный X4 63/66, config matrix/codecov на 56 тестах,
-dmem 6×56 отдельно не перезапускались (для full integrated 59/74 всё проверено: X 66/66, matrix
-52/52, codecov 115/115, dmem 354/354); `-a` stress/off-union, синтез/area/timing, формальная
+dmem 6×56 отдельно не перезапускались (для full integrated на C31-baseline 62/77 всё проверено: X 69/69, matrix
+52/52, codecov 118/118, dmem 372/372, imem 372/372); `-a` stress/off-union, синтез/area/timing, формальная
 динамика flush-пути; pre-C31 baseline был 55 тестов / 69 прогонов / 707/962 / 138/117,
 текущий main — C31-integrated 58/72 (proposal/test D-01/D-02 не интегрированы).

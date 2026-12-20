@@ -7,8 +7,9 @@
 > тестов / 72 прогона); IRQ-сценарии F-019 теперь проверяются симуляционно (ISS lock-step /
 > core UVM / X4), формальный IRQ-нюанс (retire + `take_irq`) остаётся bounded, см. ниже.
 > Исторические числа fix A / combined / full integrated в этом отчёте — pre-C31 baseline 55
-> тестов; на C31-baseline full integrated ожидается 62 теста / 77 прогонов (не
-> перезапускалось).
+> тестов; на C31-baseline full integrated **проверен** (`integrated_c31.patch`): 62 теста / 77
+> прогонов, formal re-run **PASSED** (leaf 59 covers/4/4, EXU d4 32/32 + 7/7, IFU d8 17/17 +
+> 2/2), см. `INTEGRATED_C31.md` §3.8.
 
 **Статус:** частичное закрытие M4 (без overclaim). Доказаны (unbounded) листовые свойства
 BHT, BTB, IBTB, RAS на малых конфигурациях; RAS дополнительно доказан unbounded на

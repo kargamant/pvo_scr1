@@ -1,5 +1,12 @@
 # M6: Code Coverage (Verilator 5.055)
 
+> **Full integrated owner package on C31-baseline (`integrated_c31.patch`, `INTEGRATED_C31.md` §3.7):**
+> **118/118 L2 PASS** (62 BPU + 56 ISA), fixed-RTL+C31 totals: BPU line/branch/expr/toggle
+> **95.45/95.24/92.86/50.16**, IFU **94.57/93.79/90.35/74.73**, EXU **91.21/88.00/82.11/76.83**,
+> scope **93.39/91.99/87.12/64.99**; RTL +23/+28/+25/+283 vs C31-baseline; §5.3 targets не met,
+> FSM/MC-DC нет. Валидировано на `0e5f86b` + `integrated_c31.patch`; main baseline без пакета —
+> 114/114 (см. ниже).
+
 **Scope:** plan §5.3 / §12.1 M6 code coverage (line, branch, condition/expression,
 toggle, FSM) for BPU predictor blocks + IFU/EXU predictor integration paths.
 **Status:** flow implemented and executed on the **current 114-test L2 set (58 BPU + 56

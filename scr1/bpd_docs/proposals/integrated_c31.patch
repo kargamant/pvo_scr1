@@ -1,0 +1,1040 @@
+diff --git a/scr1/bpd_docs/formal/fv_btb.sv b/scr1/bpd_docs/formal/fv_btb.sv
+index 728757f..5d4a227 100644
+--- a/scr1/bpd_docs/formal/fv_btb.sv
++++ b/scr1/bpd_docs/formal/fv_btb.sv
+@@ -11,6 +11,7 @@ module fv_btb #(
+ 
+     logic                       clk;
+     logic                       rst_n;
++    logic                       btb_flush_i;   // D-02/OI-13 port; tied 0 in leaf proofs
+     logic [XLEN-1:0]      query_pc_i;
+     logic                       hit_o;
+     logic [XLEN-1:0]      target_o;
+@@ -40,6 +41,7 @@ module fv_btb #(
+     ) dut (
+         .clk              (clk           ),
+         .rst_n            (rst_n         ),
++        .btb_flush_i      (btb_flush_i   ),
+         .btb_query_pc_i   (query_pc_i    ),
+         .btb_hit_o        (hit_o         ),
+         .btb_target_o     (target_o      ),
+@@ -55,6 +57,10 @@ module fv_btb #(
+         .btb_upd_rvclo_i  (upd_rvclo_i   )
+     );
+ 
++    // D-02/OI-13: the flush/invalidate input is tied off in the leaf proof
++    // (the new flush behaviour is exercised by the SMC L2/core tests).
++    assign btb_flush_i = 1'b0;
++
+     // ------------------------------------------------------------------
+     // Independent reference model
+     // ------------------------------------------------------------------
+diff --git a/scr1/bpd_docs/formal/fv_exu.sv b/scr1/bpd_docs/formal/fv_exu.sv
+index 434e6c9..569775f 100644
+--- a/scr1/bpd_docs/formal/fv_exu.sv
++++ b/scr1/bpd_docs/formal/fv_exu.sv
+@@ -146,6 +146,7 @@ module fv_exu;
+     logic                      exu_btb_upd_vd;
+     logic [`SCR1_XLEN-1:0]     exu_btb_upd_pc, exu_btb_upd_target;
+     logic                      exu_btb_upd_safe, exu_btb_upd_is_cond, exu_btb_upd_rvclo;
++    logic                      exu_fencei;          // D-02/OI-13 BTB invalidate request
+ 
+     logic                      ifu_ibtb_vd;
+     logic [`SCR1_XLEN-1:0]     ifu_ibtb_target;
+@@ -262,6 +263,7 @@ module fv_exu;
+         .exu2ifu_bp_btb_upd_safe_o    (exu_btb_upd_safe),
+         .exu2ifu_bp_btb_upd_is_cond_o (exu_btb_upd_is_cond),
+         .exu2ifu_bp_btb_upd_rvclo_o   (exu_btb_upd_rvclo),
++        .exu2ifu_fencei_o             (exu_fencei),
+         .ifu2exu_bp_ibtb_vd_i         (ifu_ibtb_vd),
+         .ifu2exu_bp_ibtb_target_i     (ifu_ibtb_target),
+         .exu2ifu_bp_ibtb_upd_vd_o     (exu_ibtb_upd_vd),
+@@ -275,6 +277,7 @@ module fv_exu;
+     ) u_btb (
+         .clk               (clk),
+         .rst_n             (rst_n),
++        .btb_flush_i       (1'b0),   // D-02/OI-13 leaf state proof: flush behaviour is SMC-tested
+         .btb_query_pc_i    (exu_pc_curr),
+         .btb_hit_o         (btb_hit),
+         .btb_target_o      (btb_target),
+@@ -786,6 +789,9 @@ module fv_exu;
+             assert (!exu_csr_take_irq || exu_pc_new_req);
+             assert (!(exu_csr_mret_instr && !csr_mstatus_mie_up) || exu_pc_new_req);
+             assert (!redirect_fencei || exu_pc_new_req);
++            // D-02/OI-13: the BTB invalidate request is exactly the FENCE.I retire
++            // event that raises the FENCE.I redirect in the same cycle.
++            assert (exu_fencei == (probe_queue_vd && probe_queue.fencei_req));
+             assert (!redirect_wfi || exu_pc_new_req);
+ 
+             // Redirect target mux priority, mirroring scr1_pipe_exu.sv:
+diff --git a/scr1/bpd_docs/formal/fv_ifu.sv b/scr1/bpd_docs/formal/fv_ifu.sv
+index f8a367e..6f78afe 100644
+--- a/scr1/bpd_docs/formal/fv_ifu.sv
++++ b/scr1/bpd_docs/formal/fv_ifu.sv
+@@ -145,6 +145,7 @@ module fv_ifu;
+         .exu2ifu_bp_btb_upd_safe_i    (exu2ifu_bp_btb_upd_safe_i),
+         .exu2ifu_bp_btb_upd_is_cond_i (exu2ifu_bp_btb_upd_is_cond_i),
+         .exu2ifu_bp_btb_upd_rvclo_i   (exu2ifu_bp_btb_upd_rvclo_i),
++        .exu2ifu_fencei_i             (1'b0),   // D-02/OI-13: flush path is SMC-tested, not in this integration proof
+         .ifu2exu_bp_ibtb_vd_o         (ifu2exu_bp_ibtb_vd_o),
+         .ifu2exu_bp_ibtb_target_o     (ifu2exu_bp_ibtb_target_o),
+         .exu2ifu_bp_ibtb_upd_vd_i     (exu2ifu_bp_ibtb_upd_vd_i),
+@@ -455,7 +456,8 @@ module fv_ifu;
+     always @(posedge clk) begin
+         if (past_valid && rst_n) begin
+             assert (!probe_btb_steer_req || (probe_btb_hit_fetch
+-                    && (probe_btb_safe_fetch || (probe_btb_rvclo_fetch && !probe_entered_high_ff))
++                    && ((probe_btb_safe_fetch || probe_btb_rvclo_fetch)
++                        && !probe_entered_high_ff)
+                     && probe_btb_dir_ok && probe_imem_handshake_done && probe_ifu_fsm_fetch
+                     && !probe_pc_new_req_i2 && !probe_straddle_pend_ff));
+             assert (!probe_btb_steer_req || !exu2ifu_pc_new_req_i);
+@@ -506,6 +508,8 @@ module fv_ifu;
+                     && probe_ifu_fsm_fetch && !probe_pc_new_req_i2 && !probe_straddle_pend_ff));
+             // rvclo gate: never steer the high-half entry of a word
+             assert (!(probe_btb_steer_req && probe_btb_rvclo_fetch) || !probe_entered_high_ff);
++            // D-01/OI-11 / A-037: safe-class steer is suppressed on high-half entry too
++            assert (!(probe_btb_steer_req && probe_btb_safe_fetch) || !probe_entered_high_ff);
+             assert (!(probe_btb_steer_req && probe_btb_rvclo_fetch) || (probe_btb_hit_fetch
+                     && probe_btb_dir_ok && probe_imem_handshake_done && probe_ifu_fsm_fetch
+                     && !exu2ifu_pc_new_req_i));
+diff --git a/scr1/sim/run_x4.sh b/scr1/sim/run_x4.sh
+index 7ba6e99..ee5cdde 100755
+--- a/scr1/sim/run_x4.sh
++++ b/scr1/sim/run_x4.sh
+@@ -4,7 +4,7 @@
+ # Scope: xsim 2023.2 (4-state by default) runs for
+ #   * L1 : standalone leaf-block X-injection bench tb_bp_x_leaf
+ #          (scr1/tb/uvm/bp/bp_x_leaf_tb.sv + existing bp_assertions BPU-A-001..011,019,031,032)
+-#   * core ALL-ON (CFG-01/CFG-14 all-on): the 61-run core UVM set (51 plain + 10 special runs,
++#   * core ALL-ON (CFG-01/CFG-14 all-on): the 69-run core UVM set (58 plain + 11 special runs,
+ #          every scr1/build/bpu_tests/*.hex except bpu_stress, which does not fit the core UVM
+ #          500 us timeout and is excluded by run_cov.sh as well).  The core build is made from
+ #          a /tmp copy of tb_top.sv with scr1/tb/uvm/bp/x4_core_hook.svh inserted before the
+@@ -29,7 +29,7 @@
+ #   Default: all, build only if missing (use --build to force), --inject on, jobs=4,
+ #            out-base=/tmp/x4 -> core build /tmp/x4/uvm, L1 build /tmp/x4/l1,
+ #            logs /tmp/x4/logs, summary /tmp/x4/summary.txt.
+-#   --tests : explicit core test list (overrides the 61-run default; "name:ARG,ARG" runs
++#   --tests : explicit core test list (overrides the 69-run default; "name:ARG,ARG" runs
+ #             that hex with extra plusargs; bpu_stress is only allowed explicitly/--include-stress).
+ #   --reuse : reuse an existing core build in <out-base>/uvm without rebuilding (build
+ #             stamp must match the current verification commit or ALLOW_COMMIT_MISMATCH=1).
+@@ -247,7 +247,7 @@ run_core_one() {
+     cp run.log "$log" 2>/dev/null || true
+ }
+ 
+-# Default core run list: 61 runs = 51 plain + 10 special (all scr1/build/bpu_tests/*.hex
++# Default core run list: 69 runs = 58 plain + 11 special (all scr1/build/bpu_tests/*.hex
+ # except bpu_stress; no benchmark/imem-wait coverage specials).
+ build_default_list() {
+     local specials=(
+@@ -261,6 +261,7 @@ build_default_list() {
+         "bpu_trap_store_misalign bpu_trap_store_misalign SB_ALLOW_DUT_TRAP"
+         "bpu_late_trained bpu_fencei LATE_RESET_AT_END"
+         "bpu_late_steered bpu_safe LATE_RESET_AT_END"
++        "bpu_overlap_rvi_imemwait0 bpu_overlap_rvi IMEM_STALL=00000000"
+     )
+     local special_only=" bpu_trap_misalign_t2 bpu_trap_misalign_other bpu_trap_store_misalign "
+     local s t; local -a plan=()
+diff --git a/scr1/sim/tests/bpu/bpu_smc_btb.S b/scr1/sim/tests/bpu/bpu_smc_btb.S
+new file mode 100644
+index 0000000..928266f
+--- /dev/null
++++ b/scr1/sim/tests/bpu/bpu_smc_btb.S
+@@ -0,0 +1,62 @@
++// bpu_smc_btb.S - D-02 minimal repro: stale BTB target after self-modifying
++// code + FENCE.I (direct RVI JAL at a word-aligned PC).
++//
++// Layout: W=0x2000 initially holds "jal x0, OLD(0x2240)".  It is executed once
++// (after a jalr, first fetch steer gated) so the BTB records word 0x2000 with
++// target=OLD, safe=1, is_cond=0.  Then the program stores a new word at W:
++// "jal x0, NEW(0x2340)", executes FENCE.I, and reaches W sequentially through
++// the NOP at 0x1FFC (pc_new_req=0 on the fetch handshake).
++//
++// The stale BTB entry steers the fetch after W to OLD, while the new JAL at
++// the head is a direct jump that the static predictor calls taken; EXU computes
++// target=NEW but has no target-compare/mispredict for direct jumps, so it does
++// not redirect.  DUT therefore runs OLD (a0=1), while the ISS runs NEW (a0=0).
++// Architectural expectation: NEW.
++// Self-check: a0==0 at SIM_EXIT; OLD marks a0=1/0xBAD on the stale path.
++#include "riscv_macros.h"
++
++    .option norvc
++    .text
++    .globl main
++main:
++    li   s1, 0
++    li   s0, 0
++    li   t0, 0x2000
++    jr   t0                       // train old JAL at W -> OLD -> after_train
++
++after_train:
++    la   t1, new_word
++    lw   t2, 0(t1)
++    li   t3, 0x2000
++    sw   t2, 0(t3)                // self-modify W: new JAL -> NEW
++    fence.i
++    li   t1, 0x1FFC               // sequential prefix before W
++    jr   t1
++
++    .section .pre,"ax"
++    nop                           // 0x1FFC
++
++    .section .oldcode,"ax"
++old_word:                         // 0x2000: old direct JAL -> OLD
++    jal  x0, old_entry
++
++    .section .old,"ax"
++old_entry:                        // 0x2240
++    beq  s1, x0, 1f
++    li   a0, 1                    // stale-path marker
++    li   s0, 0xBAD
++    j    SIM_EXIT
++1:
++    li   s1, 1
++    la   t1, after_train
++    jr   t1
++
++    .section .new,"ax"
++new_entry:                        // 0x2340: architectural target
++    li   a0, 7
++    addi a0, a0, -7               // skipped if DUT starts at 0x2344 -> a0=-7
++    j    SIM_EXIT
++
++    .section .newcode,"ax"
++new_word:                         // copied to W: jal x0, NEW (offset 0x340)
++    jal  x0, . + 0x340
+diff --git a/scr1/sim/tests/bpu/bpu_smc_btb.ld b/scr1/sim/tests/bpu/bpu_smc_btb.ld
+new file mode 100644
+index 0000000..8798376
+--- /dev/null
++++ b/scr1/sim/tests/bpu/bpu_smc_btb.ld
+@@ -0,0 +1,44 @@
++/* bpu_smc_btb.ld: pre 0x1FFC; W (old/new JAL) 0x2000; OLD 0x2240; NEW 0x2340;
++ * new_word template 0x2400. */
++OUTPUT_ARCH( "riscv" )
++ENTRY(_start)
++MEMORY { RAM (rwx) : ORIGIN = 0x0, LENGTH = 1M }
++STACK_SIZE = 1024;
++CL_SIZE = 32;
++SECTIONS {
++  .text.init 0 : {
++    FILL(0);
++    . = 0x100 - 12;
++    SIM_EXIT = .;
++    LONG(0x13);
++    SIM_STOP = .;
++    LONG(0x6F);
++    LONG(-1);
++    . = 0x100;
++    PROVIDE(__TEXT_START__ = .);
++    *(.text.init)
++  } >RAM
++  .text : {
++    *crt.o(.text .text.*)
++    *(.text .text.*)
++    *(sc_test_section)
++    . = ALIGN(CL_SIZE);
++    PROVIDE(__TEXT_END__ = .);
++  } >RAM
++  .pre     0x1FFC : { *(.pre) } >RAM
++  .oldcode 0x2000 : { *(.oldcode) } >RAM
++  .old     0x2240 : { *(.old) } >RAM
++  .new     0x2340 : { *(.new) } >RAM
++  .newcode 0x2400 : { *(.newcode) } >RAM
++  .data : { *(.data .data.*)  . = ALIGN(CL_SIZE); } >RAM
++  .sdata : {
++    __global_pointer$ = . + 0x800;
++    *(.srodata.cst16) *(.srodata.cst8) *(.srodata.cst4) *(.srodata.cst2) *(.srodata*)
++    *(.sdata .sdata.*) *(.gnu.linkonce.s.*)
++    . = ALIGN(CL_SIZE);
++  } >RAM
++  .sbss : { *(.sbss .sbss.*) *(.gnu.linkonce.sb.*) *(.scommon) } >RAM
++  .bss : { PROVIDE(__BSS_START__ = .); *(.bss .bss.*) . = ALIGN(CL_SIZE); PROVIDE(__BSS_END__ = .); } >RAM
++  PROVIDE(__C_STACK_TOP__ = 0x10000);
++  .stack 0x10000 (NOLOAD) : { . = . + STACK_SIZE; } >RAM
++}
+diff --git a/scr1/sim/tests/bpu/bpu_smc_btb_cond.S b/scr1/sim/tests/bpu/bpu_smc_btb_cond.S
+new file mode 100644
+index 0000000..4a1b52c
+--- /dev/null
++++ b/scr1/sim/tests/bpu/bpu_smc_btb_cond.S
+@@ -0,0 +1,63 @@
++// bpu_smc_btb_cond.S - D-02 variant: stale BTB target for a taken conditional
++// branch after self-modifying code + FENCE.I (target changed).
++//
++// Layout: W=0x2000 initially holds "jal x0, OLD(0x2240)".  It is executed once
++// (after a jalr, first fetch steer gated) so the BTB records word 0x2000 with
++// target=OLD, safe=1, is_cond=0.  Then the program stores a new word at W:
++// "jal x0, NEW(0x2340)", executes FENCE.I, and reaches W sequentially through
++// the NOP at 0x1FFC (pc_new_req=0 on the fetch handshake).
++//
++// The stale BTB entry steers the fetch after W to OLD, while the new JAL at
++// the head is a direct jump that the static predictor calls taken; EXU computes
++// target=NEW but has no target-compare/mispredict for direct jumps, so it does
++// not redirect.  DUT therefore runs OLD (a0=1), while the ISS runs NEW (a0=0).
++// Architectural expectation: NEW.
++// Self-check: a0==0 at SIM_EXIT; OLD marks a0=1/0xBAD on the stale path.
++#include "riscv_macros.h"
++
++    .option norvc
++    .text
++    .globl main
++main:
++    li   s1, 0
++    li   s0, 0                    // s0==0 makes beq s0,x0 taken
++    li   t0, 0x2000
++    jr   t0                       // train old JAL at W -> OLD -> after_train
++
++after_train:
++    la   t1, new_word
++    lw   t2, 0(t1)
++    li   t3, 0x2000
++    sw   t2, 0(t3)                // self-modify W: new JAL -> NEW
++    fence.i
++    li   t1, 0x1FFC               // sequential prefix before W
++    jr   t1
++
++    .section .pre,"ax"
++    nop                           // 0x1FFC
++
++    .section .oldcode,"ax"
++    .option norvc
++old_word:                         // 0x2000: old taken RVI beq -> OLD (s0==0)
++    .word 0x24040063               // beq s0, x0, +0x240 (old_entry)
++
++    .section .old,"ax"
++old_entry:                        // 0x2240
++    beq  s1, x0, 1f
++    li   a0, 1                    // stale-path marker
++    li   s0, 0xBAD
++    j    SIM_EXIT
++1:
++    li   s1, 1
++    la   t1, after_train
++    jr   t1
++
++    .section .new,"ax"
++new_entry:                        // 0x2340: architectural target
++    li   a0, 7
++    addi a0, a0, -7               // skipped if DUT starts at 0x2344 -> a0=-7
++    j    SIM_EXIT
++
++    .section .newcode,"ax"
++new_word:                         // copied to W: beq s0,x0, NEW (offset 0x340)
++    beq  s0, x0, . + 0x340
+diff --git a/scr1/sim/tests/bpu/bpu_smc_btb_cond.ld b/scr1/sim/tests/bpu/bpu_smc_btb_cond.ld
+new file mode 100644
+index 0000000..0497152
+--- /dev/null
++++ b/scr1/sim/tests/bpu/bpu_smc_btb_cond.ld
+@@ -0,0 +1,44 @@
++/* bpu_smc_btb_cond.ld: pre 0x1FFC; W (old/new beq) 0x2000; OLD 0x2240; NEW 0x2340;
++ * new_word template 0x2400. */
++OUTPUT_ARCH( "riscv" )
++ENTRY(_start)
++MEMORY { RAM (rwx) : ORIGIN = 0x0, LENGTH = 1M }
++STACK_SIZE = 1024;
++CL_SIZE = 32;
++SECTIONS {
++  .text.init 0 : {
++    FILL(0);
++    . = 0x100 - 12;
++    SIM_EXIT = .;
++    LONG(0x13);
++    SIM_STOP = .;
++    LONG(0x6F);
++    LONG(-1);
++    . = 0x100;
++    PROVIDE(__TEXT_START__ = .);
++    *(.text.init)
++  } >RAM
++  .text : {
++    *crt.o(.text .text.*)
++    *(.text .text.*)
++    *(sc_test_section)
++    . = ALIGN(CL_SIZE);
++    PROVIDE(__TEXT_END__ = .);
++  } >RAM
++  .pre     0x1FFC : { *(.pre) } >RAM
++  .oldcode 0x2000 : { *(.oldcode) } >RAM
++  .old     0x2240 : { *(.old) } >RAM
++  .new     0x2340 : { *(.new) } >RAM
++  .newcode 0x2400 : { *(.newcode) } >RAM
++  .data : { *(.data .data.*)  . = ALIGN(CL_SIZE); } >RAM
++  .sdata : {
++    __global_pointer$ = . + 0x800;
++    *(.srodata.cst16) *(.srodata.cst8) *(.srodata.cst4) *(.srodata.cst2) *(.srodata*)
++    *(.sdata .sdata.*) *(.gnu.linkonce.s.*)
++    . = ALIGN(CL_SIZE);
++  } >RAM
++  .sbss : { *(.sbss .sbss.*) *(.gnu.linkonce.sb.*) *(.scommon) } >RAM
++  .bss : { PROVIDE(__BSS_START__ = .); *(.bss .bss.*) . = ALIGN(CL_SIZE); PROVIDE(__BSS_END__ = .); } >RAM
++  PROVIDE(__C_STACK_TOP__ = 0x10000);
++  .stack 0x10000 (NOLOAD) : { . = . + STACK_SIZE; } >RAM
++}
+diff --git a/scr1/sim/tests/bpu/bpu_smc_btb_rvclo.S b/scr1/sim/tests/bpu/bpu_smc_btb_rvclo.S
+new file mode 100644
+index 0000000..92223d9
+--- /dev/null
++++ b/scr1/sim/tests/bpu/bpu_smc_btb_rvclo.S
+@@ -0,0 +1,47 @@
++// bpu_smc_btb_rvclo.S - D-02 variant: stale BTB target for a direct RVC c.j in
++// the low half after self-modifying code + FENCE.I (target changed).
++// BTB entry trained rvclo=1 (unsafe, Phase-1 steerable) with old target OLD;
++// stale fetch steer sends execution to OLD while the new c.j computes NEW.
++#include "riscv_macros.h"
++    .option norvc
++    .text
++    .globl main
++main:
++    li   s1, 0
++    li   t0, 0x2000
++    jr   t0                       // train old c.j at W -> OLD -> after_train
++after_train:
++    la   t1, new_word
++    lw   t2, 0(t1)
++    li   t3, 0x2000
++    sw   t2, 0(t3)                // self-modify W: new c.j -> NEW
++    fence.i
++    li   t1, 0x1FFC
++    jr   t1
++    .section .pre,"ax"
++    nop                           // 0x1FFC
++    .section .oldcode,"ax"
++    .option rvc
++old_word:                         // 0x2000: c.j +0x240 (OLD) | c.nop
++    .half 0xa481                  // c.j +0x240 (RVC low-half branch, taken)
++    c.nop
++    .section .old,"ax"
++    .option norvc
++old_entry:                        // 0x2240
++    beq  s1, x0, 1f
++    li   a0, 1
++    j    SIM_EXIT
++1:
++    li   s1, 1
++    la   t1, after_train
++    jr   t1
++    .section .new,"ax"
++new_entry:                        // 0x2340
++    li   a0, 7
++    addi a0, a0, -7
++    j    SIM_EXIT
++    .section .newcode,"ax"
++    .option rvc
++new_word:                         // copied to W: c.j NEW (offset 0x340) | c.nop
++    c.j  . + 0x340
++    c.nop
+diff --git a/scr1/sim/tests/bpu/bpu_smc_btb_rvclo.ld b/scr1/sim/tests/bpu/bpu_smc_btb_rvclo.ld
+new file mode 100644
+index 0000000..83d8905
+--- /dev/null
++++ b/scr1/sim/tests/bpu/bpu_smc_btb_rvclo.ld
+@@ -0,0 +1,44 @@
++/* bpu_smc_btb_rvclo.ld: pre 0x1FFC; W (old/new c.j) 0x2000; OLD 0x2240; NEW 0x2340;
++ * new_word template 0x2400. */
++OUTPUT_ARCH( "riscv" )
++ENTRY(_start)
++MEMORY { RAM (rwx) : ORIGIN = 0x0, LENGTH = 1M }
++STACK_SIZE = 1024;
++CL_SIZE = 32;
++SECTIONS {
++  .text.init 0 : {
++    FILL(0);
++    . = 0x100 - 12;
++    SIM_EXIT = .;
++    LONG(0x13);
++    SIM_STOP = .;
++    LONG(0x6F);
++    LONG(-1);
++    . = 0x100;
++    PROVIDE(__TEXT_START__ = .);
++    *(.text.init)
++  } >RAM
++  .text : {
++    *crt.o(.text .text.*)
++    *(.text .text.*)
++    *(sc_test_section)
++    . = ALIGN(CL_SIZE);
++    PROVIDE(__TEXT_END__ = .);
++  } >RAM
++  .pre     0x1FFC : { *(.pre) } >RAM
++  .oldcode 0x2000 : { *(.oldcode) } >RAM
++  .old     0x2240 : { *(.old) } >RAM
++  .new     0x2340 : { *(.new) } >RAM
++  .newcode 0x2400 : { *(.newcode) } >RAM
++  .data : { *(.data .data.*)  . = ALIGN(CL_SIZE); } >RAM
++  .sdata : {
++    __global_pointer$ = . + 0x800;
++    *(.srodata.cst16) *(.srodata.cst8) *(.srodata.cst4) *(.srodata.cst2) *(.srodata*)
++    *(.sdata .sdata.*) *(.gnu.linkonce.s.*)
++    . = ALIGN(CL_SIZE);
++  } >RAM
++  .sbss : { *(.sbss .sbss.*) *(.gnu.linkonce.sb.*) *(.scommon) } >RAM
++  .bss : { PROVIDE(__BSS_START__ = .); *(.bss .bss.*) . = ALIGN(CL_SIZE); PROVIDE(__BSS_END__ = .); } >RAM
++  PROVIDE(__C_STACK_TOP__ = 0x10000);
++  .stack 0x10000 (NOLOAD) : { . = . + STACK_SIZE; } >RAM
++}
+diff --git a/scr1/sim/tests/bpu/bpu_steer_rvc_misfetch.S b/scr1/sim/tests/bpu/bpu_steer_rvc_misfetch.S
+new file mode 100644
+index 0000000..9b033c3
+--- /dev/null
++++ b/scr1/sim/tests/bpu/bpu_steer_rvc_misfetch.S
+@@ -0,0 +1,60 @@
++// bpu_steer_rvc_misfetch.S - legal D-01 directed test for CG-02
++// x_head_class_action cond_rvc|steer_misfetch and CG-06 x_reason_pcoff
++// steer_misfetch|p2 (same event: head_pc = 0x2002, RVC-high cond branch).
++//
++// Mechanism (all under the fixed D-01 contract: safe steer only when the
++// fetched word is entered at its LOW half, entered_high=0):
++//   0x1FFC word = c.nop (0x1FFC) | low16 of a 32-bit LUI at 0x1FFE (0x0037)
++//   0x2000 word = 0xE00900E3
++//        low half  T = RVI beq s2,x0,-512   (safe class: RVI at pc[1]=0)
++//        high half A = RVC c.bnez s0,+2      (cond_rvc head, pc[1]=1 -> p2)
++//   0x1FFE instruction = {word2000.lo=0x00E3, word1FFC.hi=0x0037} = 0x00E30037
++//        = LUI x0, 0x00E30 (harmless, consumes 4 bytes across the word
++//        boundary), so after 0x1FFE the next head is 0x2002 even though the
++//        fetch of word 0x2000 was entered at its LOW half (sequential after
++//        0x1FFC).  This replaces the D-01-buggy high-half entry used by the
++//        old bpu_misfetch test.
++//   Training pass: jump to 0x2000 with s2=0 -> T taken to 0x1E00; trains the
++//        BTB entry for word 0x2000 as safe=1, is_cond=1, stored bht_index =
++//        (0x2000)[10:1] = 0, target=0x1E00, and BHT[0]=taken.
++//   0x1E00 trampoline JAL x0,0x1FFC -> sequential fetch of 0x1FFC then 0x2000
++//        (pc_new_req_i2=0, entered_high=0): BTB hit, fetch-side BHT read is
++//        stored index 0 (taken) -> safe steer fires and marks word 0x2000
++//        steered.  Head 0x1FFC (c.nop) then 0x1FFE (LUI, +4) then 0x2002.
++//   A at 0x2002: q_steered_head=1, ends_on_word=1 (RVC high), head-side BHT
++//        index = (0x2002)[10:1] = 1 (untrained, BTFN forward = not-taken),
++//        s0=0 (A architecturally not-taken, target +2 = fall-through 0x2004):
++//        bp_steer_misfetch=1 redirects to sequence 0x2004 = correct path.
++//        Event: CG-02 cond_rvc x steer_misfetch, CG-06 steer_misfetch x p2.
++// Self-check: a0 == 0 via ret.
++#include "riscv_macros.h"
++
++    .option norvc
++    .text
++    .globl main
++main:
++    li   s0, 0                   // A (c.bnez s0,+2) is not-taken
++    li   s2, 0                   // T (beq s2,x0,-512) is taken during training
++    li   t0, 0x2000
++    jalr x0, t0, 0               // enter T at 0x2000 (low half) to train BTB/BHT
++    li   a0, 1                   // must never be reached
++    j    SIM_EXIT
++
++    .section .tramp, "ax"
++    .org 0
++tramp:                           // 0x1E00 = T target: JAL x0, 0x1FFC (0x1FC)
++    .word 0x1FC0006F
++
++    .section .pre, "ax"
++    .org 0
++    .word 0x00370001             // 0x1FFC: c.nop ; 0x1FFE: low16 of LUI
++
++    .section .ov, "ax"
++    .org 0
++    .word 0xE00900E3             // 0x2000: T = beq s2,x0,-512 ; 0x2002: A = c.bnez s0,+2
++
++    .section .post, "ax"
++    .org 0
++post_entry:                      // 0x2004: correct sequential/fall-through path
++    li   a0, 0
++    ret
+diff --git a/scr1/sim/tests/bpu/bpu_steer_rvc_misfetch.ld b/scr1/sim/tests/bpu/bpu_steer_rvc_misfetch.ld
+new file mode 100644
+index 0000000..87fd84a
+--- /dev/null
++++ b/scr1/sim/tests/bpu/bpu_steer_rvc_misfetch.ld
+@@ -0,0 +1,43 @@
++/* bpu_steer_rvc_misfetch.ld - trampoline 0x1E00, pre 0x1FFC, overlap word
++ * 0x2000 (T RVI-low / A RVC-high), continuation 0x2004. */
++OUTPUT_ARCH( "riscv" )
++ENTRY(_start)
++MEMORY { RAM (rwx) : ORIGIN = 0x0, LENGTH = 1M }
++STACK_SIZE = 1024;
++CL_SIZE = 32;
++SECTIONS {
++  .text.init 0 : {
++    FILL(0);
++    . = 0x100 - 12;
++    SIM_EXIT = .;
++    LONG(0x13);
++    SIM_STOP = .;
++    LONG(0x6F);
++    LONG(-1);
++    . = 0x100;
++    PROVIDE(__TEXT_START__ = .);
++    *(.text.init)
++  } >RAM
++  .text : {
++    *crt.o(.text .text.*)
++    *(.text .text.*)
++    *(sc_test_section)
++    . = ALIGN(CL_SIZE);
++    PROVIDE(__TEXT_END__ = .);
++  } >RAM
++  .tramp 0x1E00 : { *(.tramp) } >RAM
++  .pre   0x1FFC : { *(.pre) } >RAM
++  .ov    0x2000 : { *(.ov) } >RAM
++  .post  0x2004 : { *(.post) } >RAM
++  .data : { *(.data .data.*)  . = ALIGN(CL_SIZE); } >RAM
++  .sdata : {
++    __global_pointer$ = . + 0x800;
++    *(.srodata.cst16) *(.srodata.cst8) *(.srodata.cst4) *(.srodata.cst2) *(.srodata*)
++    *(.sdata .sdata.*) *(.gnu.linkonce.s.*)
++    . = ALIGN(CL_SIZE);
++  } >RAM
++  .sbss : { *(.sbss .sbss.* .gnu.linkonce.sb.*) *(.scommon) } >RAM
++  .bss : { PROVIDE(__BSS_START__ = .); *(.bss .bss.*) . = ALIGN(CL_SIZE); PROVIDE(__BSS_END__ = .); } >RAM
++  PROVIDE(__C_STACK_TOP__ = 0x10000);
++  .stack 0x10000 (NOLOAD) : { . = . + STACK_SIZE; } >RAM
++}
+diff --git a/scr1/src/core/pipeline/scr1_pipe_btb.sv b/scr1/src/core/pipeline/scr1_pipe_btb.sv
+index 148fb41..42cd191 100644
+--- a/scr1/src/core/pipeline/scr1_pipe_btb.sv
++++ b/scr1/src/core/pipeline/scr1_pipe_btb.sv
+@@ -19,6 +19,9 @@ module scr1_pipe_btb #(
+ ) (
+     input   logic                       clk,
+     input   logic                       rst_n,
++    // D-02/OI-13: flush/invalidate all entries on FENCE.I (instruction-fetch
++    // coherence after self-modifying code). Priority over training writes.
++    input   logic                       btb_flush_i,
+ 
+     // Read / query port (fetch PC or queue-head PC)
+     input   logic [`SCR1_XLEN-1:0]      btb_query_pc_i,
+@@ -60,9 +63,18 @@ logic [SCR1_BTB_SIZE-1:0]           is_cond_q;
+ logic [SCR1_BTB_SIZE-1:0]           rvclo_q;
+ logic [SCR1_BP_BHT_IDX_W-1:0]       bht_index_q [SCR1_BTB_SIZE];
+ 
++// D-02/OI-13: an architectural FENCE.I invalidates every BTB entry and takes
++// priority over a same-cycle training write, so a stale target/write can never
++// be resurrected or observed after the flush. With btb_flush_i=0 the write
++// enable is the original btb_upd_vd_i (bit-identical behaviour).
++logic                               btb_wr_en;
++assign btb_wr_en = btb_upd_vd_i & ~btb_flush_i;
++
+ always_ff @(posedge clk, negedge rst_n) begin
+     if (~rst_n) begin
+         valid_q <= '0;
++    end else if (btb_flush_i) begin
++        valid_q <= '0;
+     end else if (btb_upd_vd_i) begin
+         valid_q[wr_idx] <= 1'b1;
+     end
+@@ -70,7 +82,7 @@ end
+ 
+ // Tag/target/safe/is_cond/bht_index memory (no reset)
+ always_ff @(posedge clk) begin
+-    if (btb_upd_vd_i) begin
++    if (btb_wr_en) begin
+         tag_q[wr_idx]       <= wr_tag;
+         target_q[wr_idx]    <= btb_upd_target_i;
+         safe_q[wr_idx]      <= btb_upd_safe_i;
+diff --git a/scr1/src/core/pipeline/scr1_pipe_exu.sv b/scr1/src/core/pipeline/scr1_pipe_exu.sv
+index 61476b2..565f950 100644
+--- a/scr1/src/core/pipeline/scr1_pipe_exu.sv
++++ b/scr1/src/core/pipeline/scr1_pipe_exu.sv
+@@ -183,7 +183,10 @@ module scr1_pipe_exu (
+     output  logic [`SCR1_XLEN-1:0]              exu2ifu_bp_btb_upd_target_o,
+     output  logic                               exu2ifu_bp_btb_upd_safe_o,
+     output  logic                               exu2ifu_bp_btb_upd_is_cond_o,
+-    output  logic                               exu2ifu_bp_btb_upd_rvclo_o
++    output  logic                               exu2ifu_bp_btb_upd_rvclo_o,
++    // D-02/OI-13: FENCE.I retires -> tell IFU/BTB to invalidate (same cycle as the
++    // fence.i redirect to inc_pc, so the next fetch sees an empty BTB)
++    output  logic                               exu2ifu_fencei_o
+ `endif // SCR1_BP_BTB
+ `ifdef SCR1_BP_IBTB
+     ,
+@@ -929,6 +932,11 @@ assign exu2ifu_bp_upd_taken_o = branch_taken;
+ `endif // SCR1_BP_DYNAMIC
+ 
+ `ifdef SCR1_BP_BTB
++// D-02/OI-13: FENCE.I BTB invalidate request. Uses the same condition as the
++// FENCE.I redirect/transfer in pc_curr_transfer / exu2ifu_pc_new_req_o, so the
++// BTB is flushed at the cycle the IFU is redirected to inc_pc.
++assign exu2ifu_fencei_o = exu_queue_vd & exu_queue.fencei_req;
++
+ // Early-BTB training: resolved taken direct branches/jumps only
+ logic btb_train_taken;
+ assign btb_train_taken = branch_taken                                            // taken conditional branch
+diff --git a/scr1/src/core/pipeline/scr1_pipe_ifu.sv b/scr1/src/core/pipeline/scr1_pipe_ifu.sv
+index 1894822..ca8771b 100644
+--- a/scr1/src/core/pipeline/scr1_pipe_ifu.sv
++++ b/scr1/src/core/pipeline/scr1_pipe_ifu.sv
+@@ -92,7 +92,9 @@ module scr1_pipe_ifu
+     input   logic [`SCR1_XLEN-1:0]                  exu2ifu_bp_btb_upd_target_i,  // resolved taken target
+     input   logic                                   exu2ifu_bp_btb_upd_safe_i,    // branch ends on word boundary
+     input   logic                                   exu2ifu_bp_btb_upd_is_cond_i, // resolved transfer is a conditional branch
+-    input   logic                                   exu2ifu_bp_btb_upd_rvclo_i    // branch is an RVC in the low half
++    input   logic                                   exu2ifu_bp_btb_upd_rvclo_i,   // branch is an RVC in the low half
++    // D-02/OI-13: FENCE.I retires in EXU -> invalidate BTB (instruction-fetch coherence)
++    input   logic                                   exu2ifu_fencei_i
+ `endif // SCR1_BP_BTB
+ `ifdef SCR1_BP_IBTB
+     ,
+@@ -669,28 +671,31 @@ always_ff @(posedge clk, negedge rst_n) begin
+     end
+ end
+ 
+-`ifdef SCR1_BP_RVCLO
+-// Fetch-side entry-alignment: the half of the word `imem_addr_ff` is entered at.
+-// This is the missing fetch-side pc[1] (new_pc_unaligned is its decode-side twin),
+-// computed from the SAME address mux as imem_addr_next. Used to suppress the rvclo
+-// early-steer when we enter a word at its high half (its low-half branch is skipped),
+-// which is the standard "compare branch-slot offset to the unaligned fetch PC"
+-// technique for variable-length ISAs. Sequential fetch always enters the low half.
++`ifdef SCR1_BP_BTB
++// Fetch-side entry-alignment (D-01/OI-11): the half of the word `imem_addr_ff` is
++// entered at. This is the missing fetch-side pc[1] (new_pc_unaligned is its decode-side
++// twin), computed from the SAME address mux as imem_addr_next. Used to suppress the
++// safe/rvc_low early-steer when we enter a word at its high half (its low-half branch is
++// skipped), which is the standard "compare branch-slot offset to the unaligned fetch PC"
++// technique for variable-length ISAs. Generated whenever the BTB early-steer exists, not
++// only for RVCLO: safe-class low-half branches are just as spurious on high-half entry
++// (CFG-15-21, RVCLO off). Sequential fetch always enters the low half.
++// A redirect that handshakes in the same cycle requests word W=pc_new_i2 and the address
++// mux advances to W+1 (low half), so the entered_high bit applies only when that handshake
++// did NOT happen (otherwise W+1 is entered at its low half and may steer legitimately).
+ logic entered_high_ff;
+ logic entered_high_next;
+-assign entered_high_next = pc_new_req_i2   ? pc_new_i2[1]
+-`ifdef SCR1_BP_BTB
++assign entered_high_next = pc_new_req_i2   ? (pc_new_i2[1] & ~imem_handshake_done)
+                          : btb_steer_req    ? btb_target_fetch[1]
+ `ifdef SCR1_BP_RVIUN
+                          : straddle_pend_ff ? straddle_pend_unal_ff
+ `endif // SCR1_BP_RVIUN
+-`endif // SCR1_BP_BTB
+                                             : 1'b0; // sequential -> low half
+ always_ff @(posedge clk, negedge rst_n) begin
+     if (~rst_n)                entered_high_ff <= 1'b0;
+     else if (imem_addr_upd)    entered_high_ff <= entered_high_next;
+ end
+-`endif // SCR1_BP_RVCLO
++`endif // SCR1_BP_BTB
+ 
+ `ifndef SCR1_NEW_PC_REG
+ assign imem_addr_next = pc_new_req_i2 ? pc_new_i2[`SCR1_XLEN-1:2]                 + imem_handshake_done
+@@ -1024,6 +1029,7 @@ scr1_pipe_btb #(
+ ) i_btb (
+     .clk              (clk                         ),
+     .rst_n            (rst_n                       ),
++    .btb_flush_i      (exu2ifu_fencei_i             ),  // D-02/OI-13: FENCE.I invalidates all entries
+     .btb_query_pc_i   ({imem_addr_ff, 2'b00}       ),  // read at the fetch address (early)
+     .btb_hit_o        (btb_hit_fetch               ),
+     .btb_target_o     (btb_target_fetch            ),
+@@ -1046,19 +1052,23 @@ logic                              btb_steer_req;      // steer the next fetch t
+ logic btb_dir_ok;
+ assign btb_dir_ok = ~btb_is_cond_fetch | (btb_bht_valid_fetch & btb_bht_taken_fetch);
+ logic btb_steerable;
++// Early-BTB steerable classes (D-01/OI-11): safe (RVI low / RVC high, ends on a word
++// boundary) and, under RVCLO, rvc_low (RVC in the low half). BOTH are gated by the
++// fetch-side entry alignment (~entered_high_ff): if this word is entered at its HIGH
++// half, its low-half branch is skipped, so steering on a BTB entry trained by that
++// low-half branch is spurious and would skip the word needed to complete the high-half
++// RVI at pc[1]=1 (the baseline bug: word 0x2000 safely steered to 0x2008, so 0x2004 was
++// never fetched and the instruction at 0x2002 was assembled from the wrong word).
++// Conditional branches are gated by the fetch-side BHT (btb_dir_ok); a head-side
++// not-taken becomes a bp_steer_misfetch flush. Unaligned targets handled via
++// steer_fifo_unal riding target[1] into new_pc_unaligned (the +2 squash is alignment-
++// agnostic). rvclo never sets the main steer flag (see steer_fifo push).
+ `ifdef SCR1_BP_RVCLO
+-// Whole rvc_low class. Conditional branches gated by the fetch-side BHT (btb_dir_ok);
+-// a head-side not-taken becomes a bp_steer_misfetch flush. Unaligned targets handled
+-// via steer_fifo_unal riding target[1] into new_pc_unaligned (the +2 squash is
+-// alignment-agnostic). rvclo does NOT set the main steer flag (see steer_fifo push).
+-// Whole rvc_low class, but ONLY when we are entering this word at its LOW half
+-// (~entered_high_ff): if we entered at the high half, the rvc_low branch in the low
+-// half is being skipped, so steering on it is spurious (the re-hit that shelved this
+-// before). Conditional branches gated by the BHT (btb_dir_ok); unaligned targets via
+-// steer_fifo_unal -> new_pc_unaligned. rvclo never sets the main steer flag.
+-assign btb_steerable = btb_safe_fetch | (btb_rvclo_fetch & ~entered_high_ff);
++assign btb_steerable = (btb_safe_fetch | btb_rvclo_fetch) & ~entered_high_ff;
+ `else
+-assign btb_steerable = btb_safe_fetch;
++// Without RVCLO only the safe class is steerable (rvc_low entries stay on the BTFN path);
++// the same high-half entry gate applies (CFG-15-21: BTB+BHT, RVCLO off).
++assign btb_steerable = btb_safe_fetch & ~entered_high_ff;
+ `endif
+ assign btb_steer_req = btb_hit_fetch & btb_steerable & btb_dir_ok
+                      & imem_handshake_done & ifu_fsm_fetch
+diff --git a/scr1/src/core/pipeline/scr1_pipe_top.sv b/scr1/src/core/pipeline/scr1_pipe_top.sv
+index 43c0cc6..47a6d17 100644
+--- a/scr1/src/core/pipeline/scr1_pipe_top.sv
++++ b/scr1/src/core/pipeline/scr1_pipe_top.sv
+@@ -157,6 +157,7 @@ logic [`SCR1_XLEN-1:0]                       exu2ifu_bp_btb_upd_target;  // BTB
+ logic                                       exu2ifu_bp_btb_upd_safe;    // BTB training safe-to-steer bit
+ logic                                       exu2ifu_bp_btb_upd_is_cond; // BTB training conditional-branch bit
+ logic                                       exu2ifu_bp_btb_upd_rvclo;   // BTB training rvc_low bit
++logic                                       exu2ifu_fencei;             // D-02/OI-13: FENCE.I BTB invalidate
+ `endif // SCR1_BP_BTB
+ `ifdef SCR1_BP_IBTB
+ logic                                       ifu2exu_bp_ibtb_vd;         // I-BTB predicted an indirect target
+@@ -378,7 +379,8 @@ scr1_pipe_ifu i_pipe_ifu (
+     .exu2ifu_bp_btb_upd_target_i  (exu2ifu_bp_btb_upd_target ),
+     .exu2ifu_bp_btb_upd_safe_i    (exu2ifu_bp_btb_upd_safe   ),
+     .exu2ifu_bp_btb_upd_is_cond_i (exu2ifu_bp_btb_upd_is_cond),
+-    .exu2ifu_bp_btb_upd_rvclo_i   (exu2ifu_bp_btb_upd_rvclo  )
++    .exu2ifu_bp_btb_upd_rvclo_i   (exu2ifu_bp_btb_upd_rvclo  ),
++    .exu2ifu_fencei_i             (exu2ifu_fencei            )  // D-02/OI-13
+ `endif // SCR1_BP_BTB
+ `ifdef SCR1_BP_IBTB
+     ,
+@@ -545,7 +547,8 @@ scr1_pipe_exu i_pipe_exu (
+     .exu2ifu_bp_btb_upd_target_o    (exu2ifu_bp_btb_upd_target ),
+     .exu2ifu_bp_btb_upd_safe_o      (exu2ifu_bp_btb_upd_safe   ),
+     .exu2ifu_bp_btb_upd_is_cond_o   (exu2ifu_bp_btb_upd_is_cond),
+-    .exu2ifu_bp_btb_upd_rvclo_o     (exu2ifu_bp_btb_upd_rvclo  )
++    .exu2ifu_bp_btb_upd_rvclo_o     (exu2ifu_bp_btb_upd_rvclo  ),
++    .exu2ifu_fencei_o               (exu2ifu_fencei            )  // D-02/OI-13
+ `endif // SCR1_BP_BTB
+ `ifdef SCR1_BP_IBTB
+     ,
+diff --git a/scr1/tb/uvm/bp/bp_core_assertions.sv b/scr1/tb/uvm/bp/bp_core_assertions.sv
+index 16b55ed..886c8e5 100644
+--- a/scr1/tb/uvm/bp/bp_core_assertions.sv
++++ b/scr1/tb/uvm/bp/bp_core_assertions.sv
+@@ -1,7 +1,7 @@
+ // bp_core_assertions.sv - core-level SVA assertion set (plan §6.2).
+ //
+ // Covers BPU-A-012..A-018, A-020..A-030, A-032 (retired-indirect qualification),
+-// A-033..A-036 at the real SCR1 core, using the observation-only pred_if probes
++// A-033..A-037 at the real SCR1 core, using the observation-only pred_if probes
+ // wired in tb/uvm/core/tb_top.sv.  Nothing here drives the DUT and RTL is not
+ // modified.
+ //
+@@ -87,8 +87,8 @@ module bp_core_assertions (
+     wire        head_is_ind = is_ind_instr(head_i);
+ 
+     // ================================================================== bookkeeping
+-    int unsigned cov_c  [0:36];
+-    int unsigned fail_c [0:36];
++    int unsigned cov_c  [0:37];
++    int unsigned fail_c [0:37];
+     int unsigned total_fail = 0;
+     int unsigned max_q_occ = 0;
+     int unsigned cov_a012_safe, cov_a012_rvclo;
+@@ -108,10 +108,17 @@ module bp_core_assertions (
+     int unsigned cov_a034_unal;
+     int unsigned cov_a035_unal, cov_a035_squash;
+     int unsigned cov_a036_rvclo, cov_a036_straddle;
++    int unsigned cov_a037_supp, cov_a037_steer;
+ 
+     // ================================================================== A-012
+     wire a012_dir_ok    = !pred.btb_is_cond || (pred.bht_valid2 && pred.bht_taken2);
+-    wire a012_steerable = pred.btb_safe || (pred.btb_rvclo && !pred.entered_high);
++`ifdef SCR1_BP_RVCLO
++    // D-01/OI-11: both safe and rvc_low steerable classes are gated by !entered_high.
++    wire a012_steerable = (pred.btb_safe || pred.btb_rvclo) && !pred.entered_high;
++`else
++    // Without RVCLO only the safe class is steerable, still gated by !entered_high.
++    wire a012_steerable = pred.btb_safe && !pred.entered_high;
++`endif
+     wire a012_cond      = pred.btb_hit && a012_steerable && a012_dir_ok &&
+                           pred.handshake && pred.fsm_fetch &&
+                           !pred.pc_new_req_i2 && !pred.straddle_pend &&
+@@ -1070,6 +1077,41 @@ module bp_core_assertions (
+     cp_bpu_a_036: cover property (@(posedge clk) disable iff (!pred.rst_n)
+         pred.bp_rvclo_squash || pred.bp_straddle_squash);
+ 
++    // ================================================================== A-037
++    // D-01/OI-11: safe-class early BTB steer must be suppressed when the fetch word is
++    // entered at its high half (entered_high=1): the low-half branch that trained the
++    // BTB entry is skipped, and steering to its target would skip the word needed to
++    // complete the high-half RVI at pc[1]=1. Mirrors A-035 for the rvc_low class.
++    wire a037_supp_cond = pred.btb_hit && pred.btb_safe && pred.entered_high &&
++                          pred.handshake && pred.fsm_fetch &&
++                          !pred.pc_new_req_i2 && !pred.straddle_pend &&
++                          !pred.exu_redirect;
++    property p_bpu_a_037_safe_high_gate;
++        @(posedge clk) disable iff (!pred.rst_n)
++        (pred.btb_steer_req && pred.btb_safe) |-> !pred.entered_high;
++    endproperty
++    ap_bpu_a_037_safe_high_gate: assert property (p_bpu_a_037_safe_high_gate)
++        else begin fail_c[37]++; total_fail++;
++            $error("BPU-A-037: safe-class steer on high-half entry (entered_high=1) fetch_pc=%08h",
++                   pred.fetch_pc); end
++    property p_bpu_a_037_safe_high_suppressed;
++        @(posedge clk) disable iff (!pred.rst_n)
++        a037_supp_cond |-> !pred.btb_steer_req;
++    endproperty
++    ap_bpu_a_037_safe_high_suppressed: assert property (p_bpu_a_037_safe_high_suppressed)
++        else begin fail_c[37]++; total_fail++;
++            $error("BPU-A-037: spurious safe steer on high-half entry fetch_pc=%08h", pred.fetch_pc); end
++    property p_bpu_a_037_safe_enter_high;
++        @(posedge clk) disable iff (!pred.rst_n)
++        (pred.btb_steer_req && pred.btb_safe) |=>
++            (pred.entered_high == $past(pred.btb_target[1]));
++    endproperty
++    ap_bpu_a_037_safe_enter_high: assert property (p_bpu_a_037_safe_enter_high)
++        else begin fail_c[37]++; total_fail++;
++            $error("BPU-A-037: safe target-alignment flag not captured into entered_high"); end
++    cp_bpu_a_037: cover property (@(posedge clk) disable iff (!pred.rst_n)
++        pred.btb_steer_req && pred.btb_safe);
++
+     // ------------------------------------------------------------------ hit counters
+     always @(posedge clk) begin
+         if (!pred.rst_n) begin
+@@ -1181,17 +1223,20 @@ module bp_core_assertions (
+             // A-036 squashes
+             if (pred.bp_rvclo_squash)    begin cov_c[36]++; cov_a036_rvclo++;    end
+             if (pred.bp_straddle_squash) begin cov_c[36]++; cov_a036_straddle++; end
++            // A-037: safe-class steer / suppression on high-half entry (D-01/OI-11)
++            if (pred.btb_steer_req && pred.btb_safe) cov_a037_steer++;
++            if (a037_supp_cond) begin cov_c[37]++; cov_a037_supp++; end
+         end
+     end
+ 
+     // ------------------------------------------------------------------ summary
+     final begin
+         $display("BPU_SVA_SUMMARY CORE failures=%0d", total_fail);
+-        for (int i = 1; i <= 36; i++) begin
++        for (int i = 1; i <= 37; i++) begin
+             if (cov_c[i] != 0 || fail_c[i] != 0)
+                 $display("BPU_SVA_COVER CORE BPU-A-%03d hits=%0d fails=%0d", i, cov_c[i], fail_c[i]);
+         end
+-        $display("BPU_SVA_DETAIL CORE A012[safe=%0d rvclo=%0d] A014[resp=%0d full=%0d hi=%0d] A017[conflict=%0d] A018[taken=%0d seq=%0d] A020[call=%0d ret=%0d] A021[commit=%0d] A023[taken=%0d nt=%0d] A024[cond=%0d jump=%0d] A025[misp=%0d ok=%0d ras_hit=%0d ibtb_hit=%0d] A026[pred_only_idle=%0d] A028[hs=%0d req_no_ack=%0d] A029[conflict=%0d] A032[ind_upd=%0d] A033[ras=%0d ibtb=%0d direct=%0d nonctrl=%0d] A034[unaligned=%0d] A035[unaligned=%0d squash=%0d] A036[rvclo=%0d straddle=%0d] max_q_occ=%0d",
++        $display("BPU_SVA_DETAIL CORE A012[safe=%0d rvclo=%0d] A014[resp=%0d full=%0d hi=%0d] A017[conflict=%0d] A018[taken=%0d seq=%0d] A020[call=%0d ret=%0d] A021[commit=%0d] A023[taken=%0d nt=%0d] A024[cond=%0d jump=%0d] A025[misp=%0d ok=%0d ras_hit=%0d ibtb_hit=%0d] A026[pred_only_idle=%0d] A028[hs=%0d req_no_ack=%0d] A029[conflict=%0d] A032[ind_upd=%0d] A033[ras=%0d ibtb=%0d direct=%0d nonctrl=%0d] A034[unaligned=%0d] A035[unaligned=%0d squash=%0d] A036[rvclo=%0d straddle=%0d] A037[suppressed=%0d steer=%0d] max_q_occ=%0d",
+                  cov_a012_safe, cov_a012_rvclo, cov_a014_resp, cov_a014_full, cov_a014_hi,
+                  cov_a017_conflict, cov_a018_taken, cov_a018_seq,
+                  cov_a020_call, cov_a020_ret, cov_a021_commit,
+@@ -1201,7 +1246,8 @@ module bp_core_assertions (
+                  cov_a029_conflict, cov_a032_ind_update,
+                  cov_a033_ras, cov_a033_ibtb, cov_a033_direct, cov_a033_nonctrl,
+                  cov_a034_unal, cov_a035_unal, cov_a035_squash,
+-                 cov_a036_rvclo, cov_a036_straddle, max_q_occ);
++                 cov_a036_rvclo, cov_a036_straddle, cov_a037_supp, cov_a037_steer,
++                 max_q_occ);
+         $display("BPU_SVA_PERF CORE cycles=%0d instret=%0d branch_jump=%0d mispredict=%0d",
+                  perf_cycles, perf_instret, perf_branch, perf_mispred);
+     end
+diff --git a/scr1/tb/uvm/bp/bp_pred_pkg.sv b/scr1/tb/uvm/bp/bp_pred_pkg.sv
+index 99e6b3f..d3ae1d9 100644
+--- a/scr1/tb/uvm/bp/bp_pred_pkg.sv
++++ b/scr1/tb/uvm/bp/bp_pred_pkg.sv
+@@ -63,6 +63,7 @@ package bp_pred_pkg;
+             logic [31:0] c_head_instr, c_head_pc;
+             // EXU retire state (independent training oracle)
+             logic        c_instret;
++            logic        c_fencei;      // D-02/OI-13: FENCE.I retires (exu_queue_vd & fencei_req)
+             logic [31:0] c_exu_pc, c_jb_new_pc, c_exu_bp_index;
+             logic        c_branch_req, c_jump_req, c_sum2_op, c_exu_rvc, c_jb_taken;
+             forever begin
+@@ -89,6 +90,7 @@ package bp_pred_pkg;
+                 c_head_instr   = vif.head_instr;
+                 c_head_pc      = vif.head_pc;
+                 c_instret      = vif.instret;
++                c_fencei       = vif.exu_queue_vd & vif.exu_fencei;
+                 c_exu_pc       = vif.exu_pc;
+                 c_jb_new_pc    = vif.jb_new_pc;
+                 c_exu_bp_index = vif.exu_bp_index;
+@@ -227,6 +229,9 @@ package bp_pred_pkg;
+                     if (e_bht_vd)  begin m.bht_update(e_bht_idx, e_bht_taken); n_train_bht++; end
+                     if (e_btb_vd)  begin m.btb_update(e_btb_pc, e_btb_target, e_btb_safe, e_btb_cond, e_btb_rvclo); n_train_btb++; end
+                     if (e_ibtb_vd) begin m.ibtb_update(e_ibtb_pc, e_ibtb_target); n_train_ibtb++; end
++                    // D-02/OI-13: FENCE.I invalidates the BTB in the DUT at this edge
++                    // (flush wins over a same-cycle write; FENCE.I itself never trains).
++                    if (c_fencei === 1'b1) m.btb_flush();
+                     if (e_push || e_pop) n_ras_events++;
+                     m.ras_update(1'b0, e_push, e_pop, e_link);
+                 end
+@@ -320,7 +325,11 @@ package bp_pred_pkg;
+                         e_dir_ok = (!ec) || (ev && et);
+                         // rvc_low steer is gated by SCR1_BP_RVCLO in the RTL; without it
+                         // only the safe class can steer (see IFU btb_steerable).
+-                        e_steer  = (es || (cfg.en_rvclo && er && !vif.entered_high)) && e_dir_ok
++                        // D-01/OI-11: BOTH steerable classes (safe and rvc_low) are gated
++                        // by the fetch-side entry alignment: when the word is entered at
++                        // its high half, its low-half branch is skipped, so a BTB entry
++                        // trained by that low-half branch must not steer the next fetch.
++                        e_steer  = (es || (cfg.en_rvclo && er)) && !vif.entered_high && e_dir_ok
+                                  && (vif.handshake === 1'b1) && (vif.fsm_fetch === 1'b1)
+                                  && (vif.pc_new_req_i2 !== 1'b1) && (vif.straddle_pend !== 1'b1);
+                     end else begin
+diff --git a/scr1/tb/uvm/bp/bp_ref_pkg.sv b/scr1/tb/uvm/bp/bp_ref_pkg.sv
+index 2ee9325..238cda1 100644
+--- a/scr1/tb/uvm/bp/bp_ref_pkg.sv
++++ b/scr1/tb/uvm/bp/bp_ref_pkg.sv
+@@ -173,6 +173,11 @@ class bp_ref_model;
+         btb_bht_index[idx] = bht_idx(pc >> 1); // bht index of the branch PC
+     endfunction
+ 
++    // D-02/OI-13: FENCE.I invalidates every BTB entry (valid bits only, as in RTL)
++    function void btb_flush();
++        for (int i = 0; i < btb_n; i++) btb_valid[i] = 1'b0;
++    endfunction
++
+     // ---------------- IBTB
+     function void ibtb_read(input bit [31:0] pc,
+                             output bit hit_o, output bit [31:0] target_o);
+diff --git a/scr1/tb/uvm/bp/bp_x_leaf_tb.sv b/scr1/tb/uvm/bp/bp_x_leaf_tb.sv
+index c759abe..5f8eb6e 100644
+--- a/scr1/tb/uvm/bp/bp_x_leaf_tb.sv
++++ b/scr1/tb/uvm/bp/bp_x_leaf_tb.sv
+@@ -115,6 +115,7 @@ module tb_bp_x_leaf;
+     ) i_btb (
+         .clk               (clk),
+         .rst_n             (bp.rst_n),
++        .btb_flush_i       (1'b0),   // D-02/OI-13: leaf-state UVM/X bench has no FENCE.I flush
+         .btb_query_pc_i    (bp.btb_query_pc),
+         .btb_hit_o         (bp.btb_hit),
+         .btb_target_o      (bp.btb_target),
+diff --git a/scr1/tb/uvm/bp/tb_bp_top.sv b/scr1/tb/uvm/bp/tb_bp_top.sv
+index 0f21ad4..8cccdcb 100644
+--- a/scr1/tb/uvm/bp/tb_bp_top.sv
++++ b/scr1/tb/uvm/bp/tb_bp_top.sv
+@@ -90,6 +90,7 @@ module tb_bp_top;
+     ) i_btb (
+         .clk               (clk),
+         .rst_n             (bp.rst_n),
++        .btb_flush_i       (1'b0),   // D-02/OI-13: leaf-state UVM/X bench has no FENCE.I flush
+         .btb_query_pc_i    (bp.btb_query_pc),
+         .btb_hit_o         (bp.btb_hit),
+         .btb_target_o      (bp.btb_target),
+diff --git a/scr1/tb/uvm/core/run_cov.sh b/scr1/tb/uvm/core/run_cov.sh
+index 472037b..d744cbc 100755
+--- a/scr1/tb/uvm/core/run_cov.sh
++++ b/scr1/tb/uvm/core/run_cov.sh
+@@ -73,11 +73,17 @@ SPECIALS=(
+   "bpu_trap_store_misalign=bpu_trap_store_misalign:SB_ALLOW_DUT_TRAP"
+   "bpu_late_trained=bpu_fencei:LATE_RESET_AT_END"
+   "bpu_late_steered=bpu_safe:LATE_RESET_AT_END"
++  # D-01/OI-11 follow-up (CG-08 x_occ_high q0|h1): with the fixed entered_high
++  # redirect contract, q0|h1 requires a redirect to a halfword target without a
++  # same-cycle imem handshake + sampling in an I-side wait; IMEM_STALL=00000000
++  # (wait on every request) gives hit=5 on bpu_overlap_rvi (0 on baseline-like
++  # wait phases).  Additional run: the plain bpu_overlap_rvi run is kept.
++  "bpu_overlap_rvi_imemwait0=bpu_overlap_rvi:IMEM_STALL=00000000"
+ )
+ # Tests whose hex is also run in the plain loop (the special entry is an ADDITIONAL
+ # run, not a replacement).  Negative misaligned tests need +SB_ALLOW_DUT_TRAP and so
+ # are special-only.
+-PLAIN_ALSO=" bpu_safe bpu_ras bpu_reset_trained bpu_reset_steered bpu_fencei "
++PLAIN_ALSO=" bpu_safe bpu_ras bpu_reset_trained bpu_reset_steered bpu_fencei bpu_overlap_rvi "
+ 
+ # CG-10 benchmark runs (M5 P01-P05/lfsr/stress): real benchmark images with
+ # +BPU_WORKLOAD=<name> and +BPU_BASE_CYCLES=<BPU-off cycles> from
+diff --git a/scr1/tb/uvm/core/tb_top.sv b/scr1/tb/uvm/core/tb_top.sv
+index 92c60f7..4ed4e0f 100644
+--- a/scr1/tb/uvm/core/tb_top.sv
++++ b/scr1/tb/uvm/core/tb_top.sv
+@@ -811,11 +811,11 @@ assign pred_vif.straddle_pend  = 1'b0;
+ assign pred_vif.bp_steer_commit= 1'b0;
+ assign pred_vif.bp_steer_misfetch = 1'b0;
+ `endif // SCR1_BP_BTB
+-`ifdef SCR1_BP_RVCLO
++`ifdef SCR1_BP_BTB
+ assign pred_vif.entered_high   = `PIFU.entered_high_ff;
+-`else // SCR1_BP_RVCLO
++`else // SCR1_BP_BTB
+ assign pred_vif.entered_high   = 1'b0;
+-`endif // SCR1_BP_RVCLO
++`endif // SCR1_BP_BTB
+ `ifdef SCR1_BP_IBTB
+ assign pred_vif.ibtb_hit       = `PIFU.ibtb_hit_head;
+ assign pred_vif.ibtb_target    = `PIFU.ibtb_target;

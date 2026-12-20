@@ -27,8 +27,10 @@ superseded `8dd7e73`, в main не входит).
 | `smc_diag/bpu_smc_rvc_p1.S/.ld` | SMC-прототип покрытия (не интегрировать: на baseline даёт hit=2/709/962/137/116, но зависит от stale BTB; на fix A hit=0/+0) |
 | `rec_special.patch` | recommended special run `bpu_overlap_rvi IMEM_STALL=00000000` + `run_x4.sh` counters для combined fix (см. `RECOVERY.md`) |
 | `rec_new/bpu_steer_rvc_misfetch.S/.ld` | легальный D-01-compliant directed-тест, восстанавливающий 2 contract-бина (`cond_rvc|steer_misfetch`, `steer_misfetch×p2`); PASS на baseline и combined (см. `RECOVERY.md`) |
-| `integrated_full.patch` | **полный рекомендованный owner-пакет** (23 файла: combined RTL/formal/model + 3 SMC-регрессии + `bpu_steer_rvc_misfetch` + special/scripts); `git apply --check` OK на `c715c9a`/`3872bad`; sha256 `3b385e24…` |
-| `INTEGRATED.md` | end-to-end валидация полного пакета (на pre-C31 baseline 55 тестов): **59 тестов / 74 прогона / 707/962 / 85.8847 / 138/117 / 85.80%**, L2 59/59, imem 354/354, dmem 354/354, ISA 56/56, core 74/74, X 66/66 (+L1 130/0), matrix 52/52 (CFG-13 27/27), CG-09 13/13 (31/34), codecov 115/115, formal PASSED, M5 fixed-RTL PASS с новыми числами (включая `stress`) |
+| `integrated_full.patch` | **pre-C31 historical** полный пакет (23 файла: combined RTL/formal/model + 3 SMC-регрессии + `bpu_steer_rvc_misfetch` + special/scripts); `git apply --check` OK на `c715c9a`/`3872bad`; sha256 `3b385e24…` |
+| `INTEGRATED.md` | **pre-C31 historical** валидация полного пакета (55 baseline): 59 тестов/74 прогона, 707/962/85.8847/138/117/85.80%, L2 59/59, imem 354/354, dmem 354/354, ISA 56/56, core 74/74, X 66/66 (+L1 130/0), matrix 52/52 (CFG-13 27/27), CG-09 13/13 (31/34), codecov 115/115, formal PASSED, M5 fixed-RTL PASS |
+| `integrated_c31.patch` | **АКТУАЛЬНЫЙ полный owner-пакет для C31-baseline**: 23 файла (combined RTL/formal/model + 3 SMC + recovery + special/scripts; `run_x4.sh` счётчики 69-run); `git apply --check` OK на `0e5f86b`; sha256 `1e4b808a…` |
+| `INTEGRATED_C31.md` | **end-to-end валидация полного пакета на C31-baseline (`0e5f86b`): 62 теста / 77 прогонов / 67 уникальных hex / 707/962 / 85.8847 / 138/117 / 85.80%**, L2 **62/62**, imem **372/372**, dmem **372/372**, ISA 56/56, core **77/77**, X **69/69** (+L1 130/0), matrix **52/52** (CFG-01/02/09/12 **62/62**, CFG-13 **30/30**, CFG-15 37×6/6), CG-09 **13/13 → 31/34**, codecov **118/118** (fixed-RTL+C31 totals: BPU 95.45/95.24/92.86/50.16, IFU 94.57/93.79/90.35/74.73, EXU 91.21/88.00/82.11/76.83, scope 93.39/91.99/87.12/64.99), formal leaf/EXU/IFU PASSED, M5 fixed-RTL без изменений |
 | `C31.md`, `c31.patch` | **P2 C31/OI-03 interrupts — Integrated in baseline (data commit `6382ef0`; docs `8dd7e73`):** ISS IRQ model + 3 теста `bpu_irq_soft/ext/timer` (RVI, direct `mtvec`, IPIC line0 для ext); `c31.patch` 7 файлов (sha256 `3117082f…`); применён к `89154fe`; full re-baseline 58 тестов/72 прогона: L2 58/58, ISA 56/56, imem 345/348, dmem 348/348, X 64/64, CFG 52/52 (CFG-13 28/28), CG-09 31/34, codecov 114/114, core 72/72 → 707/962/85.8847 (+0 бинов); combined fixed RTL L2 3/3 PASS (ранее); IPIC/timing caveat — см. `C31.md`/`C31INT_REPORT.md` |
 | `D01_FIX.md`, `D02_FIX.md`, `SMC_FINDINGS.md`, `COMBINED.md`, `RECOVERY.md` | отчёты с результатами, ограничениями и решениями owner |
 
@@ -39,16 +41,16 @@ superseded `8dd7e73`, в main не входит).
 git apply scr1/bpd_docs/proposals/combined.patch          # RTL + formal/model + SMC-тесты
 git apply scr1/bpd_docs/proposals/combined_rtl_only.patch # только RTL
 # P2 C31/OI-03 interrupts (ISS IRQ + 3 теста) — УЖЕ в baseline (data commit `6382ef0`, main 58/72);
-# c31.patch/c31int.patch — historical snapshot (для чистого 89154fe: git apply c31.patch):
+# c31.patch/c31int.patch — historical snapshot; полный owner-пакет на текущем C31-baseline:
+git apply scr1/bpd_docs/proposals/integrated_c31.patch   # 62 теста / 77 прогонов (0e5f86b)
 ```
 
 Порядок применения/валидации, ожидаемые числа и открытые решения — в `COMBINED.md`,
-`RECOVERY.md`, `INTEGRATED.md`. Рекомендованный полный пакет — `integrated_full.patch`
-(59 тестов/74 прогона, 707/962, 85.8847, 138/117, 85.80%; M5 fixed-RTL PASS: `lfsr` 51598,
-`mix` 26049, `stress` 352611; `performance.md` §4a). Полный sign-off re-run
-(L2/imem/dmem/ISA/core/X/formal/codecov/config/coverage) остаётся обязательным после принятия
+`RECOVERY.md`, `INTEGRATED.md`, `INTEGRATED_C31.md`. **Рекомендованный полный пакет для текущего
+C31-baseline — `integrated_c31.patch`: 62 теста / 77 прогонов, 707/962, 85.8847, 138/117,
+85.80%** (L2 62/62, imem 372/372, dmem 372/372, X 69/69, matrix 52/52/CFG-13 30/30, CG-09
+31/34, codecov 118/118; проверен end-to-end, `INTEGRATED_C31.md`; M5 fixed-RTL PASS: `lfsr`
+51598, `mix` 26049, `stress` 352611; `performance.md` §4a). `integrated_full.patch`/`INTEGRATED.md`
+(59/74) — pre-C31 historical. Полный sign-off re-run остаётся обязательным после принятия
 любого фикса; при принятии D-01 заменить baseline-таблицы §4/claims в `performance.md` на
-fixed-RTL числа (§4a). На C31-интегрированном baseline (58 тестов) применение
-`integrated_full.patch` даст **62 теста / 77 прогонов** (L2 62/62, imem 372/372, X 69/69,
-CFG-13 30/30, codecov 118/118; coverage 707/962) — **не перезапускалось**; числа
-`INTEGRATED.md` (59/74) относятся к pre-C31 baseline 55 тестов.
+fixed-RTL числа (§4a).

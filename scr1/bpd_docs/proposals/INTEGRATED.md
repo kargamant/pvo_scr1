@@ -3,10 +3,11 @@
 > **Note (2026-12-20):** this validation was run on the **pre-C31 baseline (55 tests /
 > 69 runs)**; `integrated_full.patch` is not applied to main. With the C31-integrated
 > baseline (58 tests / 72 runs, data commit `6382ef0`) applying
-> `integrated_full.patch` is expected to give **62 tests / 77 runs** (L2 62/62, imem
-> 372/372, dmem 372/372, ISA 56/56, X 69/69, CFG 52/52 (CFG-13 30/30), codecov 118/118
-> = 62 BPU + 56 ISA, coverage 707/962/85.8847/138/117/85.80%) — **not re-run**; all
-> numbers below are the validated pre-C31 baseline evidence.
+> `integrated_full.patch` gives **62 tests / 77 runs** — **validated in `INTEGRATED_C31.md`
+> (`integrated_c31.patch`, apply-check `0e5f86b`): L2 62/62, imem 372/372, dmem 372/372,
+> ISA 56/56, X 69/69, CFG 52/52 (CFG-13 30/30), codecov 118/118, coverage
+> 707/962/85.8847/138/117/85.80%**. All numbers below are the historical pre-C31 baseline
+> evidence (59/74, `integrated_full.patch`).
 
 
 > Durable snapshot (`f258089`). Замечания §8.8 о необновлённых M5-доках относятся к моменту

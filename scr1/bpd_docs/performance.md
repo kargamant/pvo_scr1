@@ -1,5 +1,11 @@
 # M5 Performance: микробенчмарки P01–P05 и baseline без BPU (P08)
 
+> **Full integrated owner package on C31-baseline** (`integrated_c31.patch`, `INTEGRATED_C31.md`):
+> RTL идентичен combined D-01+D-02 fix A (`0e5f86b` + пакет), поэтому M5-числа fixed RTL из §4a
+> (`lfsr` 51598, `mix` 26049, `stress` 352611; P01–P05 −20.67%, +stress −24.60%) применимы без
+> перезапуска; 62-тестовый пакет не меняет RTL. Валидированные core-UVM benchmark-числа пакета:
+> `wl_lfsr` 51599, `wl_mix` 26050 (`INTEGRATED_C31.md` §3.9).
+
 ## 1. Цель и скоуп
 
 Закрыть in-scope часть **M5 Performance** по [`verification_plan.md`](verification_plan.md)

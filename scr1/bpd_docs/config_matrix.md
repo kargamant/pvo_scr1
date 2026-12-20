@@ -1,5 +1,10 @@
 # M6: Configuration Matrix and Parameter Verification
 
+> **Full integrated owner package on C31-baseline** (`integrated_c31.patch`, `INTEGRATED_C31.md`):
+> matrix **52/52 PASS** (`failures=0`, `micro_bad=0`, 216 s; CFG-01/02/09/12 **62/62**, CFG-13
+> **30/30**, CFG-15 37×6/6); CG-09 **13/13 → 31/34**. Основной текст ниже относится к C31-baseline
+> без пакета (58 тестов).
+
 **Scope:** plan §9 (`BPU-CFG-01..13`, `BPU-CFG-15`), §9.2 parameter sweep, §12.1 M6,
 §4.3 `BPU-TP-055/056/060`, `BPU-CG-09`; performance check of §8.5 for the key
 configurations. **Status:** configuration matrix re-executed on the **C31-integrated

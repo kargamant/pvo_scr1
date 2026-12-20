@@ -9,6 +9,11 @@
 internal X benign). RTL `scr1/src/**`, общие доки, `tb_top.sv`, `run_cov.sh` и
 существующие тесты не изменялись; новые файлы — только в зоне x4-задачи (см. §8).
 
+> **Full integrated owner package on C31-baseline** (`integrated_c31.patch`, `INTEGRATED_C31.md`
+> §3.4): X-sweep core **69/69** (58 plain + 11 special; 61 уникальный non-stress тест; `bpu_stress`
+> excluded), L1 **130/0**, xfail=0, SVA0; **1 390 854 X-checks**, 117 416 инструкций, 138 905
+> циклов, 139 067 inj-cycles. Основной текст ниже относится к C31-baseline без пакета (64/64).
+
 ## 1. Что уже было (инвентаризация X-проверок до этой работы)
 
 | Где | Что проверяется | Характер |
