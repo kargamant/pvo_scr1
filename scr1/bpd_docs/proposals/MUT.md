@@ -1,5 +1,7 @@
 # TP-064 / BPU-RISK-01 / condition (g) — RM-01 mutation controls
 
+> **Durable evidence:** эта копия (`proposals/MUT.md`) — отчёт о реализации/валидации RM-01 mutation controls; код и доки применены в main коммитом `e330793`; worktree `/home/toast/pvo_mut` (`d23671e` + `mut.patch`) — исторический артефакт валидации. Формулировки ниже («No commit/push», «mut.patch», «MUT_REPORT.md») описывают состояние worktree на момент валидации.
+
 Worktree: `/home/toast/pvo_mut` (HEAD `d23671e`, detached; baseline RTL `scr1/src/**`
 unchanged — `git diff d23671e -- scr1/src` empty). No commit/push performed.
 Date: 2026-12-20. Deliverables: this report, `/home/toast/pvo_mut/mut.patch`,

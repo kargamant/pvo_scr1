@@ -202,7 +202,7 @@ Per-block: `bht`→`bp_loop_directed` 20 mismatches (pattern 68, random 23), `bt
 `table_ras`→random 1 (ra[0] dut=00000fbc exp=00000fb8; на пустой таблице — инверсия valid[0]);
 все caught rc=1, `model_fault_hits>0`; независимость: `bht`/`btb`/`btfn` на callret и `ibtb`/`ras`
 на loop — PASS. **RM-02 offline (`bpsim`) dropped by user — out of scope; RM-01↔RM-02 cross-model
-не заявляется.** Детали/логи — `MUT_REPORT.md`, `/tmp/mut_*`.
+не заявляется.** Детали/логи — `proposals/MUT.md`, `/tmp/mut_*`.
 **Combined RTL (full package):** capture/replay PASS на `bpu_callret_kinds` (622), `bpu_trap` (160),
 `bpu_print` (95), `bpu_safe` (699), `bpu_wrong_path_ras` (92) — D-02 tie-off `btb_flush_i=0` не мешает;
 flush-события `fence.i` (SMC) в trace v1 не наблюдаются (не заявляется).

@@ -293,7 +293,7 @@ B10 trace replay (Integrated/Verified; `B10.md`, `proposals/B10INT.md`) новы
 наблюдает leaf-порты только на чтение; replay-тест сравнивает outputs/scoreboard/таблицы (4-state `!==`)
 и имеет negative controls (`+BP_TRACE_MUTATE`/`b10_mutate_trace.py`).
 
-TP-064 / BPU-RISK-01 (RM-01 mutation controls, `+BP_MODEL_MUTATE`, `MUT_REPORT.md`) новых SVA
+TP-064 / BPU-RISK-01 (RM-01 mutation controls, `+BP_MODEL_MUTATE`, `proposals/MUT.md`) новых SVA
 не добавляет и SVA-«зубы» не заменяет: это negative-control мутации эталонной модели/сравнения
 таблиц в L1 scoreboard (per-block `bht`/`btb`/`ibtb`/`ras`/`btfn` + table-compare `table_bht`/
 `table_btb`/`table_ibtb`/`table_ras`; default off, +0 бинов); 3 ручные RTL-мутации SVA остаются

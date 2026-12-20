@@ -213,7 +213,7 @@ bash scr1/tb/uvm/core/run_cov.sh -o /tmp/b10int_pkg_cov -w /tmp/b10int_pkg_cov_w
 
 B10/TP-063/F-026 переведены из **validated proposal** в **Integrated/Verified** (P2; worktree
 `/home/toast/pvo_b10int`, HEAD `53720a1`, uncommitted; `b10.patch` — historical proposal artifact);
-TP-063 — Implemented/Verified; **TP-064 — Implemented/Verified (RM-01 mutation controls; `+BP_MODEL_MUTATE`, `MUT_REPORT.md`); RM-02 offline (`bpsim`) dropped by user — scope note, cross-model not claimed**; TP-071/F-026 optional profile counters —
+TP-063 — Implemented/Verified; **TP-064 — Implemented/Verified (RM-01 mutation controls; `+BP_MODEL_MUTATE`, `proposals/MUT.md`); RM-02 offline (`bpsim`) dropped by user — scope note, cross-model not claimed**; TP-071/F-026 optional profile counters —
 open; C31/OI-03 — Integrated/Closed P2; D-01/OI-11 и D-02/OI-13 — OPEN (S2; full package
 `integrated_c31.patch` проверен, не применён; owner decision); M2/M4/M6/M7 OPEN/PARTIAL; NOT READY.
 
@@ -303,6 +303,6 @@ open; C31/OI-03 — Integrated/Closed P2; D-01/OI-11 и D-02/OI-13 — OPEN (S2;
 ## 7. Рекомендация lead
 
 Применить `/home/toast/pvo_b10int/b10int.patch` в main (код B10: 5 файлов; доки: 10 файлов) после
-ревью; коммит/push — за lead. B10/TP-063/F-026 — **Integrated/Verified (P2)**; **TP-064 — Implemented/Verified (RM-01 mutation controls; `MUT_REPORT.md`), RM-02 offline (`bpsim`) dropped by user — scope note, not claimed**; **TP-071/F-026 profile counters остаются open**; D-01/OI-11 и D-02/OI-13 — OPEN
+ревью; коммит/push — за lead. B10/TP-063/F-026 — **Integrated/Verified (P2)**; **TP-064 — Implemented/Verified (RM-01 mutation controls; `proposals/MUT.md`), RM-02 offline (`bpsim`) dropped by user — scope note, not claimed**; **TP-071/F-026 profile counters остаются open**; D-01/OI-11 и D-02/OI-13 — OPEN
 (owner decision; full package `integrated_c31.patch` apply-check OK и проверен на B10-baseline,
 не применён); M2/M4/M6/M7 OPEN/PARTIAL; **NOT READY FOR SIGN-OFF**.

@@ -68,4 +68,4 @@ DUT и логика PASS/FAIL не подменяются. Счётчик `model
 `run.sh run UVM_TESTNAME=bp_loop_directed BP_MODEL_MUTATE=table_bht` →
 `BHT state sat[64]: dut=00 exp=01`, rc=1. Мутация блока, не задействованного сценарием,
 проходит (например, `btb` на `bp_callret_directed`), что подтверждает: ловится расхождение, а
-не любая мутация. Матрица и логи — `MUT_REPORT.md` / `/tmp/mut_*`.
+не любая мутация. Матрица и логи — `proposals/MUT.md` / `/tmp/mut_*`.

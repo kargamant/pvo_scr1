@@ -46,7 +46,7 @@ RTL и могут быть X. Это закрывает требование п�
 или отсутствие плюсарга не меняют ни один чек (0 mismatches). Виды per-block
 (`bht`/`btb`/`ibtb`/`ras`/`btfn`) меняют ожидания модели на лету; виды `table_bht`/`table_btb`/
 `table_ibtb`/`table_ras` портят только копию ожидаемой таблицы в `check_phase` (per-cycle
-выходы не меняются). Детали и матрица — [bp_ref_model](./bp_ref_model.md) и `MUT_REPORT.md`.
+выходы не меняются). Детали и матрица — [bp_ref_model](./bp_ref_model.md) и `proposals/MUT.md`.
 Это negative-control режим: он не используется для покрытия и не входит в штатные прогоны.
 
 ## Диагностика и счётчики
