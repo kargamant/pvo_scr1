@@ -122,7 +122,7 @@ safe-class BTB steer не подавляется при входе в слово
 41/136 в default 72-прогоне (`-a` stress → 44/136; off-union 59/136 = `-a` 73 on + 8 off,
 off-only 25/136, default 72 on + 8 off = 57/136; 24 бина CoreMark/Embench out-of-scope,
 51 per-workload cross — другой CFG/P09).
-(6) **M7:** CO-01 owner sign-off pending; отчёт/checklist подготовлены и закоммичены
+(6) **M7:** CO-01/plan Rev. 1.1/RU copy approved by owner 2026-12-21; отчёт/checklist подготовлены и закоммичены
 (`eddb118`, синхронизация `b15de4d`); независимый reviewer-7 подтвердил технические
 результаты, его замечания по stale-докам/гейту обработаны; финальный clean-tree
 regression на release commit и ревью/sign-off владельцем не выполнялись.
@@ -670,7 +670,7 @@ design-owner fix/decision; §5.1). dmem sweep 6×58 = **348/348** (включа�
 ### 4.7 M7 — release sign-off (OPEN)
 
 Отчёт и [`verification_checklist.md`](verification_checklist.md) подготовлены. CO-01 owner
-sign-off **pending** (Rev. 1.0 approval не покрывает CO-01); A-02/F18 recorded; OI-03 closed/integrated (C31);
+sign-off **approved by owner 2026-12-21** (plan Rev. 1.1 + CO-01 + RU copy); A-02/F18 recorded; OI-03 closed/integrated (C31; owner 2026-12-21 requires C31 follow-up work);
 OI-09 future; exit criteria §7.2 не выполнены; **sign-off не рекомендуется** до §7.4.
 
 ---
@@ -1264,13 +1264,13 @@ trace v1 не наблюдается). **TP-064 implemented/verified (RM-01 muta
 | M4 Formal closure | **OPEN** | leaf FV proven; IFU bounded d6..10, covers 17/17, mut 2/2; FV-010/FV-016/FV-009/F-018/F-019 EXU bounded d4/5, covers 32/32, mut 7/7; FV-016 coherent learning + limitation (не закрыт, owner decision); default sizes/4-state/FV-014 unbounded/assumptions open |
 | M5 Performance closure | **MET (in-scope)** | P01–P05/P08/stress; CG-10 41/136 (`-a` 44/136; off-union 59/136 = `-a` 73 on + 8 off, off-only 25/136, default 72 on + 8 off = 57/136); CFG-12 waiver pending; claims unconfirmed; P06/P07 out, P09 partial |
 | M6 Coverage closure | **PARTIAL** | C31-baseline re-run на 58-тестовом наборе (data commit `6382ef0`): config matrix **52/52 конфигурации**, CFG-01/02/09/12 **58/58**, CFG-13 **28/28**, CFG-15 6/6×37; CG-09 **31/34** config-matrix (13/13 PASS; 3 structural proposed waivers, not approved; default-run 12/34); codecov **114/114** (58 BPU + 56 ISA), targets not met (toggle BPU 49.70, IFU 74.71, EXU 76.81, scope 64.78); full package на C31-baseline: matrix 52/52 (CFG 62/62, CFG-13 30/30), CG-09 31/34, codecov 118/118 (BPU 95.45/95.24/92.86/50.16, IFU 94.57/93.79/90.35/74.73, EXU 91.21/88.00/82.11/76.83, scope 93.39/91.99/87.12/64.99), coverage 77/77 → 707/962; FSM/MC-DC не измерены; waivers not approved; CFG-14 4-state **64/64** executed |
-| M7 Release sign-off | **OPEN (D-01/OI-11, D-02/OI-13)** | CO-01 owner pending; exit criteria not met |
+| M7 Release sign-off | **OPEN (D-01/OI-11, D-02/OI-13; owner 2026-12-21 required further work)** | CO-01/plan approved 2026-12-21; owner decisions 2026-12-21 require C31 follow-up, RAS flush check, stronger formal, backend, separate waiver list; exit criteria not met |
 
 ### 7.2 Exit checklist (§12.2)
 
 | # | Критерий | Статус | Evidence | Gap / action / owner |
 |---|---|---|---|---|
-| 1 | Feature list frozen; все P1 features verified | **PARTIAL** | §6.1 | CO-01 owner pending; F-023 CG-09 waiver, формальный 4-state, CG-06/09/10 остатки; owner/lead |
+| 1 | Feature list frozen; все P1 features verified | **PARTIAL** | §6.1 | CO-01 approved 2026-12-21; owner 2026-12-21: C31 follow-up required, RAS flush check required, stronger formal required, separate waiver list/minimize exceptions, backend required; F-023 CG-09 waiver, CG-06/09/10 остатки; owner/lead |
 | 2 | Coverage 100% bins or approved waivers (waiver log) | **OPEN** | **707/962; adjusted 85.80%**; 138 proposed + **117 remaining** (CG-09 matrix 31/34, 3 structural proposed; 3 remaining-кандидата в waiver — не proposed) | Approve/close 138 + close 117 or change order; lead + design owner |
 | 3 | Code coverage targets met; exclusions reviewed/signed | **OPEN** | BPU 95.35/95.12/92.45/**49.70**; IFU 94.57/93.79/90.35/74.71; EXU 91.21/88.00/81.91/76.81; scope 93.36/91.96/87.00/64.78 (**114/114** tests); FSM/MC-DC not measured | Close toggle/IFU/EXU gaps or approve exclusions; FSM (xsim -cc), MC/DC; lead + design owner |
 | 4 | All SVA fail-free; cover properties hit | **MET (cover fallback)** | 36/36 ID, 0 failures; A-016 hits=1; A-035 directed gap закрыт; A-028 hold-ветка exercised (`req_no_ack>0`, fails=0); cover fallback | Принять cover-fallback (процедурные счётчики); lead |
@@ -1282,7 +1282,7 @@ trace v1 не наблюдается). **TP-064 implemented/verified (RM-01 muta
 | 10 | Zero open S1/S2; S3 waived/expiry; all triaged | **OPEN** | **D-01/OI-11 — подтверждённый S2-дефект baseline RTL (BPU/IFU safe-steer at high-half entry; imem 345/348; affected test = `bpu_overlap_rvi`; RTL не исправлялся)**; **D-02/OI-13 — подтверждённый S2/S1-дефект (SMC + `fence.i` stale BTB target; direct JAL/cond/RVC-low; EXU не сравнивает BTB target — FV-016 limitation; CFG-02 PASS; RTL не исправлялся)**; CFG-12 — S3-класс limitation без waiver; A-05 принято | Design-owner fix/decision D-01 (RTL baseline, проверенный proposal) и D-02 (BTB flush на `fence.i` или EXU target compare; S1 если SMC продукт); approve CFG-12 waiver/decision; maintain defect/waiver log; lead + design owner |
 | 11 | Reset/X pass in 4-state (xsim), no X to architectural outputs | **PARTIAL (sim PASS; formal open)** | xsim 4-state; `run_x4.sh` X-injection: L1 130/0, core **64/64**, 117 007 instr, 145 099 cycles, 1 437 492 X-check, xfail=0; CFG-14; reset hooks; A-004; CG-11 x_free; формальный 4-state (FV-012) open | Решить scope формального 4-state; lead/L2 |
 | 12 | Verification report issued | **MET (issued; review pending)** | этот отчёт + checklist | Review/baseline (п.13); sign-off block §10 |
-| 13 | Plan/test/coverage docs reviewed & baselined; tree hash recorded | **OPEN** | Rev. 1.1; CO-01 pending; waivers not approved; OI-05/OI-10 updated in M7; report/checklist in M7 commit; release-hash baseline pending | Owner approve CO-01; commit & baseline at release hash; lead/owner |
+| 13 | Plan/test/coverage docs reviewed & baselined; tree hash recorded | **OPEN** | Plan Rev. 1.1 + CO-01 + RU copy approved 2026-12-21; waivers not approved (separate list requested); owner decisions 2026-12-21 logged; OI-05/OI-10 updated in M7; report/checklist in M7 commit; release-hash baseline pending | Owner approve CO-01; commit & baseline at release hash; lead/owner |
 
 ### 7.3 Sign-off recommendation
 

@@ -26,15 +26,18 @@
 |---|---|---|
 | Author / verification lead | Verification BPU SCR1 | 2026-12-17 |
 | Project owner (approval, Rev. 1.0) | SCR1 BPU owner | 2026-12-17 |
-| Project owner (CO-01 sign-off, Rev. 1.1) | SCR1 BPU owner | Pending — requested in the checkpoint report |
+| Project owner (CO-01 sign-off, Rev. 1.1) | SCR1 BPU owner | 2026-12-21 — approved (owner confirmation) |
+| Project owner (RU copy approval) | SCR1 BPU owner | 2026-12-21 — approved; `verification_plan_ru.md` committed |
 
 Approval freezes the feature list (§2.9), the configuration matrix (§9) and the exit criteria
 (§12) for the release. Changes after approval require a documented change order.
 
 **CO-01 status:** approved by the verification lead on 2026-12-17 and applied to the execution
 baseline in Rev. 1.1; the 2026-12-17 project-owner approval above applies to the Rev. 1.0 scope
-(features, matrix, exit criteria). Project-owner sign-off for CO-01 itself is **pending** and is
-requested in the checkpoint report; no owner approval is claimed for CO-01 until signed.
+(features, matrix, exit criteria). Project-owner sign-off for CO-01 (Rev. 1.1) was given on
+**2026-12-21** (owner confirmation); the Russian copy (`verification_plan_ru.md`, Rev. 1.0
+wording) is committed as approved. Scope decisions taken 2026-12-21 that change the Rev. 1.1
+baseline are logged in `owner_decisions.md`.
 
 ### 0.2.1 Change order CO-01 — L1/L2 boundary for integrated predictor logic
 
@@ -45,7 +48,7 @@ requested in the checkpoint report; no owner approval is claimed for CO-01 until
 | Decision | (1) L1 (`tb/uvm/bp`) is the grey-box **leaf-block unit environment** for the five committed predictor blocks: per-cycle RM-01 output compare, end-of-test table compare, leaf assertions, directed/random leaf stimulus. (2) The **core predictor harness** (`pred_if` + `bp_pred_monitor` in `tb/uvm/core`, observation-only probes of the committed IFU/EXU, RM-01 advanced from independently derived events) is the verification environment for integrated predictor logic: head priority, steer request/outcome, commit/misfetch, redirect priority and wrong-path effects. Real IFU/EXU supply fetch/queue/recovery timing; architectural correctness remains verified against the ISS. (3) Predictor coverage events for CG-01..CG-07, CG-09, CG-11..CG-13 are sampled by the core predictor monitor; CG-08/CG-10 remain core-stream/perf events. |
 | Impact on tests | BPU-T-B05, B06, B08, B13–B16 are executed by the core predictor harness over the listed directed programs and SVA (mapping in §4.3); B01–B04, B07, B09–B12 remain L1 leaf tests (B10 trace replay is implemented as L1 replay test `bp_trace_replay`, **Integrated/Verified**). No test ID is dropped; its level/implementation changes. |
 | Impact on plan sections | §3.3.1, §3.3.2, §4.3 (mapping), §5.1, Appendix B sampling note, §12.1 M2 wording. Feature list §2.9, configuration matrix §9, entry/exit criteria §12.2 unchanged. |
-| Approval | Verification lead: approved 2026-12-17 (execution proceeds under Rev. 1.1). Project owner: **pending** — requested in the checkpoint report; Rev. 1.0 owner approval does not cover CO-01. |
+| Approval | Verification lead: approved 2026-12-17 (execution proceeds under Rev. 1.1). Project owner: **approved 2026-12-21** (owner confirmation; plan Rev. 1.1 + CO-01 + RU copy). Later scope decisions (2026-12-21) are recorded in `owner_decisions.md`. |
 
 ### 0.3 Verification ID convention
 
