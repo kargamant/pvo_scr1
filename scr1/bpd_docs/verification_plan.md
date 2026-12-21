@@ -899,7 +899,8 @@ Detailed coverpoint and bin definitions: Appendix B.
 | Branch | ≥ 98% | unreachable branches due to static configuration must be excluded per build |
 | Condition/expression | ≥ 95% | tools available (Verilator/xsim coverage, external cover tools) |
 | Toggle | ≥ 90% | predictor blocks; high-fanout config/ifdef nets exempted |
-| FSM state/transition | 100% | IFU fetch/queue FSM and redirect logic |
+| FSM state/transition | 100% | IFU fetch/queue FSM and redirect logic. **Owner decision 2026-12-21:** FSM and MC/DC must be measured with a tool that supports them (current Verilator 5.055 has no MC/DC and experimental/broken FSM; xsim `--cc_type` supports only statement/branch/condition/toggle); add tests to close coverage; exceptions minimized/reviewed separately. |
+| MC/DC | 100% (or approved exclusions only, minimized after review) | **Owner decision 2026-12-21:** must be measured with a tool supporting MC/DC; condition-vector tests added to close; no blanket condition-coverage substitution |
 | Code-coverage review | Required | every uncovered line/expression reviewed by owner; waiver recorded |
 
 Exclusions are maintained in a versioned exclusion file; no exclusion is granted for lines that
@@ -1190,7 +1191,7 @@ architectural mismatch.
 | Feature verification status | P1 features with all mapped tests pass + coverage hit | 100% at sign-off |
 | Testpoint closure | Testpoints with passing tests and coverage | 100% P1, ≥95% P2 |
 | Functional coverage | Hits/bins per covergroup, merged | 100% (or approved waivers) |
-| Code coverage | Line/branch/condition/toggle/FSM per §5.3 | targets met; exclusions reviewed |
+| Code coverage | Line/branch/condition/toggle/FSM/MC-DC per §5.3 | targets met with a tool supporting FSM/MC-DC; tests added to close; exclusions minimized and reviewed (owner 2026-12-21) |
 | Assertion coverage | Properties attempted & covered; failures | 100% attempted, 0 failures |
 | Formal | Properties proven/bounded; covers hit | 100% of property list |
 | Tests passing | Passing tests / total per suite and config | 100% |

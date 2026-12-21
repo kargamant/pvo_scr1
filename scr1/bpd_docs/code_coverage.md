@@ -1,5 +1,17 @@
 # M6: Code Coverage (Verilator 5.055)
 
+> **Owner decision 2026-12-21:** required tool must support **FSM and MC/DC**, and coverage
+> gaps must be closed with **additional tests**; exceptions minimized and reviewed separately
+> (`owner_decisions.md`). Current Verilator 5.055 flow (line/branch/expr/toggle; no MC/DC,
+> `--coverage-fsm` experimental/internal error) and xsim 2023.2 (`--cc_type` =
+> statement/branch/condition/toggle; no FSM/MC/DC) do **not** satisfy this requirement;
+> no commercial coverage-capable simulator was found installed in this environment. Numbers
+> below are the provisional Verilator measurements (not waiver-accepted, not final M6
+> closure). Coverage-closing test plan (to execute after tool selection): bit-toggle patterns
+> for wide address/target/data buses and tables; uncovered line/branch/expression cases
+> (EXU/IFU defensive branches, queue/steer corners); FSM transition/arc tests; MC/DC condition
+> vectors; out-of-scope/exclusion list review and minimization.
+
 > **Full integrated owner package on C31-baseline (`integrated_c31.patch`, `INTEGRATED_C31.md` §3.7):**
 > **118/118 L2 PASS** (62 BPU + 56 ISA), fixed-RTL+C31 totals: BPU line/branch/expr/toggle
 > **95.45/95.24/92.86/50.16**, IFU **94.57/93.79/90.35/74.73**, EXU **91.21/88.00/82.11/76.83**,
