@@ -92,7 +92,9 @@ module scr1_pipe_ifu
     input   logic [`SCR1_XLEN-1:0]                  exu2ifu_bp_btb_upd_target_i,  // resolved taken target
     input   logic                                   exu2ifu_bp_btb_upd_safe_i,    // branch ends on word boundary
     input   logic                                   exu2ifu_bp_btb_upd_is_cond_i, // resolved transfer is a conditional branch
-    input   logic                                   exu2ifu_bp_btb_upd_rvclo_i    // branch is an RVC in the low half
+    input   logic                                   exu2ifu_bp_btb_upd_rvclo_i,   // branch is an RVC in the low half
+    // D-02/OI-13: FENCE.I retires in EXU -> invalidate BTB (instruction-fetch coherence)
+    input   logic                                   exu2ifu_fencei_i
 `endif // SCR1_BP_BTB
 `ifdef SCR1_BP_IBTB
     ,
@@ -1027,6 +1029,7 @@ scr1_pipe_btb #(
 ) i_btb (
     .clk              (clk                         ),
     .rst_n            (rst_n                       ),
+    .btb_flush_i      (exu2ifu_fencei_i             ),  // D-02/OI-13: FENCE.I invalidates all entries
     .btb_query_pc_i   ({imem_addr_ff, 2'b00}       ),  // read at the fetch address (early)
     .btb_hit_o        (btb_hit_fetch               ),
     .btb_target_o     (btb_target_fetch            ),

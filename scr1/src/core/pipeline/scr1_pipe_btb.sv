@@ -19,6 +19,9 @@ module scr1_pipe_btb #(
 ) (
     input   logic                       clk,
     input   logic                       rst_n,
+    // D-02/OI-13: flush/invalidate all entries on FENCE.I (instruction-fetch
+    // coherence after self-modifying code). Priority over training writes.
+    input   logic                       btb_flush_i,
 
     // Read / query port (fetch PC or queue-head PC)
     input   logic [`SCR1_XLEN-1:0]      btb_query_pc_i,
@@ -60,8 +63,17 @@ logic [SCR1_BTB_SIZE-1:0]           is_cond_q;
 logic [SCR1_BTB_SIZE-1:0]           rvclo_q;
 logic [SCR1_BP_BHT_IDX_W-1:0]       bht_index_q [SCR1_BTB_SIZE];
 
+// D-02/OI-13: an architectural FENCE.I invalidates every BTB entry and takes
+// priority over a same-cycle training write, so a stale target/write can never
+// be resurrected or observed after the flush. With btb_flush_i=0 the write
+// enable is the original btb_upd_vd_i (bit-identical behaviour).
+logic                               btb_wr_en;
+assign btb_wr_en = btb_upd_vd_i & ~btb_flush_i;
+
 always_ff @(posedge clk, negedge rst_n) begin
     if (~rst_n) begin
+        valid_q <= '0;
+    end else if (btb_flush_i) begin
         valid_q <= '0;
     end else if (btb_upd_vd_i) begin
         valid_q[wr_idx] <= 1'b1;
@@ -70,7 +82,7 @@ end
 
 // Tag/target/safe/is_cond/bht_index memory (no reset)
 always_ff @(posedge clk) begin
-    if (btb_upd_vd_i) begin
+    if (btb_wr_en) begin
         tag_q[wr_idx]       <= wr_tag;
         target_q[wr_idx]    <= btb_upd_target_i;
         safe_q[wr_idx]      <= btb_upd_safe_i;

@@ -157,6 +157,7 @@ logic [`SCR1_XLEN-1:0]                       exu2ifu_bp_btb_upd_target;  // BTB 
 logic                                       exu2ifu_bp_btb_upd_safe;    // BTB training safe-to-steer bit
 logic                                       exu2ifu_bp_btb_upd_is_cond; // BTB training conditional-branch bit
 logic                                       exu2ifu_bp_btb_upd_rvclo;   // BTB training rvc_low bit
+logic                                       exu2ifu_fencei;             // D-02/OI-13: FENCE.I BTB invalidate
 `endif // SCR1_BP_BTB
 `ifdef SCR1_BP_IBTB
 logic                                       ifu2exu_bp_ibtb_vd;         // I-BTB predicted an indirect target
@@ -378,7 +379,8 @@ scr1_pipe_ifu i_pipe_ifu (
     .exu2ifu_bp_btb_upd_target_i  (exu2ifu_bp_btb_upd_target ),
     .exu2ifu_bp_btb_upd_safe_i    (exu2ifu_bp_btb_upd_safe   ),
     .exu2ifu_bp_btb_upd_is_cond_i (exu2ifu_bp_btb_upd_is_cond),
-    .exu2ifu_bp_btb_upd_rvclo_i   (exu2ifu_bp_btb_upd_rvclo  )
+    .exu2ifu_bp_btb_upd_rvclo_i   (exu2ifu_bp_btb_upd_rvclo  ),
+    .exu2ifu_fencei_i             (exu2ifu_fencei            )  // D-02/OI-13
 `endif // SCR1_BP_BTB
 `ifdef SCR1_BP_IBTB
     ,
@@ -545,7 +547,8 @@ scr1_pipe_exu i_pipe_exu (
     .exu2ifu_bp_btb_upd_target_o    (exu2ifu_bp_btb_upd_target ),
     .exu2ifu_bp_btb_upd_safe_o      (exu2ifu_bp_btb_upd_safe   ),
     .exu2ifu_bp_btb_upd_is_cond_o   (exu2ifu_bp_btb_upd_is_cond),
-    .exu2ifu_bp_btb_upd_rvclo_o     (exu2ifu_bp_btb_upd_rvclo  )
+    .exu2ifu_bp_btb_upd_rvclo_o     (exu2ifu_bp_btb_upd_rvclo  ),
+    .exu2ifu_fencei_o               (exu2ifu_fencei            )  // D-02/OI-13
 `endif // SCR1_BP_BTB
 `ifdef SCR1_BP_IBTB
     ,
