@@ -63,6 +63,7 @@ package bp_pred_pkg;
             logic [31:0] c_head_instr, c_head_pc;
             // EXU retire state (independent training oracle)
             logic        c_instret;
+            logic        c_fencei;      // D-02/OI-13: FENCE.I retires (exu_queue_vd & fencei_req)
             logic [31:0] c_exu_pc, c_jb_new_pc, c_exu_bp_index;
             logic        c_branch_req, c_jump_req, c_sum2_op, c_exu_rvc, c_jb_taken;
             forever begin
@@ -89,6 +90,7 @@ package bp_pred_pkg;
                 c_head_instr   = vif.head_instr;
                 c_head_pc      = vif.head_pc;
                 c_instret      = vif.instret;
+                c_fencei       = vif.exu_queue_vd & vif.exu_fencei;
                 c_exu_pc       = vif.exu_pc;
                 c_jb_new_pc    = vif.jb_new_pc;
                 c_exu_bp_index = vif.exu_bp_index;
@@ -227,6 +229,9 @@ package bp_pred_pkg;
                     if (e_bht_vd)  begin m.bht_update(e_bht_idx, e_bht_taken); n_train_bht++; end
                     if (e_btb_vd)  begin m.btb_update(e_btb_pc, e_btb_target, e_btb_safe, e_btb_cond, e_btb_rvclo); n_train_btb++; end
                     if (e_ibtb_vd) begin m.ibtb_update(e_ibtb_pc, e_ibtb_target); n_train_ibtb++; end
+                    // D-02/OI-13: FENCE.I invalidates the BTB in the DUT at this edge
+                    // (flush wins over a same-cycle write; FENCE.I itself never trains).
+                    if (c_fencei === 1'b1) m.btb_flush();
                     if (e_push || e_pop) n_ras_events++;
                     m.ras_update(1'b0, e_push, e_pop, e_link);
                 end
@@ -320,7 +325,11 @@ package bp_pred_pkg;
                         e_dir_ok = (!ec) || (ev && et);
                         // rvc_low steer is gated by SCR1_BP_RVCLO in the RTL; without it
                         // only the safe class can steer (see IFU btb_steerable).
-                        e_steer  = (es || (cfg.en_rvclo && er && !vif.entered_high)) && e_dir_ok
+                        // D-01/OI-11: BOTH steerable classes (safe and rvc_low) are gated
+                        // by the fetch-side entry alignment: when the word is entered at
+                        // its high half, its low-half branch is skipped, so a BTB entry
+                        // trained by that low-half branch must not steer the next fetch.
+                        e_steer  = (es || (cfg.en_rvclo && er)) && !vif.entered_high && e_dir_ok
                                  && (vif.handshake === 1'b1) && (vif.fsm_fetch === 1'b1)
                                  && (vif.pc_new_req_i2 !== 1'b1) && (vif.straddle_pend !== 1'b1);
                     end else begin

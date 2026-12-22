@@ -811,11 +811,11 @@ assign pred_vif.straddle_pend  = 1'b0;
 assign pred_vif.bp_steer_commit= 1'b0;
 assign pred_vif.bp_steer_misfetch = 1'b0;
 `endif // SCR1_BP_BTB
-`ifdef SCR1_BP_RVCLO
+`ifdef SCR1_BP_BTB
 assign pred_vif.entered_high   = `PIFU.entered_high_ff;
-`else // SCR1_BP_RVCLO
+`else // SCR1_BP_BTB
 assign pred_vif.entered_high   = 1'b0;
-`endif // SCR1_BP_RVCLO
+`endif // SCR1_BP_BTB
 `ifdef SCR1_BP_IBTB
 assign pred_vif.ibtb_hit       = `PIFU.ibtb_hit_head;
 assign pred_vif.ibtb_target    = `PIFU.ibtb_target;

@@ -146,6 +146,7 @@ module fv_exu;
     logic                      exu_btb_upd_vd;
     logic [`SCR1_XLEN-1:0]     exu_btb_upd_pc, exu_btb_upd_target;
     logic                      exu_btb_upd_safe, exu_btb_upd_is_cond, exu_btb_upd_rvclo;
+    logic                      exu_fencei;          // D-02/OI-13 BTB invalidate request
 
     logic                      ifu_ibtb_vd;
     logic [`SCR1_XLEN-1:0]     ifu_ibtb_target;
@@ -262,6 +263,7 @@ module fv_exu;
         .exu2ifu_bp_btb_upd_safe_o    (exu_btb_upd_safe),
         .exu2ifu_bp_btb_upd_is_cond_o (exu_btb_upd_is_cond),
         .exu2ifu_bp_btb_upd_rvclo_o   (exu_btb_upd_rvclo),
+        .exu2ifu_fencei_o             (exu_fencei),
         .ifu2exu_bp_ibtb_vd_i         (ifu_ibtb_vd),
         .ifu2exu_bp_ibtb_target_i     (ifu_ibtb_target),
         .exu2ifu_bp_ibtb_upd_vd_o     (exu_ibtb_upd_vd),
@@ -275,6 +277,7 @@ module fv_exu;
     ) u_btb (
         .clk               (clk),
         .rst_n             (rst_n),
+        .btb_flush_i       (1'b0),   // D-02/OI-13 leaf state proof: flush behaviour is SMC-tested
         .btb_query_pc_i    (exu_pc_curr),
         .btb_hit_o         (btb_hit),
         .btb_target_o      (btb_target),
@@ -786,6 +789,9 @@ module fv_exu;
             assert (!exu_csr_take_irq || exu_pc_new_req);
             assert (!(exu_csr_mret_instr && !csr_mstatus_mie_up) || exu_pc_new_req);
             assert (!redirect_fencei || exu_pc_new_req);
+            // D-02/OI-13: the BTB invalidate request is exactly the FENCE.I retire
+            // event that raises the FENCE.I redirect in the same cycle.
+            assert (exu_fencei == (probe_queue_vd && probe_queue.fencei_req));
             assert (!redirect_wfi || exu_pc_new_req);
 
             // Redirect target mux priority, mirroring scr1_pipe_exu.sv:

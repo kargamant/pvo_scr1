@@ -73,11 +73,17 @@ SPECIALS=(
   "bpu_trap_store_misalign=bpu_trap_store_misalign:SB_ALLOW_DUT_TRAP"
   "bpu_late_trained=bpu_fencei:LATE_RESET_AT_END"
   "bpu_late_steered=bpu_safe:LATE_RESET_AT_END"
+  # D-01/OI-11 follow-up (CG-08 x_occ_high q0|h1): with the fixed entered_high
+  # redirect contract, q0|h1 requires a redirect to a halfword target without a
+  # same-cycle imem handshake + sampling in an I-side wait; IMEM_STALL=00000000
+  # (wait on every request) gives hit=5 on bpu_overlap_rvi (0 on baseline-like
+  # wait phases).  Additional run: the plain bpu_overlap_rvi run is kept.
+  "bpu_overlap_rvi_imemwait0=bpu_overlap_rvi:IMEM_STALL=00000000"
 )
 # Tests whose hex is also run in the plain loop (the special entry is an ADDITIONAL
 # run, not a replacement).  Negative misaligned tests need +SB_ALLOW_DUT_TRAP and so
 # are special-only.
-PLAIN_ALSO=" bpu_safe bpu_ras bpu_reset_trained bpu_reset_steered bpu_fencei "
+PLAIN_ALSO=" bpu_safe bpu_ras bpu_reset_trained bpu_reset_steered bpu_fencei bpu_overlap_rvi "
 
 # CG-10 benchmark runs (M5 P01-P05/lfsr/stress): real benchmark images with
 # +BPU_WORKLOAD=<name> and +BPU_BASE_CYCLES=<BPU-off cycles> from

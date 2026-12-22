@@ -235,6 +235,11 @@ class bp_ref_model;
         btb_bht_index[idx] = bht_idx(pc >> 1); // bht index of the branch PC
     endfunction
 
+    // D-02/OI-13: FENCE.I invalidates every BTB entry (valid bits only, as in RTL)
+    function void btb_flush();
+        for (int i = 0; i < btb_n; i++) btb_valid[i] = 1'b0;
+    endfunction
+
     // ---------------- IBTB
     function void ibtb_read(input bit [31:0] pc,
                             output bit hit_o, output bit [31:0] target_o);

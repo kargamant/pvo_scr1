@@ -11,6 +11,7 @@ module fv_btb #(
 
     logic                       clk;
     logic                       rst_n;
+    logic                       btb_flush_i;   // D-02/OI-13 port; tied 0 in leaf proofs
     logic [XLEN-1:0]      query_pc_i;
     logic                       hit_o;
     logic [XLEN-1:0]      target_o;
@@ -40,6 +41,7 @@ module fv_btb #(
     ) dut (
         .clk              (clk           ),
         .rst_n            (rst_n         ),
+        .btb_flush_i      (btb_flush_i   ),
         .btb_query_pc_i   (query_pc_i    ),
         .btb_hit_o        (hit_o         ),
         .btb_target_o     (target_o      ),
@@ -54,6 +56,10 @@ module fv_btb #(
         .btb_upd_is_cond_i(upd_is_cond_i ),
         .btb_upd_rvclo_i  (upd_rvclo_i   )
     );
+
+    // D-02/OI-13: the flush/invalidate input is tied off in the leaf proof
+    // (the new flush behaviour is exercised by the SMC L2/core tests).
+    assign btb_flush_i = 1'b0;
 
     // ------------------------------------------------------------------
     // Independent reference model

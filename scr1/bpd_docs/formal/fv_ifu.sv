@@ -145,6 +145,7 @@ module fv_ifu;
         .exu2ifu_bp_btb_upd_safe_i    (exu2ifu_bp_btb_upd_safe_i),
         .exu2ifu_bp_btb_upd_is_cond_i (exu2ifu_bp_btb_upd_is_cond_i),
         .exu2ifu_bp_btb_upd_rvclo_i   (exu2ifu_bp_btb_upd_rvclo_i),
+        .exu2ifu_fencei_i             (1'b0),   // D-02/OI-13: flush path is SMC-tested, not in this integration proof
         .ifu2exu_bp_ibtb_vd_o         (ifu2exu_bp_ibtb_vd_o),
         .ifu2exu_bp_ibtb_target_o     (ifu2exu_bp_ibtb_target_o),
         .exu2ifu_bp_ibtb_upd_vd_i     (exu2ifu_bp_ibtb_upd_vd_i),
@@ -455,7 +456,8 @@ module fv_ifu;
     always @(posedge clk) begin
         if (past_valid && rst_n) begin
             assert (!probe_btb_steer_req || (probe_btb_hit_fetch
-                    && (probe_btb_safe_fetch || (probe_btb_rvclo_fetch && !probe_entered_high_ff))
+                    && ((probe_btb_safe_fetch || probe_btb_rvclo_fetch)
+                        && !probe_entered_high_ff)
                     && probe_btb_dir_ok && probe_imem_handshake_done && probe_ifu_fsm_fetch
                     && !probe_pc_new_req_i2 && !probe_straddle_pend_ff));
             assert (!probe_btb_steer_req || !exu2ifu_pc_new_req_i);
@@ -506,6 +508,8 @@ module fv_ifu;
                     && probe_ifu_fsm_fetch && !probe_pc_new_req_i2 && !probe_straddle_pend_ff));
             // rvclo gate: never steer the high-half entry of a word
             assert (!(probe_btb_steer_req && probe_btb_rvclo_fetch) || !probe_entered_high_ff);
+            // D-01/OI-11 / A-037: safe-class steer is suppressed on high-half entry too
+            assert (!(probe_btb_steer_req && probe_btb_safe_fetch) || !probe_entered_high_ff);
             assert (!(probe_btb_steer_req && probe_btb_rvclo_fetch) || (probe_btb_hit_fetch
                     && probe_btb_dir_ok && probe_imem_handshake_done && probe_ifu_fsm_fetch
                     && !exu2ifu_pc_new_req_i));

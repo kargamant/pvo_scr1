@@ -91,6 +91,7 @@ module tb_bp_top;
     ) i_btb (
         .clk               (clk),
         .rst_n             (bp.rst_n),
+        .btb_flush_i       (1'b0),   // D-02/OI-13: leaf-state UVM/X bench has no FENCE.I flush
         .btb_query_pc_i    (bp.btb_query_pc),
         .btb_hit_o         (bp.btb_hit),
         .btb_target_o      (bp.btb_target),
