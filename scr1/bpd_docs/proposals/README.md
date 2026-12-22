@@ -1,5 +1,14 @@
 # Proposal artifacts: D-01/OI-11 and D-02/OI-13 fixes
 
+> **2026-12-22:** RTL-правки двух дефектов закоммичены в ветку `bpd` коммитами `1 defect early`
+> (`7c15546`) и `2 flush table` (`7781aa6`); `origin/bpd` обновлён. Ветка верификации пока не
+> переносила тесты/модель/документы пакета (baseline 58/72). Временные validation/review
+> worktree удалены; durable-отчёты и патчи собраны в этой папке (включая `C31INT_REPORT.md`,
+> `c31int.patch`, `INTEGRATED_REPORT.md`, `RECOVERY_REPORT.md`, `C31_REPORT.md`,
+> `b10int.patch`, `mut.patch`). Исторические пути `/home/toast/pvo_*` в отчётах относятся к
+> удалённым временным worktree.
+
+
 Это **durable-копии проверенных proposal-артефактов** для design owner. RTL `scr1/src/**` в
 main не изменён (`git diff 8b25359 -- scr1/src` пуст). **Статус на 2026-12-20:** C31/OI-03
 (ISS IRQ model + 3 теста) **интегрирован в baseline** в data commit `6382ef0` (доки — `8dd7e73`)

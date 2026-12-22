@@ -45,3 +45,25 @@
   тестами (interim xsim; инструмент для FSM/MC-DC будет позже — deferred, не waiver); финальный
   sign-off.
 - **NOT READY FOR SIGN-OFF.**
+
+
+## 2026-12-22 — разрешение на коммит правок в ветку `bpd`; уборка временных worktree
+
+- Владелец разрешил закоммитить правки в ветку **`bpd`** с именами коммитов
+  **`1 defect early`** и **`2 flush table`** (owner confirmation 2026-12-22).
+- Сделано: `7c15546` = **`1 defect early`** (D-01/OI-11: подавление early BTB steer для
+  safe/rvc_low при входе в слово со второй половины; `entered_high` для любого BTB;
+  поправка на handshake в `entered_high_next`; 1 файл, +29/−22);
+  `7781aa6` = **`2 flush table`** (D-02/OI-13: flush/invalidate BTB на `fence.i`; 4 файла,
+  +31/−5). RTL в `bpd` побайтно совпадает с проверенным `integrated_c31.patch`
+  (`scr1_pipe_{ifu,btb,exu,top}.sv`), автор/коммиттер `mihasik258 <miha.kuritsin@gmail.com>`,
+  без co-author; `origin/bpd` обновлён (`8b25359..7781aa6`). Контрактные изменения
+  (high-half entry / steerability; flush on `fence.i`) утверждены 2026-12-22.
+- **Ветка верификации (`verif_bpd`/`8582d33`) пока не менялась**: тесты/модель/формальные
+  стенды/скрипты/документы пакета (`integrated_c31.patch`, 62/77) в неё не переносились,
+  базовый набор остаётся 58/72; перенос и финальный прогон — следующим шагом по согласованию.
+- Временные worktree (`/home/toast/pvo_*`, `/tmp/*`) удалены; durable-отчёты и патчи
+  сохранены в `scr1/bpd_docs/proposals/` (добавлены `C31INT_REPORT.md`, `c31int.patch`,
+  `INTEGRATED_REPORT.md`, `RECOVERY_REPORT.md`, `C31_REPORT.md`, `b10int.patch`, `mut.patch`).
+  Остались только `/home/toast/pvo_verif_bpd` (рабочая ветка верификации) и
+  `/home/toast/pvo_scr1` (рабочий репозиторий владельца).

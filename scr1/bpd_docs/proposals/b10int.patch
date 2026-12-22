@@ -1,0 +1,1444 @@
+diff --git a/scr1/bpd_docs/proposals/B10.md b/scr1/bpd_docs/proposals/B10.md
+index 08e57b1..d881b9d 100644
+--- a/scr1/bpd_docs/proposals/B10.md
++++ b/scr1/bpd_docs/proposals/B10.md
+@@ -1,6 +1,17 @@
+-# B10 / BPU-T-B10 / TP-063 / F-026 — trace capture + L1 replay (proposal)
+-
+-**Статус:** реализовано как proposal (TB/tests only, RTL не менялся, не коммичено/pushed).
++# B10 / BPU-T-B10 / TP-063 / F-026 — trace capture + L1 replay (Integrated)
++
++**Статус (обновлено при интеграции 2026-12-20):** **Integrated in baseline / Verified** — `b10.patch`
++применён в worktree `/home/toast/pvo_b10int` (HEAD `53720a1`, detached; main = C31-integrated
++baseline 58 тестов / 72 прогона; RTL `scr1/src/**` не изменён). Изменения кода/доков — в
++`/home/toast/pvo_b10int/b10int.patch` (diff от `53720a1`); код-коммит/push не выполнялись, main не
++трогался. `b10.patch` остаётся historical proposal artifact (sha256 `77c06363…`, apply-check на
++`53720a1` — OK). Интеграционная валидация: L1 9/9; capture 3/3 и replay 3/3 на новых трассах
++(побитно идентичны B10-трассам); negative controls FAIL rc=1; core coverage **72/72 → 707/962,
++85.8847, 138/117, +0 бинов**; X-sweep **64/64** (+L1 130/0); `integrated_c31.patch` apply-check OK;
++full package **62/77 PASS** (L2 62/62, core 77/77 → 707/962, 85.8847, 138/117, +0 бинов, X 69/69,
++replay 5/5 на combined RTL) — см. `B10INT_REPORT.md` в `/home/toast/pvo_b10int`.
++
++**Исторический proposal-контекст (ниже, §1–§4 — отчёт о реализации/валидации proposal):**
+ **Worktree:** `/home/toast/pvo_b10`, HEAD `137e89a` (detached; main = C31-integrated baseline, 58 тестов / 72 прогона).
+ **Patch:** `/home/toast/pvo_b10/b10.patch` (diff от `137e89a`, 5 файлов: +968/−1; apply-check на чистом `137e89a` — OK).
+ **RTL:** `scr1/src/**` не изменялся: `git diff -- scr1/src` пуст, `git diff 8b25359 -- scr1/src` пуст.
+diff --git a/scr1/bpd_docs/proposals/README.md b/scr1/bpd_docs/proposals/README.md
+index 8e4c7ad..7727771 100644
+--- a/scr1/bpd_docs/proposals/README.md
++++ b/scr1/bpd_docs/proposals/README.md
+@@ -32,7 +32,7 @@ superseded `8dd7e73`, в main не входит).
+ | `integrated_c31.patch` | **АКТУАЛЬНЫЙ полный owner-пакет для C31-baseline**: 23 файла (combined RTL/formal/model + 3 SMC + recovery + special/scripts; `run_x4.sh` счётчики 69-run); `git apply --check` OK на `0e5f86b`; sha256 `1e4b808a…`; optional `-a`: 78/78 → 710/962/86.0599/CG-10 44/136/114 remaining/86.17% |
+ | `INTEGRATED_C31.md` | **end-to-end валидация полного пакета на C31-baseline (`0e5f86b`): 62 теста / 77 прогонов / 67 уникальных hex / 707/962 / 85.8847 / 138/117 / 85.80%**, L2 **62/62**, imem **372/372**, dmem **372/372**, ISA 56/56, core **77/77**, X **69/69** (+L1 130/0), matrix **52/52** (CFG-01/02/09/12 **62/62**, CFG-13 **30/30**, CFG-15 37×6/6), CG-09 **13/13 → 31/34**, codecov **118/118** (fixed-RTL+C31 totals: BPU 95.45/95.24/92.86/50.16, IFU 94.57/93.79/90.35/74.73, EXU 91.21/88.00/82.11/76.83, scope 93.39/91.99/87.12/64.99), formal leaf/EXU/IFU PASSED, M5 fixed-RTL без изменений; optional `-a` **78/78 → 710/962 = 73.80%, Score 86.0599, CG-10 44/136, remaining 114, adjusted 86.17%** (68 hex) |
+ | `C31.md`, `c31.patch` | **P2 C31/OI-03 interrupts — Integrated in baseline (data commit `6382ef0`; docs `8dd7e73`):** ISS IRQ model + 3 теста `bpu_irq_soft/ext/timer` (RVI, direct `mtvec`, IPIC line0 для ext); `c31.patch` 7 файлов (sha256 `3117082f…`); применён к `89154fe`; full re-baseline 58 тестов/72 прогона: L2 58/58, ISA 56/56, imem 345/348, dmem 348/348, X 64/64, CFG 52/52 (CFG-13 28/28), CG-09 31/34, codecov 114/114, core 72/72 → 707/962/85.8847 (+0 бинов); combined fixed RTL L2 3/3 PASS (ранее); IPIC/timing caveat — см. `C31.md`/`C31INT_REPORT.md` |
+-| `B10.md`, `b10.patch` | **P2 B10/TP-063/F-026 trace capture + L1 replay — validated proposal (НЕ интегрирован):** core `+BP_TRACE` capture leaf-портов `PIFU.i_bht/i_btb/i_ibtb/i_ras/i_bpred` + table dump; L1 `bp_trace_replay` (outputs vs core, DUT vs RM-01 scoreboard, tables vs core, negative controls); `b10.patch` 5 файлов, +968/−1, sha256 `77c06363…`, apply-check `137e89a`; replay PASS (callret 622 cycles/5927 output checks/8068 scoreboard/2604+2604 table checks, 0 mismatches), negative controls FAIL rc=1; full all-on only, +0 bins; RTL не изменён |
++| `B10.md`, `b10.patch` | **P2 B10/TP-063/F-026 trace capture + L1 replay — Integrated in baseline / Verified (worktree `/home/toast/pvo_b10int`, HEAD `53720a1`, uncommitted; code commit pending — `b10int.patch`):** `b10.patch` применён (5 файлов, +968/−1, sha256 `77c06363…`); интеграционная валидация: L1 9/9, capture/replay 3/3 (трассы побитно идентичны B10), negative controls FAIL rc=1; core 72/72 → 707/962, 85.8847, 138/117, +0 бинов; X-sweep 64/64; `integrated_c31.patch` apply-check OK; full package 62/77 PASS (L2 62/62, core 77/77 → 707/962, 85.8847, 138/117, +0 бинов, X 69/69, replay 5/5 на combined RTL) — см. `B10INT_REPORT.md`; RTL не изменён; TP-064/RM-02 offline и TP-071 (profile counters) остаются open |
+ | `D01_FIX.md`, `D02_FIX.md`, `SMC_FINDINGS.md`, `COMBINED.md`, `RECOVERY.md` | отчёты с результатами, ограничениями и решениями owner |
+ 
+ ## Как применить (для owner, НЕ в main baseline автоматически)
+@@ -47,7 +47,10 @@ git apply scr1/bpd_docs/proposals/integrated_c31.patch   # 62 теста / 77 п
+ ```
+ 
+ Порядок применения/валидации, ожидаемые числа и открытые решения — в `COMBINED.md`,
+-`RECOVERY.md`, `INTEGRATED.md`, `INTEGRATED_C31.md`, `B10.md`. **B10 trace replay:** validated proposal (`b10.patch`, не интегрирован; TB/tests only; full all-on; +0 bins; интеграция/scope decision owner). **Рекомендованный полный пакет для текущего
++`RECOVERY.md`, `INTEGRATED.md`, `INTEGRATED_C31.md`, `B10.md`, `B10INT_REPORT.md`. **B10 trace replay:**
++**Integrated in baseline / Verified** в worktree `/home/toast/pvo_b10int` (HEAD `53720a1`; `b10.patch`
++применён, код-коммит pending — `b10int.patch`; TB/tests only; full all-on; +0 bins; L1 9/9, core
++72/72, X 64/64; TP-064/RM-02 offline и TP-071 profile counters остаются open). **Рекомендованный полный пакет для текущего
+ C31-baseline — `integrated_c31.patch`: 62 теста / 77 прогонов, 707/962, 85.8847, 138/117,
+ 85.80%** (L2 62/62, imem 372/372, dmem 372/372, X 69/69, matrix 52/52/CFG-13 30/30, CG-09
+ 31/34, codecov 118/118; проверен end-to-end, `INTEGRATED_C31.md`; M5 fixed-RTL PASS: `lfsr`
+diff --git a/scr1/bpd_docs/verification_checklist.md b/scr1/bpd_docs/verification_checklist.md
+index e90670a..d9e3073 100644
+--- a/scr1/bpd_docs/verification_checklist.md
++++ b/scr1/bpd_docs/verification_checklist.md
+@@ -7,6 +7,7 @@
+ | **Baseline / commit** | `bpd@8b25359` / **C31-integrated baseline (2026-12-20; data commit `6382ef0`, RTL identical — `scr1/src/**` не изменён)**: **58 тестов / 72 прогона** (46 рукописных + 12 random; 55 cycle-6 + 3 C31 IRQ); matrix 52/52 конфигурации (208 с, `failures=0`), CFG-01/02/09/12 58/58, CFG-13 28/28, CG-09 13/13→31/34, codecov 114/114 (58 BPU + 56 ISA), X-sweep 64/64, imem 345/348 (D-01 `bpu_overlap_rvi` 3/6), dmem 348/348, coverage 707/962, score 85.8847, 138/117, adjusted 85.80%, 117 remaining; historical cycle-6 `e08ca8d` (55/69: 55/55, 111/111, 61/61, imem 327/330), `0d7c20a` 53-test re-run 52/52 / CG-09 31/34 / codecov 109/109 / X-sweep 59/59 / imem 315/318; `2a91266`/`48b93a4`; 48-test `9232b25`; I-side `1d5d84d`; X-sweep fix `5312897`; formal EXU `e733db5` |
+ | **Дата** | 2026-12-20 |
+ | **Статус** | **NOT SIGNED OFF — DO NOT SIGN OFF** |
++| **Интеграция B10 (2026-12-20)** | **B10/TP-063/F-026 — Integrated/Verified (P2)** в worktree `/home/toast/pvo_b10int` (HEAD `53720a1`; `b10.patch` применён, RTL не изменён; код-коммит/push не выполнялись — `b10int.patch`; `B10INT_REPORT.md`). Валидация на baseline 58/72: L1 9/9, capture/replay PASS, core 72/72 → **707/962, 85.8847, 138/117, +0 бинов**, X-sweep **64/64**, `integrated_c31.patch` apply-check OK; full package **62/77 PASS** (L2 62/62, core 77/77 → 707/962, 85.8847, 138/117, +0 бинов, X 69/69, replay 5/5 на combined RTL) — см. `B10INT_REPORT.md`. **TP-064/RM-02 offline и TP-071/F-026 profile counters остаются open**; D-01/OI-11 и D-02/OI-13 OPEN; формальный 4-state и RAS flush остаются. |
+ 
+ Обозначения: `[x]` — критерий выполнен (с указанным evidence); `[ ]` — не выполнен / выполнен
+ частично (см. gap). «MET/PARTIAL/OPEN» — итог по разделу. Разделы отчёта указаны как `§`.
+@@ -40,7 +41,7 @@ waiver/решение владельца (D-02/SMC: `rvc×p1` — SMC-прото
+ - [x] Core UVM coverage-прогон: **72/72 PASS** (0 UVM errors, 0 SVA failures, 0 mismatches; **707/962**, score **85.8847**, 138/117, adjusted 85.80%; 63 уникальных hex; `bpu_irq_*` PASS) — §4.3
+ - [x] **C29 / CFG-14 / TP-057** — X-injection sweep `run_x4.sh` (per-run `xsim.dir`, plusarg-гейт; data commit `6382ef0`; RTL identical): L1 130/0, core all-on **64/64** (57/58 тестов, `bpu_stress` исключён), 117 007 instr, 145 099 cycles, **1 437 492 X-check**, X-монитор `xfail=0`; все 64 `# xsim` command lines = плану — [`x4_xcheck.md`](x4_xcheck.md)
+ - [x] **C31 (OI-03, P2) — Integrated/Closed (baseline 58 тестов / 72 прогона):** `proposals/c31.patch` применён (ISS IRQ model + `bpu_irq_soft/ext/timer`); L2 58/58, ISA 56/56, imem 345/348, dmem 348/348, core 72/72 → 707/962 (+0 бинов, 85.8847/138/117/85.80%), X 64/64, CFG 52/52 (CFG-13 28/28), CG-09 31/34, codecov 114/114; IPIC/timing caveat; A-03 update — SIM/IPIC IRQ generation в baseline; combined fixed RTL L2 3/3 (ранее) — §4.3, §5.1; `C31INT_REPORT.md`
+-- [ ] **B10** — trace replay (P2) — **validated proposal (`proposals/b10.patch`, `B10.md`, не интегрирован):** core `+BP_TRACE` capture leaf-портов + L1 `bp_trace_replay` (outputs vs core, DUT vs RM-01 scoreboard, tables vs core; negative controls FAIL rc=1); full all-on CFG-01; ожидается +0 бинов (не интегрировано/не измерено), core 58/72 не меняется, L1 +1 тест; интеграция/scope decision owner — §4.3, §6.2, §5.1, §5.4
++- [x] **B10 / BPU-T-B10 / TP-063 / F-026** — trace replay (P2) — **Integrated / Verified (worktree `/home/toast/pvo_b10int`, HEAD `53720a1`; `b10.patch` применён, RTL не изменён, код-коммит pending — `b10int.patch`; `B10.md`, `B10INT_REPORT.md`):** core `+BP_TRACE` capture leaf-портов + L1 `bp_trace_replay` (outputs vs core, DUT vs RM-01 scoreboard, tables vs core; negative controls FAIL rc=1); full all-on CFG-01; интеграционная валидация на baseline: L1 9/9, capture/replay 3/3 (трассы побитно идентичны B10), core **72/72** → 707/962, 85.8847, 138/117, **+0 бинов**, X-sweep **64/64** (+L1 130/0), `integrated_c31.patch` apply-check OK; full package **62/77 PASS** (L2 62/62, core 77/77 → 707/962/+0 бинов, X 69/69, replay 5/5 на combined RTL) — `B10INT_REPORT.md`; **TP-064/RM-02 offline и TP-071/F-026 profile counters остаются open** — §4.3, §6.2, §5.1, §5.4
+ - [x] **IMEM wait-state в core** — работает после TB `imem_hready` fix; `+IMEM_STALL` PASS (57/58 тестов; исключение — `bpu_overlap_rvi` D-01), `req_no_ack>0`; L2 imem **345/348** full 6×58 (57/58 тестов ×6 = 342/342; `bpu_overlap_rvi` 3/6 FAIL — D-01/OI-11; новые тесты и C31 IRQ проходят все 6) — §4.3, §4.6.4
+ - [ ] **D-01/OI-11 (S2, OPEN) — подтверждённый дефект baseline RTL:** safe-class BTB steer не подавляется при `entered_high=1` под I-side wait (`scr1_pipe_ifu.sv:1059`; минимальный набор BTB+BHT CFG-15-21; BPU-off CFG-02 PASS; `bpu_overlap_rvi` 3/6 imem FAIL, imem 345/348; affected tests = `bpu_overlap_rvi` only; RTL не исправлялся). **Проверенный proposal фикса доступен** (`scr1/bpd_docs/proposals/d01fix.patch`, изолированный worktree `/home/toast/pvo_d01fix`, не применён): 53-набор — L2 53/53, imem 318/318, core 67/67, X 59/59, formal BMC d8 + covers17/17 + mut2/2; **contract correction** (safe & `~entered_high`; RM/A-012/A-037/FV-007/FV-014; старый «safe: always» неверен) и **coverage delta −3 бина (701/962 на 53-наборе)** требуют approval owner/change order + re-baseline 58-набора/waivers; §5.1, §4.6.4
+ - [ ] **D-02/OI-13 (S2; S1 если SMC — продуктовое требование, OPEN) — подтверждённый дефект baseline RTL:** SMC + `fence.i` stale BTB target (direct JAL / taken cond branch / RVC-low `c.j` уходят на старую цель; EXU не сравнивает BTB target — FV-016 limitation; CFG-02 PASS, CFG-01/06/15-03/15-21/15-22 FAIL; минимальный репро `scr1/bpd_docs/proposals/smc_diag/bpu_smc_btb`; RTL не исправлялся). Owner decision: flush/invalidate BTB на `fence.i` (предпочтительно) **или** EXU target compare (закрывает FV-016 limitation); диагностические `bpu_smc_btb*` — регрессия после фикса (сейчас не в default); SMC-прототип `bpu_smc_rvc_p1` (`scr1/bpd_docs/proposals/smc_diag/bpu_smc_rvc_p1.S/.ld`, L2 56/56, core PASS, imem 6/6, selective 709/962/137/116) **не интегрирован**; **проверенный proposal фикса A доступен** (`scr1/bpd_docs/proposals/d02fix_rtl_only.patch`/`scr1/bpd_docs/proposals/d02fix.patch`, `scr1/bpd_docs/proposals/D02_FIX.md`, не применён): flush/invalidate BTB на `fence.i`; L2 55/55, dmem 330/330, imem 327/330 (D-01 остаётся), core 69/69, coverage 707/962 (138/117 без изменений), X 61/61, formal leaf/EXU/IFU PASSED (pre-C31) (covers 17/17, mut 2/2/7/7); SMC diagnostics `bpu_smc_btb*` 3/3 PASS на CFG-01/02/06/15-03/15-21/15-22; UVM-модель `btb_flush` обязательна с SMC-тестами; на fix A `bpu_smc_rvc_p1` hit=0/+0 бинов — не интегрировать; 3 регрессии `bpu_smc_btb*` опционально (L2 58/core 72/X 64); FV-016 corrupt/non-SMC limitation остаётся — §5.1, R11/R12
+@@ -48,7 +49,7 @@ waiver/решение владельца (D-02/SMC: `rvc×p1` — SMC-прото
+ - [ ] **4-state X формально не доказан** (formal 2-state; FV-012) — §4.2.2, §4.4 (A-035/A-028 закрыты)
+ - [ ] **RAS flush** — принятое ограничение A-05/OI-09 (не дефект; зафиксировать в release notes) — §4.3, §5.3
+ 
+-**Итог M3: PARTIAL.** Функциональное ядро, C29/CFG-14 (4-state симуляция), I-side wait-state для 57/58 тестов, A-028/A-035, **C31/OI-03 (IRQ, интегрирован/закрыт)** закрыты; остаются **D-01/OI-11 и D-02/OI-13 (подтверждённые дефекты baseline RTL, design-owner fix/decision)**, B10 (validated proposal `proposals/b10.patch`, не интегрирован), формальный 4-state (FV-012), RAS flush. **M3 не может быть закрыт до fix/decision по D-01 и D-02.**
++**Итог M3: PARTIAL.** Функциональное ядро, C29/CFG-14 (4-state симуляция), I-side wait-state для 57/58 тестов, A-028/A-035, **C31/OI-03 (IRQ, интегрирован/закрыт)** и **B10/TP-063/F-026 trace/replay (интегрирован/verified; baseline 72/72, X 64/64, +0 бинов)** закрыты; остаются **D-01/OI-11 и D-02/OI-13 (подтверждённые дефекты baseline RTL, design-owner fix/decision)**, TP-064/RM-02 offline и TP-071/F-026 profile counters (open), формальный 4-state (FV-012), RAS flush. **M3 не может быть закрыт до fix/decision по D-01 и D-02.**
+ 
+ ## M4 — Formal closure (OPEN)
+ 
+@@ -102,7 +103,7 @@ waiver/решение владельца (D-02/SMC: `rvc×p1` — SMC-прото
+ - [ ] **M4 disposition** (default sizes/4-state/unbounded/FV-016/FV-014/assumptions; FV-010/EXU-side bounded) или approved waiver — §7.4(c)
+ - [ ] **M6 disposition** (code-coverage targets/exclusions, FSM/MC/DC, CG-09, CFG-14) или approved waiver — §7.4(d)
+ - [ ] **Combined D-01+D-02 fix A + recovery (`bpu_steer_rvc_misfetch` + special `bpu_overlap_rvi_imemwait0`) — пакет для owner, не применён:** `scr1/bpd_docs/proposals/{COMBINED.md,RECOVERY.md,combined*.patch,rec_special.patch,rec_new/}`, worktrees `/home/toast/pvo_combined`, `/home/toast/pvo_rec`; **55-набор без recovery** — L2 55/55, **imem 330/330**, dmem 330/330, core 69/69, coverage **704/962**, score **85.7401**, 138/120, adjusted 85.44%; потеряно 3 бина; **с recovery** — **56 тестов / 71 прогон**, L2 **56/56**, imem **336/336**, core **71/71** (0 errors/SVA/mismatch), coverage **707/962 (73.49%)**, score **85.8847**, **138 waivers / 117 remaining**, adjusted **85.80%**; `bpu_steer_rvc_misfetch` легален и PASS на baseline и combined (2 contract-бина: `cond_rvc|steer_misfetch`, `steer_misfetch×p2`), `q0|h1` — special (hit=5); новых waivers не нужно; 58-набор (+3 SMC) — L2 58/58, imem 348/348, core 72/72, X 64/64, coverage 704/962; в минимальном 56/71 варианте X4 63/66, dmem 336/354, matrix/codecov 56 отдельно не перезапускались (исторические); full integrated на C31-baseline 62/77 — см. ниже (pre-C31 59/74 historical); formal combined covers 17/17, mut 2/2/7/7; **M5 fixed-RTL PASS: `lfsr` 52091→51598, `mix` 26560→26049, `stress` 356361→352611; P01–P05 agg −20.32→−20.67%, +stress −23.98→−24.60%, IPC 0.775/0.825, MPKI/accuracy неизменны; `performance.md` §4a, при принятии заменить §4/claims**; `bpu_smc_rvc_p1` не интегрировать; **full integrated package на C31-baseline (`integrated_c31.patch`, `INTEGRATED_C31.md`) проверен end-to-end:** **62 теста / 77 прогонов / 67 hex**, L2 **62/62**, imem **372/372**, dmem **372/372**, ISA 56/56, core **77/77**, X **69/69** (+L1 130/0), matrix **52/52** (CFG-01/02/09/12 62/62, CFG-13 **30/30**), CG-09 13/13 (31/34), codecov **118/118** (BPU 95.45/95.24/92.86/50.16, IFU 94.57/93.79/90.35/74.73, EXU 91.21/88.00/82.11/76.83, scope 93.39/91.99/87.12/64.99), 707/962/85.8847/138/117/85.80%; optional `-a` **78/78 → 710/962/86.0599/CG-10 44/136/114 remaining/86.17%**; formal PASSED; **pre-C31 `integrated_full.patch` 59/74 — historical** — §5.1, `proposals/INTEGRATED_C31.md`, R11/R12
+-- [ ] **M3 closure** (**D-01/OI-11 baseline RTL fix/decision** — проверенный proposal фикса `scr1/bpd_docs/proposals/d01fix.patch` не применён: owner принимает RTL fix + contract change (safe & `~entered_high`; RM/A-012/A-037/FV-007/FV-014) + coverage re-baseline (−3 бина на 53-наборе; 58-набор/waivers пересчитать) + re-run, либо решение/waiver; **C31/OI-03 (P2) — интегрирован/закрыт** (baseline 58/72, 707/962 (+0 бинов)); **D-02/OI-13** — проверенный proposal фикса A (flush/invalidate BTB на `fence.i`) доступен (не применён): owner принимает RTL fix A + обязательное обновление UVM-модели `btb_flush` + формальные harness + опциональные регрессии `bpu_smc_btb*` (combined с D-01: L2 58/core 72/X 64, imem 348/348, coverage 704/962; `bpu_smc_rvc_p1` не интегрировать) или EXU target compare (закрывает и FV-016 limitation), либо scope decision/waiver/SMC scope-решение; **combined D-01+D-02 A + recovery (`bpu_steer_rvc_misfetch` + special `q0|h1`): 707/962/138/117, 56 тестов/71 прогон, 85.8847/85.80%, imem 336/336, core 71/71; 55-set без recovery — 704/962/138/120; 58-set (+3 SMC) — 58/58/348/348/72/72/X64, coverage 704/962; в минимальном 56/71 варианте X4 63/66, dmem 336/354, matrix/codecov 56 отдельно не перезапускались; full integrated на C31-baseline 62/77: 707/962/85.8847/138/117/85.80%, L2 62/62, imem 372/372, dmem 372/372, X 69/69 (+L1 130/0), matrix 52/52 (CFG-01/02/09/12 62/62, CFG-13 30/30); pre-C31 59/74 historical, CG-09 13/13 (31/34), codecov 115/115, formal PASSED, M5 fixed-RTL PASS (`lfsr` 51598, `mix` 26049, `stress` 352611; P01–P05 −20.67%, +stress −24.60%; `performance.md` §4a; при принятии заменить §4/claims)**; B10 (validated proposal `proposals/b10.patch`, не интегрирован)/формальный 4-state/RAS flush; C29/CFG-14/I-side/A-028/A-035/C31 закрыты) или scope decision — §7.4(e)
++- [ ] **M3 closure** (**D-01/OI-11 baseline RTL fix/decision** — проверенный proposal фикса `scr1/bpd_docs/proposals/d01fix.patch` не применён: owner принимает RTL fix + contract change (safe & `~entered_high`; RM/A-012/A-037/FV-007/FV-014) + coverage re-baseline (−3 бина на 53-наборе; 58-набор/waivers пересчитать) + re-run, либо решение/waiver; **C31/OI-03 (P2) — интегрирован/закрыт** (baseline 58/72, 707/962 (+0 бинов)); **D-02/OI-13** — проверенный proposal фикса A (flush/invalidate BTB на `fence.i`) доступен (не применён): owner принимает RTL fix A + обязательное обновление UVM-модели `btb_flush` + формальные harness + опциональные регрессии `bpu_smc_btb*` (combined с D-01: L2 58/core 72/X 64, imem 348/348, coverage 704/962; `bpu_smc_rvc_p1` не интегрировать) или EXU target compare (закрывает и FV-016 limitation), либо scope decision/waiver/SMC scope-решение; **combined D-01+D-02 A + recovery (`bpu_steer_rvc_misfetch` + special `q0|h1`): 707/962/138/117, 56 тестов/71 прогон, 85.8847/85.80%, imem 336/336, core 71/71; 55-set без recovery — 704/962/138/120; 58-set (+3 SMC) — 58/58/348/348/72/72/X64, coverage 704/962; в минимальном 56/71 варианте X4 63/66, dmem 336/354, matrix/codecov 56 отдельно не перезапускались; full integrated на C31-baseline 62/77: 707/962/85.8847/138/117/85.80%, L2 62/62, imem 372/372, dmem 372/372, X 69/69 (+L1 130/0), matrix 52/52 (CFG-01/02/09/12 62/62, CFG-13 30/30); pre-C31 59/74 historical, CG-09 13/13 (31/34), codecov 115/115, formal PASSED, M5 fixed-RTL PASS (`lfsr` 51598, `mix` 26049, `stress` 352611; P01–P05 −20.67%, +stress −24.60%; `performance.md` §4a; при принятии заменить §4/claims)**; **B10/TP-063 интегрирован/verified (worktree `/home/toast/pvo_b10int`, baseline 58/72: L1 9/9, core 72/72 → 707/962/+0 бинов, X 64/64; `B10INT_REPORT.md`); TP-064/RM-02 offline и TP-071/F-026 profile counters остаются open**; формальный 4-state/RAS flush; C29/CFG-14/I-side/A-028/A-035/C31 закрыты) или scope decision — §7.4(e)
+ - [ ] **Final clean-tree regression** на release commit (после fix/decision **D-01/OI-11** и **D-02/OI-13**; на C31-baseline full integrated **проверен** (`integrated_c31.patch`): **62 теста / 77 прогонов / 67 hex**; `bpu_smc_btb*` PASS, new test `bpu_steer_rvc_misfetch`): L2 **62/62** (минимальный 56/56 без SMC-регрессий; прототип `bpu_smc_rvc_p1` не интегрировать), 56/56 ISA, dmem **372/372** (56-set 336/336), imem **372/372**, 52/52 config (62/62; CFG-13 30/30; 56-set 56/56), codecov **118/118** (62 BPU+56 ISA; 56-set 112), X-sweep **69/69** (+L1 130/0; 56-set 63/66), **77-run** coverage **707/962** (138/117, adjusted 85.80%; optional `-a` 78 → **710/962/86.0599/CG-10 44/136/114/86.17%**; минимальный 71-run и 55-set без recovery — 704/962/138/120), formal + contract block, M5 fixed-RTL PASS (`lfsr` 51598, `mix` 26049, `stress` 352611; P01–P05 −20.67%, +stress −24.60%; `performance.md` §4a; при принятии заменить §4/claims); исторический pre-C31 full integrated **59/74** — L2 59/59, imem 354/354, X 66/66, codecov 115/115, CFG-13 27/27 (`INTEGRATED.md`) — §7.4(f)
+ - [ ] **Report review** + baseline документов на release-хеше (OI-05/OI-10 обновлены; D-01/OI-11 fix/decision) — §7.4(g), §5.5
+ 
+@@ -125,7 +126,7 @@ waiver/решение владельца (D-02/SMC: `rvc×p1` — SMC-прото
+ | A-05/OI-09 RAS flush | accepted limitation (записано) | design owner | [`verification_plan.md`](verification_plan.md) §2.8 |
+ | F18/A-02/OI-02 | excluded/recorded | design owner | [`verification_plan.md`](verification_plan.md) §2.8 |
+ | OI-03 interrupts | **Integrated / Closed (P2)** — `proposals/c31.patch` применён (ISS IRQ + 3 теста `bpu_irq_soft/ext/timer`); baseline 58 тестов/72 прогона: L2 58/58, ISA 56/56, core 72/72, 707/962 (+0), X 64/64, CFG-13 28/28, codecov 114/114; IPIC/timing caveat; A-03 update — SIM/IPIC IRQ generation в baseline | closed (lead/verification) | [`verification_plan.md`](verification_plan.md) §14, [`verification_report.md`](verification_report.md) §5.1, `C31INT_REPORT.md` |
+-| B10 trace replay | validated proposal `proposals/b10.patch`/`B10.md` (P2; не интегрирован): core `+BP_TRACE` + L1 `bp_trace_replay`, replay PASS, negative controls FAIL, full all-on, +0 bins | verification | [`environment.md`](../tb/uvm/bp/docs/environment.md); [`verification_report.md`](verification_report.md) §5.1 |
++| B10 / TP-063 trace replay | **Integrated / Verified (P2; worktree `/home/toast/pvo_b10int`, HEAD `53720a1`; `b10.patch` применён, uncommitted — `b10int.patch`):** core `+BP_TRACE` + L1 `bp_trace_replay`; L1 9/9, capture/replay 3/3 (бит-идентичные трассы), negative controls FAIL rc=1, core 72/72 → 707/962/85.8847/138/117/+0 бинов, X 64/64; full package 62/77 PASS (L2 62/62, core 77/77, X 69/69, replay 5/5) — `B10INT_REPORT.md`; **TP-064/RM-02 offline и TP-071/F-026 profile counters — open** | verification | `proposals/B10.md`; `B10INT_REPORT.md`; [`environment.md`](../tb/uvm/bp/docs/environment.md); [`verification_report.md`](verification_report.md) §5.1 |
+ 
+ ---
+ 
+@@ -136,7 +137,7 @@ waiver/решение владельца (D-02/SMC: `rvc×p1` — SMC-прото
+    3 remaining-кандидата в waiver/решение владельца (`rvc×p1×rviun_straddle`,
+    `steer_misfetch×halfword`, `imem×yes`; D-02/SMC: `rvc×p1` — прототип не интегрирован;
+    `halfword` SMC не снимает; `imem` timing invariant).
+-2. **M3:** C29/CFG-14 (4-state sim), I-side wait для 57/58, A-028/A-035 и **C31/OI-03 (IRQ) интегрированы/закрыты**; **D-01/OI-11 — проверенный proposal фикса доступен (не применён): owner должен принять RTL fix + contract change (safe & `~entered_high`; RM/A-012/A-037/FV-007/FV-014) + re-baseline coverage (−3 бина на 53-наборе) / 58-набор и полный re-run, либо дать решение/waiver**; **D-02/OI-13 — проверенный proposal фикса A доступен (не применён): owner должен принять flush/invalidate BTB на `fence.i` + обязательное обновление UVM-модели `btb_flush` + формальные harness + опциональные регрессии `bpu_smc_btb*` (на C31-baseline full integrated проверен: 62/77, `integrated_c31.patch`; `bpu_smc_rvc_p1` не интегрировать) или EXU target compare (закрывает и FV-016 limitation), либо scope decision/waiver/SMC scope (S1 если SMC продукт)**; B10 — validated proposal (`proposals/b10.patch`) — интеграция/scope decision; формальный 4-state (FV-012) и RAS flush остаются. Cycle 6 интегрировал `bpu_straddle_pair`/`bpu_misfetch_q4` (3 бина закрыты; 117 remaining; 138 waivers без изменений); C31 интегрировал `bpu_irq_soft/ext/timer` (+0 бинов).
++2. **M3:** C29/CFG-14 (4-state sim), I-side wait для 57/58, A-028/A-035 и **C31/OI-03 (IRQ) интегрированы/закрыты**; **D-01/OI-11 — проверенный proposal фикса доступен (не применён): owner должен принять RTL fix + contract change (safe & `~entered_high`; RM/A-012/A-037/FV-007/FV-014) + re-baseline coverage (−3 бина на 53-наборе) / 58-набор и полный re-run, либо дать решение/waiver**; **D-02/OI-13 — проверенный proposal фикса A доступен (не применён): owner должен принять flush/invalidate BTB на `fence.i` + обязательное обновление UVM-модели `btb_flush` + формальные harness + опциональные регрессии `bpu_smc_btb*` (на C31-baseline full integrated проверен: 62/77, `integrated_c31.patch`; `bpu_smc_rvc_p1` не интегрировать) или EXU target compare (закрывает и FV-016 limitation), либо scope decision/waiver/SMC scope (S1 если SMC продукт)**; **B10/TP-063 — интегрирован/verified (worktree `/home/toast/pvo_b10int`, baseline 58/72, L1 9/9, core 72/72 → 707/962/+0 бинов, X 64/64; `B10INT_REPORT.md`); TP-064/RM-02 offline и TP-071/F-026 profile counters остаются open**; формальный 4-state (FV-012) и RAS flush остаются. Cycle 6 интегрировал `bpu_straddle_pair`/`bpu_misfetch_q4` (3 бина закрыты; 117 remaining; 138 waivers без изменений); C31 интегрировал `bpu_irq_soft/ext/timer` (+0 бинов).
+ 3. **M4:** FV-010/FV-016(EXU)/EXU-side FV-009/F-018/F-019 — bounded PASS (depth 4/5, covers 32/32, mut 7/7); FV-014 расширено (covers 17/17, mut 2/2); доказать default sizes или дать параметрический аргумент; **FV-016 — owner decision/waiver (limitation); FV-014 unbounded/GSHARE**; 4-state X; обосновать bound/unbounded; утвердить A-env-1..7/A-exu-1..5.
+ 4. **M5:** одобрить CFG-12 waiver/decision; зафиксировать P06/P07 out и P09 partial.
+ 5. **M6:** закрыть toggle/IFU/EXU gaps или утвердить exclusions; измерить FSM (xsim `-cc`) и
+diff --git a/scr1/bpd_docs/verification_plan.md b/scr1/bpd_docs/verification_plan.md
+index 90165d4..9a1eb34 100644
+--- a/scr1/bpd_docs/verification_plan.md
++++ b/scr1/bpd_docs/verification_plan.md
+@@ -43,7 +43,7 @@ requested in the checkpoint report; no owner approval is claimed for CO-01 until
+ | ID / date | CO-01, 2026-12-17 |
+ | Trigger | Plan Rev. 1.0 §3.3.1 assumed a standalone L1 predictor wrapper with fetch/steer/head/queue interfaces. In the committed baseline `bpd@8b25359` no such wrapper exists: BHT/BTB/IBTB/RAS/BTFN are leaf modules, while queue ownership, steer classes, head priority and redirect arbitration are implemented inside `scr1_pipe_ifu`. Building those rules in the testbench would duplicate the DUT rather than verify it, and would not exercise real IFU/EXU recovery timing. |
+ | Decision | (1) L1 (`tb/uvm/bp`) is the grey-box **leaf-block unit environment** for the five committed predictor blocks: per-cycle RM-01 output compare, end-of-test table compare, leaf assertions, directed/random leaf stimulus. (2) The **core predictor harness** (`pred_if` + `bp_pred_monitor` in `tb/uvm/core`, observation-only probes of the committed IFU/EXU, RM-01 advanced from independently derived events) is the verification environment for integrated predictor logic: head priority, steer request/outcome, commit/misfetch, redirect priority and wrong-path effects. Real IFU/EXU supply fetch/queue/recovery timing; architectural correctness remains verified against the ISS. (3) Predictor coverage events for CG-01..CG-07, CG-09, CG-11..CG-13 are sampled by the core predictor monitor; CG-08/CG-10 remain core-stream/perf events. |
+-| Impact on tests | BPU-T-B05, B06, B08, B13–B16 are executed by the core predictor harness over the listed directed programs and SVA (mapping in §4.3); B01–B04, B07, B09–B12 remain L1 leaf tests (B10 trace replay is P2 offline replay). No test ID is dropped; its level/implementation changes. |
++| Impact on tests | BPU-T-B05, B06, B08, B13–B16 are executed by the core predictor harness over the listed directed programs and SVA (mapping in §4.3); B01–B04, B07, B09–B12 remain L1 leaf tests (B10 trace replay is implemented as L1 replay test `bp_trace_replay`, **Integrated/Verified**). No test ID is dropped; its level/implementation changes. |
+ | Impact on plan sections | §3.3.1, §3.3.2, §4.3 (mapping), §5.1, Appendix B sampling note, §12.1 M2 wording. Feature list §2.9, configuration matrix §9, entry/exit criteria §12.2 unchanged. |
+ | Approval | Verification lead: approved 2026-12-17 (execution proceeds under Rev. 1.1). Project owner: **pending** — requested in the checkpoint report; Rev. 1.0 owner approval does not cover CO-01. |
+ 
+@@ -406,7 +406,7 @@ the integration level.
+ | BPU-F-023 | Configuration/enable matrix and parameterization: any valid combination of the seven enable switches, BHT/BTB/IBTB/RAS sizes, queue depth (2/4); gshare excluded | P1 | README, config |
+ | BPU-F-024 | Non-interference: predictor never changes architectural state; architectural equivalence with baseline core | P1 | ISA |
+ | BPU-F-025 | Performance: cycles, IPC, MPKI; reduction vs no-BPU; claims reproduced | P2 | bpd_docs |
+-| BPU-F-026 | Observability: optional profile/trace counters consistent with the architectural stream | P3 | design/tools. **Validated proposal B10 (`proposals/b10.patch`, `B10.md`, не интегрирован):** core `+BP_TRACE` leaf-port trace + L1 `bp_trace_replay`; результаты/negative control — BPU-T-B10 |
++| BPU-F-026 | Observability: optional profile/trace counters consistent with the architectural stream | P3 | design/tools. **B10 trace/replay implemented/verified (Integrated in baseline):** core `+BP_TRACE` leaf-port trace + L1 `bp_trace_replay`, PASS на 6 трассах, negative controls FAIL rc=1, baseline core 72/72/707-962/+0 бинов, X 64/64 — BPU-T-B10/TP-063. **Остаётся open:** optional profile counters (TP-071, P3; не реализованы) |
+ | BPU-F-027 | IBTB: 64-entry directly-mapped tagged last-target cache for non-return indirect transfers (halfword-granular index/tag); head-side target prediction with RAS priority; trained at retire with resolved target; wrong-target recovery via EXU | P1 | IBTB spec |
+ | BPU-F-028 | RVIUN: predecode early steer for 32-bit transfers crossing a fetch-word boundary (straddle, `pc[1]=1`); delayed arm/apply redirect, target-alignment flag, commit skip of co-resident fall-through half (`+3`) | P1 | RVIUN spec |
+ | BPU-F-029 | RVCLO: predecode early steer for compressed transfers in the lower half of the fetch word (`pc[1]=0`), gated by the fetch-side entered-high alignment check; per-halfword steer marking, commit skip (`+2`), alignment | P1 | RVCLO spec |
+@@ -562,7 +562,7 @@ create a result.
+ | Block-level directed (leaf) | Leaf-leaf stimulus for loops, outcome patterns, call/return RAS policy, BTB/BHT/IBTB aliasing, reset/retrain | `bp_tests_pkg` (B02–B04/B07/B09) | L1 |
+ | Block-level random (leaf) | Seeded random leaf streams over all five blocks, reset injection, table compare | `bp_tests_pkg` B11/B12 | L1 |
+ | Integrated predictor directed | Real IFU/EXU programs for steer classes (safe/rvc_low/rvi_unaligned), commit/misfetch, wrong-path recovery, head priority, alias loops; checked by the core predictor harness + SVA | `sim/tests/bpu` programs in the CO-01 mapping (§4.3) | L2 predictor harness |
+-| Trace-driven replay | Real fetch/resolve traces captured from core simulation replayed into RM-01 and compared with DUT block outputs | Trace dump + replay sequence (B10, P2) | L1 | **Validated proposal (не интегрирован; `proposals/b10.patch`, `B10.md`):** core `+BP_TRACE` capture входов/выходов leaf-портов + table dump; L1 `bp_trace_replay` сравнивает outputs с core DUT, DUT-vs-RM-01 scoreboard и таблицы DUT/RM-01 с core dump; negative controls FAIL rc=1; full all-on CFG-01; +0 бинов; trace v1 ~1.7 KB/цикл |
++| Trace-driven replay | Real fetch/resolve traces captured from core simulation replayed into RM-01 and compared with DUT block outputs | Trace dump + replay sequence (B10, P2) | L1 | **Implemented/Verified (Integrated in baseline; `B10.md`, `B10INT_REPORT.md`):** core `+BP_TRACE` capture входов/выходов leaf-портов + table dump; L1 `bp_trace_replay` сравнивает outputs с core DUT, DUT-vs-RM-01 scoreboard и таблицы DUT/RM-01 с core dump; replay PASS на 6 трассах, negative controls FAIL rc=1; full all-on CFG-01; +0 бинов; trace v1 ~1.7 KB/цикл; ограничения: full all-on only, X-санитизация/маскирование, mid/late reset не комбинировались, leaf-блоки/таблицы |
+ | Configuration sweep | Same programs across parameter values and enable combinations | Matrix §9 | L6 |
+ | Environment sweep | Data-memory and instruction-memory wait-state patterns (6 patterns × programs each), after TB `imem_hready` fix (`tb/uvm/core/scr1_memory_tb_ahb.sv`) | `run_l2_sweep.sh` | L2 |
+ | Negative | Illegal/misaligned/trap instructions, out-of-range/odd targets where architecturally reachable, malformed handshakes at block level | ISA tests, directed, assertion stimulus | L1/L2 |
+@@ -709,7 +709,7 @@ and at least one hit coverage bin. Method follows from the listed test and §4.3
+ | BPU-TP-060 | P3 | F-025 | Config sweep sweet spot (BHT 128, BTB 64, RAS 4, gshare off) | T-P09 | CG-09/10 |
+ | BPU-TP-061 | P1 | F-001..F-024 | Predictor equals reference model for arbitrary block stimulus (per cycle) | T-B11, T-B12 | CG-01..07 |
+ | BPU-TP-062 | P1 | F-003..F-014 | Final BHT/BTB/RAS contents equal reference model at end of block test | T-B02..B08 | CG-03/05/07 |
+-| BPU-TP-063 | P2 | F-026 | Trace-driven replay of real pipeline traces matches model logs | T-B10 | CG-01..08 | **Validated proposal (не интегрирован):** replay PASS на 6 core-трассах (`bpu_callret_kinds` 622 цикла: 5927 output checks/0 mism, scoreboard 8068/0, tables 2604+2604/0; `bpu_ras`/`bpu_ibtb`/`bpu_wrong_path_ras`/`bpu_trap`/`bpu_print`), negative controls rc=1/FAIL; `proposals/b10.patch`, `B10.md` |
++| BPU-TP-063 | P2 | F-026 | Trace-driven replay of real pipeline traces matches model logs | T-B10 | CG-01..08 | **Implemented / Verified (Integrated in baseline):** `bp_trace_replay` PASS на 6 core-трассах (`bpu_callret_kinds` 622 цикла: 5927 output checks/0 mism, scoreboard 8068/0, tables 2604+2604/0; `bpu_ras`/`bpu_ibtb`/`bpu_wrong_path_ras`/`bpu_trap`/`bpu_print`); negative controls FAIL rc=1; интеграционная регрессия: L1 9/9, core 72/72 → 707/962/85.8847/138/117/+0 бинов, X 64/64; `B10.md`, `B10INT_REPORT.md` |
+ | BPU-TP-064 | P1 | — | Reference-model sensitivity: injected model mutations are caught by scoreboard | model validation | — |
+ | BPU-TP-065 | P2 | F-012/F-020 | Back-to-back branches/consecutive words; two transfers in same fetch word | T-B05, T-B06 | CG-07/08 |
+ | BPU-TP-066 | P2 | F-009/F-012 | Branch immediately after redirect; redirect to a branch | T-B08, T-B11 | CG-06/08 |
+@@ -717,7 +717,7 @@ and at least one hit coverage bin. Method follows from the listed test and §4.3
+ | BPU-TP-068 | P2 | F-004/F-006 | Long loops / counter saturation over many iterations | T-B12, T-P01 | CG-03 |
+ | BPU-TP-069 | P1 | F-023 | Aliasing stress under long random (BHT index and BTB index/tag collisions) | T-B07, T-B12, T-C09 | CG-07 |
+ | BPU-TP-070 | P2 | F-019/F-021 | Negative/illegal encodings and malformed block-level handshakes | T-C26, T-B12 | CG-12 |
+-| BPU-TP-071 | P3 | F-026 | Performance counters monotonic and consistent with retired stream | T-P06/P07/P08 | CG-10 |
++| BPU-TP-071 | P3 | F-026 | Performance counters monotonic and consistent with retired stream | T-P06/P07/P08 | CG-10 | **OPEN:** optional profile counters не реализованы (B10 trace/replay закрывает только trace-часть F-026; см. BPU-TP-063) |
+ | BPU-TP-072 | P1 | F-021 | Data-memory wait-state sweep: architectural stream unchanged | T-C27 | CG-08 |
+ | BPU-TP-073 | P1 | F-027 | IBTB hit at head for non-return indirect jump returns cached target and predicts taken | T-B13, T-C07, T-C12 | CG-02/13 |
+ | BPU-TP-074 | P1 | F-027 | IBTB miss for non-return indirect: no IBTB redirect (fallback per spec) | T-B13, T-B11 | CG-13 |
+@@ -743,7 +743,7 @@ and at least one hit coverage bin. Method follows from the listed test and §4.3
+ | BPU-T-B07 | `bp_alias_directed` | 2/3/4+ branches same BTB index or BHT index; tag conflicts; aliasing update effects | F-006/010/023 | RM-01 | CG-07 | P1 |
+ | BPU-T-B08 | `bp_wrongpath_directed` | mispredict then wrong-path fetch (pushes/pops/steers on wrong path) then recovery | F-014/015/018 | RM-01 | CG-06 | P1 |
+ | BPU-T-B09 | `bp_reset_directed` | reset mid-operation; state clean; outputs X-free | F-022 | RM-01 | CG-11 | P1 |
+-| BPU-T-B10 | `bp_trace_replay` | pipeline trace captured from core simulation replayed into predictor model and DUT; logs and table contents compared | F-026, DVCon-style | RM-01/RM-02 | CG-01..08 | P2 | **Validated proposal (не интегрирован; `proposals/b10.patch`, `B10.md`; worktree `/home/toast/pvo_b10`):** core `+BP_TRACE` (opt-in, `TB_BP_CORE_SVA_FULL`/CFG-01) захватывает pre-edge update/rst + post-edge query/outputs leaf-портов `PIFU.i_bht/i_btb/i_ibtb/i_ras/i_bpred` + финальные таблицы BHT 1024/BTB 256/IBTB 64/RAS 4; L1 `bp_trace_replay` (новый `bp_trace_pkg.sv`, `+BP_TRACE`, `+BP_TRACE_MUTATE`/`b10_mutate_trace.py`) — PASS: outputs/scoreboard/tables 0 mismatches на 6 трассах; negative controls `output`/`table_bht|btb|ibtb|ras` FAIL rc=1; L1 8/8 регрессия, core 6/6 без trace (покрытие/такты/инструкции идентичны), trace-on=off; ограничения: full all-on only, X санитизация/маскирование, mid/late reset с trace не проверялись, leaf blocks/tables (не IFU control/архитектурный поток), trace в патч не включён; ожидается **+0 бинов**, core 58/72 не меняется, L1 +1 тест; интеграция/scope decision owner |
++| BPU-T-B10 | `bp_trace_replay` | pipeline trace captured from core simulation replayed into predictor model and DUT; logs and table contents compared | F-026, DVCon-style | RM-01/RM-02 | CG-01..08 | P2 | **Implemented / Verified — Integrated in baseline** (worktree `/home/toast/pvo_b10int`, HEAD `53720a1`; `b10.patch` применён, `B10.md`, `B10INT_REPORT.md`): core `+BP_TRACE` (opt-in, `TB_BP_CORE_SVA_FULL`/CFG-01) захватывает pre-edge update/rst + post-edge query/outputs leaf-портов `PIFU.i_bht/i_btb/i_ibtb/i_ras/i_bpred` + финальные таблицы BHT 1024/BTB 256/IBTB 64/RAS 4; L1 `bp_trace_replay` (новый `bp_trace_pkg.sv`, `+BP_TRACE`, `+BP_TRACE_MUTATE`/`b10_mutate_trace.py`) — PASS: outputs/scoreboard/tables 0 mismatches на 6 трассах; negative controls `output`/`table_bht|btb|ibtb|ras` FAIL rc=1; интеграционная валидация: L1 8/8 регрессия + replay (9/9), capture 3/3 (трассы побитно идентичны B10), core 72/72 без trace (707/962, 85.8847, 138/117, +0 бинов; trace-on=off), X-sweep 64/64 (+L1 130/0); full package `integrated_c31.patch` apply-check OK; full package 62/77 PASS (L2 62/62, core 77/77 → 707/962, 85.8847, 138/117, +0 бинов, X 69/69, replay 5/5 на combined RTL) — `B10INT_REPORT.md`); ограничения: full all-on only, X санитизация/маскирование, mid/late reset с trace не проверялись, leaf blocks/tables (не IFU control/архитектурный поток), trace в патч не включён; L1 +1 тест, core 58/72 не меняется; TP-064/RM-02 offline и TP-071 profile counters остаются open |
+ | BPU-T-B11 | `bp_random_test` | constrained-random branch-site streams, multiple seeds, parameterized latency/back-pressure | F-001..F-015 | RM-01 | all CG | P1 |
+ | BPU-T-B12 | `bp_stress_test` | long random (≥1M cycles), extreme alias, saturation, reset injection | all | RM-01 | all CG | P2 |
+ | BPU-T-B13 | `bp_ibtb_directed` | IBTB hit/miss, halfword index/tag, aliasing, training at retire, RAS priority, wrong-target recovery | F-027, F-016/017 | RM-01 | CG-05/13 | P1 |
+@@ -765,7 +765,7 @@ RM-01 checkers, core SVA and ISS lock-step; they are not re-implemented as leaf-
+ | BPU-T-B15 | `bpu_rvclo`, `bpu_entered_high` (harness) | RVC-low entered-high gate, steer marking, commit squash, alignment |
+ | BPU-T-B16 | `bpu_safe`, `bpu_rvclo`, `bpu_straddle`, `bpu_btb_alias`, `bpu_misfetch` (harness) + A-034..036 | steer class x outcome matrix, no double steer/conflict |
+ 
+-B01–B04, B07, B09–B12 remain L1 leaf tests (`bp/uvm/bp`); B10 (trace replay, P2) is an offline L1 replay proposal (validated `proposals/b10.patch`, не интегрирован: core `+BP_TRACE` capture + L1 `bp_trace_replay`, full all-on, +0 bins).
++B01–B04, B07, B09–B12 remain L1 leaf tests (`bp/uvm/bp`); B10 (trace replay, P2) is implemented as an L1 replay test (`bp_trace_replay`; Integrated/Verified: core `+BP_TRACE` capture + L1 replay, full all-on, +0 bins, L1 9/9, core 72/72, X 64/64).
+ RM-01 replay of captured predictor events. The full L1/L2 status is tracked in the verification
+ report, not in this baseline.
+ 
+@@ -1386,7 +1386,7 @@ Full testpoint definitions are in §4.2; test definitions in §4.3; coverage bin
+ | F-023 config/params | TP-055, TP-056, TP-060, TP-069 | T-P09, matrix runs | CG-09, CG-07 | — |
+ | F-024 non-interference | TP-043, TP-045, TP-061 | all L2 | — | A-026 |
+ | F-025 performance | TP-058, TP-059, TP-060 | T-P01..P09 | CG-10 | — |
+-| F-026 observability/replay | TP-063, TP-071 | T-B10, T-P06..P08 | CG-10 | A-030 |
++| F-026 observability/replay | TP-063, TP-071 | T-B10, T-P06..P08 | CG-10 | A-030 (TP-063 — Implemented/Verified B10; TP-071 — open, profile counters) |
+ | F-027 IBTB indirect target | TP-073..TP-077 | T-B13, T-C07, T-C12 | CG-02/05/13 | A-031/032/033, FV-013 |
+ | F-028 RVIUN straddle steer | TP-078, TP-080 | T-B14, T-B16, T-C03 | CG-01/04/08 | A-034/036, FV-014 |
+ | F-029 RVCLO low-half steer | TP-079, TP-080 | T-B15, T-B16, T-C02, T-C05 | CG-01/04/08 | A-035/036, FV-014 |
+diff --git a/scr1/bpd_docs/verification_report.md b/scr1/bpd_docs/verification_report.md
+index 0668477..a64b0ec 100644
+--- a/scr1/bpd_docs/verification_report.md
++++ b/scr1/bpd_docs/verification_report.md
+@@ -7,7 +7,7 @@
+ | **Design baseline** | `bpd@8b25359` (BTFN/BHT/BTB/IBTB/RAS + IFU/EXU integration) |
+ | **Verification commit** | **C31-integrated baseline (data commit `6382ef0`; docs `8dd7e73`/`1716dfd`/`de1ee28`/`0e5f86b`; полный пакет на C31-baseline отдельно проверен в `2f05e69` + `INTEGRATED_C31.md`, не применён; текущее обновление доков — этот коммит; RTL `scr1/src/**` не изменён — `git diff 8b25359 -- scr1/src` пуст):** **58 тестов** (46 рукописных + 12 random), **72 прогона** (54 обычных + 18 специальных, 63 уникальных hex): L2 **58/58**, ISA **56/56**, dmem **348/348**, imem **345/348** (D-01 `bpu_overlap_rvi` 3/6), X-sweep **64/64**, config matrix **52/52** (CFG-13 28/28, 208 с), CG-09 **13/13 → 31/34**, code coverage **114/114** (58 BPU + 56 ISA), core coverage **72/72 → 707/962 = 73.49%, score 85.8847, 138/117, adjusted 85.80% (+0 бинов)**, formal/M5 не затронуты (RTL identical). Исторические: cycle-6 data/verification commit `e08ca8d` на **55-тестовом/69-прогонном** pre-C31 baseline (52-config matrix 55/55, CFG-13 25/25, CG-09 31/34, code coverage 111/111, X-sweep 61/61, imem 327/330, coverage 707/962) и синхронизация доков `7e484a4`; 53-test re-run `0d7c20a` (52-config, CG-09 31/34, codecov 109/109, X-sweep 59/59, imem 315/318, 704/962); циклы 4–5 `2a91266` (67 прогонов) и `48b93a4`; HEAD на момент тех прогонов — `20dada3` |
+ | **Result commits** | L2/ISA `484eee4`; coverage round1 `84a2577`; M5 `17910f6`/`4d5a0a1`; config/codecov `84a2577`/`c32c8bf`; M6 fixes `45a8d88`; formal retriage `fd739c4`; M7 report `eddb118`; CG-09 `a5a8128`; formal EXU `e733db5`; coverage round2/A-035 `0e6c52c`; formal sync `b15de4d`; M6 48-test re-run `9232b25`; I-side TB fix/A-028 `1d5d84d`; C29/CFG-14 X-sweep `914889b`; reviewer-9 fixes `2e8b8ff`; цикл 4/5 coverage closure `2a91266`; M6/C29 re-run на 53-тестовом наборе `0d7c20a`; cycle-6 re-run `e08ca8d`; `afad928` — D-02 triage docs; `6382ef0` — C31 integration data/tests (ISS IRQ + 3 IRQ tests); `8dd7e73`/`1716dfd`/`de1ee28`/`0e5f86b` — C31 re-baseline docs; `2f05e69` — full integrated package on C31-baseline validation docs (`integrated_c31.patch`, `INTEGRATED_C31.md`; RTL identical во всех) |
+-| **Date / Status** | 2026-12-20 / **NOT READY FOR SIGN-OFF** (D-01/OI-11, D-02/OI-13 open; **C31/OI-03 Integrated/Closed (P2)**, baseline 58 тестов/72 прогона) |
++| **Date / Status** | 2026-12-20 / **NOT READY FOR SIGN-OFF** (D-01/OI-11, D-02/OI-13 open; **C31/OI-03 Integrated/Closed (P2)**, baseline 58 тестов/72 прогона; **B10/TP-063/F-026 Integrated/Verified (P2)** в worktree `/home/toast/pvo_b10int`, HEAD `53720a1`, uncommitted — `b10int.patch`; TP-064/RM-02 offline и TP-071/F-026 profile counters open) |
+ | **Prepared by** | Verification lead, SCR1 BPU |
+ 
+ > **Verdict: NOT READY FOR SIGN-OFF.** **C31/OI-03 (P2) интегрирован в baseline**
+@@ -15,7 +15,13 @@
+ > 55→58 тестов, 69→72 прогона; OI-03 closed; BPU-T-C31 Implemented; A-03 update — SIM/IPIC
+ > IRQ generation в baseline; full re-baseline выполнен: L2 58/58, ISA 56/56, dmem 348/348,
+ > imem 345/348, X 64/64, CFG 52/52, CG-09 31/34, codecov 114/114 (58 BPU+56 ISA), coverage
+-> 707/962/85.8847/138/117/85.80% (+0 бинов), core 72/72). Обнаружены **2 подтверждённых
++> 707/962/85.8847/138/117/85.80% (+0 бинов), core 72/72). **B10/TP-063/F-026 (P2) интегрирован/verified**
++> (worktree `/home/toast/pvo_b10int`, HEAD `53720a1`, `b10.patch` применён, код-коммит pending —
++> `b10int.patch`; baseline 58/72: L1 9/9, capture/replay PASS, core 72/72 → 707/962/85.8847/138/117/
++> +0 бинов, X 64/64; `integrated_c31.patch` apply-check OK; full package 62/77 PASS: L2 62/62,
++> core 77/77 → 707/962/85.8847/138/117/+0 бинов, X 69/69, replay 5/5 на combined RTL —
++> `B10INT_REPORT.md`);
++> **TP-064/RM-02 offline и TP-071/F-026 profile counters остаются open**. Обнаружены **2 подтверждённых
+ > дефекта RTL baseline**:
+ > **D-01/OI-11** (BPU/IFU early safe-class BTB steer не подавляется при входе в слово с high
+ > half под I-side wait states; минимальный набор BTB+BHT; `bpu_overlap_rvi` FAIL 3/6
+@@ -111,8 +117,7 @@ safe-class BTB steer не подавляется при входе в слово
+ следующий fetch уходит на цель low-half ветви вместо слова `0x2004`, high-half RVI
+ собирается из чужого слова (§4.3, §4.6.4, §5.1); новые `bpu_straddle_pair`/`bpu_misfetch_q4`
+ проходят все 6, affected tests = `bpu_overlap_rvi` only; не waiver, RTL baseline не
+-исправлялся — design-owner fix/decision; **C31/OI-03 интегрирован в baseline (P2; 58 тестов/72 прогона; OI-03 closed)**; остаются B10 (trace replay, validated proposal `proposals/b10.patch`, не интегрирован),
+-replay, P2), формальный 4-state (FV-012) и RAS flush — A-05/OI-09.
++исправлялся — design-owner fix/decision; **C31/OI-03 интегрирован в baseline (P2; 58 тестов/72 прогона; OI-03 closed)**; **B10/TP-063/F-026 trace/replay интегрирован/verified** (worktree `/home/toast/pvo_b10int`, HEAD `53720a1`, uncommitted — `b10int.patch`; baseline: L1 9/9, core 72/72 → 707/962/85.8847/138/117/+0 бинов, X 64/64; full package 62/77 PASS (L2 62/62, core 77/77 → 707/962/85.8847/138/117/+0 бинов, X 69/69, replay 5/5 на combined RTL) — `B10INT_REPORT.md`), **TP-064/RM-02 offline и TP-071/F-026 profile counters остаются open**; формальный 4-state (FV-012) и RAS flush — A-05/OI-09.
+ (5) **M5:** claims `bpd_docs/` (Embench −5.38/−6.32%, 87.9%, BHT4096 −2.9%, CoreMark/кремний)
+ **не воспроизводились и не подтверждены**; P06/P07 out/deferred; P09 full deferred; CG-10
+ 41/136 в default 72-прогоне (`-a` stress → 44/136; off-union 59/136 = `-a` 73 on + 8 off,
+@@ -138,7 +143,10 @@ L4 formal, L5 performance, L6 config.
+ 
+ **Out of scope:** синтез/STA/area/power; кремний/плата; CoreMark и Embench (A-10/OI-01);
+ прерывания **C31/OI-03 интегрирован в baseline (P2, closed)** — SIM soft/ext IRQ + timer mtimecmp pending + IPIC line0 в ISS/TB и 3 теста `bpu_irq_soft/ext/timer` (baseline 58 тестов/72 прогона; IPIC/timing caveat — §5.1); `SCR1_NO_DEC_STAGE`/F18 (A-02/OI-02, CFG-16); gshare (A-09);
+-полная формальная проверка RV32IMC; B10 trace replay (P2; validated proposal `proposals/b10.patch`, не интегрирован); P06/P07; полный P09.
++полная формальная проверка RV32IMC; P06/P07; полный P09. **B10 trace replay — интегрирован/verified**
++(P2; worktree `/home/toast/pvo_b10int`, baseline 58/72: L1 9/9, core 72/72, X 64/64, +0 бинов;
++TP-063 implemented; **TP-064/RM-02 offline не закрыт**, **TP-071/F-026 optional profile counters
++остаются open**).
+ 
+ ### 2.2 Baseline and hygiene
+ 
+@@ -373,7 +381,10 @@ dmem wait-state; `+IMEM_STALL` — I-side wait-state после TB `imem_hready`
+ `bpu_stress` исключён; 54 plain + 10 special), 117 007 instr, 145 099 cycles, 1 437 492
+ X-check, X-монитор `xfail=0`, агрегаты §4.6.1; формальный 4-state остаётся открыт —
+ [`x4_xcheck.md`](x4_xcheck.md); исторически 59/59). **C31/OI-03 интегрирован/закрыт**
+-(baseline 58 тестов/72 прогона; §5.1). Остаются B10 (trace replay, P2; validated proposal `proposals/b10.patch`, не интегрирован),
++(baseline 58 тестов/72 прогона; §5.1). **B10/TP-063/F-026 интегрирован/verified** (worktree
++`/home/toast/pvo_b10int`, HEAD `53720a1`, uncommitted — `b10int.patch`; baseline: L1 9/9,
++capture/replay PASS, core 72/72 → 707/962/85.8847/138/117/+0 бинов, X 64/64; full package
++62/77 — `B10INT_REPORT.md`); **TP-064/RM-02 offline и TP-071/F-026 profile counters остаются open**,
+ формальный 4-state X (FV-012), RAS flush — принятое
+ ограничение A-05/OI-09 (`ras_flush=0`, wrong-path push/pop не откатываются; архитектурная
+ корректность подтверждена, качество возвратов характеризуется; flush/restore — future
+@@ -1041,12 +1052,14 @@ IRQ generation в baseline.
+   `c715c9a`); core/X на combined с C31 не перезапускались.
+ - **Не проверено / опционально:** full package на C31-baseline **проверен**: default `integrated_c31.patch` → **62 теста / 77 прогонов, L2 62/62, imem 372/372, dmem 372/372, X 69/69, CFG-13 30/30, codecov 118/118, coverage 707/962**; опционально `-a` (`wl_stress`) → **78/78 PASS, 68 hex, 710/962 = 73.80%, Score 86.0599, CG-10 44/136, remaining 114, adjusted 86.17%** (`/tmp/int2_cov_a.log`, `INTEGRATED_C31.md` addendum); **off-union CG-10 не перезапускался** (исторические 59/136). C31-baseline без пакета: 72 прогона (default 41/136); `-a` на baseline не перезапускался (ожидаемо 73 → 44/136); off-union 59/136 = `-a` 73 on + 8 off, off-only 25/136, default 72 on + 8 off = 57/136 — исторические. Минимальный 56/71 (combined+recovery без SMC) и pre-C31 full 59/74 — historical; combined 55/58-set числа — historical относительно 55 baseline.
+ 
+-#### B10/TP-063/F-026 — trace capture + L1 replay proposal (validated, не интегрирован)
++#### B10/TP-063/F-026 — trace capture + L1 replay (Integrated/Verified)
+ 
+ `proposals/b10.patch` (5 файлов: core `tb_top.sv` capture, new `bp_trace_pkg.sv`, `tb_bp_top`
+ import, `run.sh`, `b10_mutate_trace.py`; +968/−1; sha256 `77c06363…`; `git apply --check` OK на
+-`137e89a`), `proposals/B10.md`; worktree `/home/toast/pvo_b10`. **RTL `scr1/src/**` и main
+-baseline/тесты не изменены** (полный baseline 58/72 и пакет 62/77 не затронуты). **Capture:**
++`137e89a`), `proposals/B10.md`; **применён в worktree `/home/toast/pvo_b10int` (HEAD `53720a1`,
++detached; uncommitted — `b10int.patch`; `B10INT_REPORT.md`)**; `b10.patch` — historical proposal
++artifact. **RTL `scr1/src/**` не изменён** (`git diff -- scr1/src` пуст); main baseline/тесты не
++изменены. **Capture:**
+ opt-in `+BP_TRACE=<file>` под `TB_BP_CORE_SVA_FULL` (full all-on CFG-01) пишет pre-edge
+ update-входы/`rst_n` и post-edge query-входы/выходы leaf-портов `PIFU.i_bht/i_btb/i_ibtb/i_ras/
+ i_bpred` на каждом posedge + финальный дамп таблиц (BHT 1024, BTB 256, IBTB 64, RAS 4); trace v1
+@@ -1075,10 +1088,26 @@ X-robustness; покрыто C29/x4); mid/late-reset с `+BP_TRACE` не ком
+ leaf-блоки/таблицы (не IFU control path/архитектурный поток); trace v1 plain text, длинные
+ stress-программы дают большие файлы; trace-файлы в патч не включены (fixture/скрипт —
+ рекомендация для интеграции); L1 +1 тест, core 58/72 не меняется, ожидается **+0 бинов**.
+-**Интеграция:** `b10.patch` (TB/tests only) + обновить B10/TP-063/F-026 на Implemented/verified
+-(плюс canonical trace fixture/CI negative control — опционально); **B10/TP-063 — validated
+-proposal, не интегрирован** (P2; интеграция/scope decision owner); D-01/OI-11 и D-02/OI-13
+-остаются OPEN; C31/OI-03 закрыт.
++**Интеграция и валидация (Integrated / Verified):** `b10.patch` применён в worktree
++`/home/toast/pvo_b10int` (HEAD `53720a1`, detached; uncommitted — `b10int.patch`,
++`B10INT_REPORT.md`); RTL `scr1/src/**` не изменён. **Baseline 58/72:** L1 8/8 + replay =
++**9/9 PASS** (`bp_trace_replay` PASS на 3 новых трассах, побитно идентичных B10: callret
++622 цикла / 5927 outputs / 8068 scoreboard / 2604+2604 tables; `bpu_trap` 160/1440/3822/2410+2410;
++`bpu_print` 95/855/3205/2394+2394; negative controls `+BP_TRACE_MUTATE`/`b10_mutate_trace.py`
++FAIL rc=1); core coverage **72/72 PASS → 707/962 = 73.49%, 85.8847, 138/117, adjusted 85.80%,
+++0 бинов** (`cov_summary` идентичен baseline; trace-off логи совпадают с baseline; 0
++UVM/SVA/mismatches); X-sweep **64/64** (+L1 130/0; 1 437 492 X-check, 145 099 cycles, 117 007
++instr, xfail=0; capture-блок компилируется с X4-хуком); representative L2 `bpu_callret_kinds`
++PASS; L2/ISA/dmem/imem/CFG/CG-09/codecov не перезапускались (RTL/L2 identical). **Full
++integrated package (`integrated_c31.patch`) на B10-baseline:** `git apply --check` **OK**
++(конфликтов нет); в отдельной копии `/tmp/b10int_pkg` (`53720a1` + `b10.patch` +
++`integrated_c31.patch`) собраны 62 теста; **L2 62/62 PASS**; core **77/77 PASS → 707/962,
++85.8847, 138/117, 85.80%, +0 бинов** (fixed-RTL `lfsr` 51599, `mix` 26050); X-sweep **69/69**
++(+L1 130/0; 1 390 839 X-check, xfail=0); L1 capture/replay на combined RTL **5/5 PASS**
++(callret/trap/print/safe/wrong_path_ras; tie-off `btb_flush_i=0` не мешает; `fence.i` flush в
++trace v1 не наблюдается). **TP-064/RM-02 offline и TP-071/F-026 profile counters остаются
++open**; D-01/OI-11 и D-02/OI-13 OPEN (full package не применён — owner decision); C31/OI-03
++закрыт. `B10.md`, `B10INT_REPORT.md`.
+ 
+ ### 5.2 Исследованные и отклонённые находки (triage)
+ 
+@@ -1122,7 +1151,7 @@ proposal, не интегрирован** (P2; интеграция/scope decisi
+ | Formal | FV-010/FV-016/F-009/F-018/F-019 EXU bounded PASS (covers 32/32, mut 7/7; не unbounded); IFU FV-007/008/009/011/014 bounded d6..10 (covers 17/17, mut 2/2; FV-014 расширено); default sizes не доказаны; FV-016 coherent learning + limitation (не закрыт, owner decision); FV-014 unbounded/GSHARE; FV-009 composition; 4-state; A-env-1..7/A-exu-1..5 не утверждены | Уверенность в training/EXU/steer-классах повышена (bounded), но параметрическая/неограниченная корректность, 4-state и FV-016 limitation остаются ограничены |
+ | Functional / code coverage | 707/962 (73.49%), adjusted 85.80%; 138 proposed, 117 remaining; CG-09 config-matrix merged 31/34 (3 structural proposed waivers, default-run 12/34); CG-10 41/136 (`-a` 44/136; off-union 59/136 = `-a` 73 on + 8 off, off-only 25/136, default 72 on + 8 off = 57/136); codecov 114/114 (58 BPU + 56 ISA), toggle BPU 49.70%, IFU 74.71%, EXU 76.81%, scope 64.78%; FSM/MC-DC не измерены; exclusions не утверждены | Полнота сценариев и структурная полнота не подтверждены; M2/M6 не закрыты |
+ | I-side wait-state / A-028 / A-035 | TB `imem_hready` fix (`1d5d84d`); L2 dmem **348/348** (6×58) + **imem 345/348 full 6×58** (57/58 тестов × 6 = 342/342; `bpu_overlap_rvi` FAIL 3/6: `55555555`, `AAAAAAAA`, `00000000` — **D-01/OI-11**, baseline RTL, §5.1; новые тесты проходят все 6, affected only `bpu_overlap_rvi`); core `+IMEM_STALL` PASS, A-028 `req_no_ack>0` (`bpu_safe` 473, `bpu_ras` 136/124, burst 14604), fails=0; **A-028 hold-ветка exercised**; **A-035 directed gap закрыт** (`bpu_rvclo_odd`, `A035[unaligned]=1`) | **Открыто:** D-01/OI-11 (S2, подтверждённый дефект baseline RTL; design-owner fix/decision; не waiver); остальное закрыто (TB-фикс, default FFFFFFFF бит-эквивалентен); formal 4-state open |
+-| Trace replay / models / interrupts | B10 (P2) — validated proposal (`proposals/b10.patch`, `B10.md`, не интегрирован): core `+BP_TRACE` + L1 `bp_trace_replay`, replay PASS, negative controls FAIL; TP-063 covered proposal, TP-064 не закрыт; RM-02 offline не перезапускалась; **C31/OI-03 интегрирован (P2 closed)** — SIM soft/ext IRQ + timer mtimecmp pending + IPIC line0 в ISS/TB и 3 теста; baseline-окружение генерирует прерывания через SIM/timer MMIO; IPIC line0 и store→IRQ timing caveat (§5.1) | Нет trace-driven подтверждения RM-01; IRQ-редирект проверен для soft/ext/timer (P2 closed) |
++| Trace replay / models / interrupts | **B10/TP-063/F-026 — Integrated/Verified (P2)** в worktree `/home/toast/pvo_b10int` (HEAD `53720a1`; `b10.patch` применён, uncommitted — `b10int.patch`): core `+BP_TRACE` + L1 `bp_trace_replay`, replay PASS на 6 трассах, negative controls FAIL rc=1; интеграционная валидация на baseline 58/72: L1 9/9, core 72/72 → 707/962/85.8847/138/117/+0 бинов, X 64/64; full package `integrated_c31.patch` apply-check OK + 62/77 — `B10INT_REPORT.md`; **TP-064/RM-02 offline не закрыт, TP-071/F-026 profile counters open**; **C31/OI-03 интегрирован (P2 closed)** — SIM soft/ext IRQ + timer mtimecmp pending + IPIC line0 в ISS/TB и 3 теста; baseline-окружение генерирует прерывания через SIM/timer MMIO; IPIC line0 и store→IRQ timing caveat (§5.1) | trace/replay подтверждает RM-01/leaf-блоки (TP-063); TP-064/RM-02 и profile counters остаются; IRQ-редирект проверен для soft/ext/timer (P2 closed) |
+ | Performance | Claims `bpd_docs/` не воспроизводились; P06/P07 out/deferred; P09 full deferred; CFG-12 queue2 (waiver pending); `bpu_stress` не влезает в core UVM 500 µs | Числа M5 — только in-scope micro/synthetic |
+ | Config / L2 / scope | CFG-14 выполнен (4-state all-on, **64/64**, X-монитор; 57/58 тестов, `bpu_stress` исключён); CFG-15 6 directed; CG-09 config-matrix merged 31/34 (3 structural proposed waivers; default-run 12/34); F18 excluded; L2 `FULL_TRAPS=0` — legacy envelope; UVM core scoreboard — legacy DPI-ISS; gshare (A-09), CoreMark/Embench (A-10), silicon/FPGA — вне объёма | Формальный 4-state; нет полного 55/ISA на всех комбинациях/размерах; L2 full-trap — эталон |
+ 
+@@ -1166,7 +1195,7 @@ proposal, не интегрирован** (P2; интеграция/scope decisi
+ | F-021 IFU integration | B06/B08; C05; C27 dmem 348/348 + imem 345/348 (`bpu_overlap_rvi` 3/6; новые тесты проходят все 6); `run_x4.sh` | 08 | A-013/014/021/022; FV-011 | V* (CG-08 rem 1; FV bounded; **D-01/OI-11** baseline RTL OPEN — imem 345/348; §5.1) |
+ | F-022 reset/init | B01/B09; C32; `bpu_reset_*`; `+LATE_RESET_AT_END`; `run_x4.sh`; CG-11 | 11 | A-001..004; FV-012 | V (C29/CFG-14 sim closed; CG-11 0 rem при 5 waivers; FV 4-state partial) |
+ | F-023 config/params | 52/52 configs (58-test set); 37 combos; CFG-13 28/28; RAS8; CG-09 13 configs; CFG-14 4-state 64/64 | 09 | — (matrix) | P (CG-09 31/34 matrix, 3 structural proposed; CFG-14 sim executed; F18 excl.) |
+-| F-024/026 non-interference / observability | L2 58/58 + 56/56 + memory; M5 on/off identical; B10 validated proposal (`proposals/b10.patch`, не интегрирован): trace capture + L1 replay PASS, negative controls FAIL; A-030 TB counters | — / 10 | A-026/030 | V / P (B10 P2 validated proposal) |
++| F-024/026 non-interference / observability | L2 58/58 + 56/56 + memory; M5 on/off identical; **B10 trace/replay Integrated/Verified** (worktree `/home/toast/pvo_b10int`; baseline 58/72): trace capture + L1 replay PASS на 6 трассах, negative controls FAIL; core 72/72/707-962/+0 бинов, X 64/64; A-030 TB counters; **TP-071 profile counters (P3) open** | — / 10 | A-026/030 | V / P (TP-063 implemented; TP-071 profile counters open) |
+ | F-025 performance | P01–P05/P08/stress; CFG-09/10/11/12 sweep | 10 | A-030 | V* in-scope (P06/P07 out; P09 partial; claims unconfirmed) |
+ | F-027 IBTB | B13 (leaf + `bpu_ibtb`/`bpu_indirect`); C07/C12 | 02/05/13 | A-031/032/033; FV-013 | V |
+ 
+@@ -1176,7 +1205,7 @@ proposal, не интегрирован** (P2; интеграция/scope decisi
+ |---|---|---|
+ | B01–B04, B07, B09 | L1 (`bp_smoke`, `bp_loop/pattern/callret/alias/reset_directed`) | PASS, 0 mismatches, SVA 0; B01 2 568, B02–B04/B07/B09 — [`bp_tests.md`](../tb/uvm/bp/docs/tb/bp_tests.md) |
+ | B05, B06, B08, B13–B16 | core harness (CO-01) over `bpu_safe`, `bpu_btb_alias`, `bpu_entered_high`, `bpu_straddle`, `bpu_rvclo`, `bpu_midword`, `bpu_rvc_loop`, `bpu_alias_loop`, `bpu_misfetch`, `bpu_ibtb`, `bpu_indirect`, `bpu_rand*`, `bpu_rvclo_odd`, `bpu_misfetch_rvi`, `bpu_alias_mix`, `bpu_straddle_pair`, `bpu_misfetch_q4`; B13 также leaf IBTB | PASS (L2 58/58; core UVM 72/72, 0 mismatches); [`verification_plan.md`](verification_plan.md) §4.3 |
+-| B10 `bp_trace_replay` | offline replay (P2) | **Validated proposal (`proposals/b10.patch`, `B10.md`; не интегрирован):** core `+BP_TRACE` capture leaf-портов + L1 `bp_trace_replay` (outputs vs core, DUT vs RM-01 scoreboard, tables vs core; negative controls FAIL); full all-on CFG-01; +0 bins; L1 +1 тест |
++| B10 `bp_trace_replay` | L1 replay (P2) | **Integrated/Verified (worktree `/home/toast/pvo_b10int`, HEAD `53720a1`; uncommitted — `b10int.patch`; `B10.md`, `B10INT_REPORT.md`):** core `+BP_TRACE` capture leaf-портов + L1 `bp_trace_replay` (outputs vs core, DUT vs RM-01 scoreboard, tables vs core; negative controls FAIL rc=1); full all-on CFG-01; L1 9/9, core 72/72 → 707/962/85.8847/138/117/+0 бинов, X 64/64; full package 62/77; TP-064/RM-02 offline и TP-071 profile counters — open |
+ | B11 `bp_random_test` | L1 | PASS: SEED=1..4 × 1000 циклов |
+ | B12 `bp_stress_test` | L1 | PASS: 20k — 249 507 проверок; **1M — 12 355 091 проверка, 184 с** |
+ 
+@@ -1218,7 +1247,7 @@ proposal, не интегрирован** (P2; интеграция/scope decisi
+ |---|---|---|
+ | M1 Plan & environment | **MET** | L1/L2/core UVM, RM-01/ISS, SVA, coverage model, formal harness |
+ | M2 Block-level closure | **OPEN** | coverage **707/962 (73.49%)**, adjusted **85.80%**; 138 proposed waivers не одобрены; **117 remaining**; CG-01..07/11..13 ≥95% при waivers (CG-02/03 100%, **CG-04 98.5%**, **CG-06 99.0%**); <95%: CG-09 default-run 38.7% (config-matrix 31/34, 31/31 при 3 waivers); CG-10 30.1% (вне M2/M5; `-a` 44/136; off-union 59/136 = `-a` 73 on + 8 off, off-only 25/136, default 72 on + 8 off = 57/136); цикл 6 закрыл 3 бина; 3 remaining-кандидата в waiver (не proposed) |
+-| M3 Core-level functional closure | **PARTIAL** | **58/58** + 56/56 + dmem **348/348** + **imem 345/348** full 6×58 (`bpu_overlap_rvi` 3/6 FAIL — **D-01/OI-11**, baseline RTL; проверенный proposal фикса не применён, §5.1; новые тесты проходят все 6, affected only overlap) + 46+12 + A-016 + A-035 + A-028 + B12 1M + C29/CFG-14 (**64/64**, 4-state sim); остаются **D-01/OI-11**, **D-02/OI-13 (SMC stale BTB)**, B10 (validated proposal `proposals/b10.patch`, не интегрирован)/формальный 4-state/RAS (C31/OI-03 интегрирован/закрыт) |
++| M3 Core-level functional closure | **PARTIAL** | **58/58** + 56/56 + dmem **348/348** + **imem 345/348** full 6×58 (`bpu_overlap_rvi` 3/6 FAIL — **D-01/OI-11**, baseline RTL; проверенный proposal фикса не применён, §5.1; новые тесты проходят все 6, affected only overlap) + 46+12 + A-016 + A-035 + A-028 + B12 1M + C29/CFG-14 (**64/64**, 4-state sim) + **B10/TP-063/F-026 trace/replay Integrated/Verified** (worktree `/home/toast/pvo_b10int`, baseline 58/72: L1 9/9, core 72/72 → 707/962/85.8847/138/117/+0 бинов, X 64/64; full package 62/77 — `B10INT_REPORT.md`); остаются **D-01/OI-11**, **D-02/OI-13 (SMC stale BTB)**, TP-064/RM-02 offline и TP-071/F-026 profile counters, формальный 4-state, RAS (C31/OI-03 интегрирован/закрыт) |
+ | M4 Formal closure | **OPEN** | leaf FV proven; IFU bounded d6..10, covers 17/17, mut 2/2; FV-010/FV-016/FV-009/F-018/F-019 EXU bounded d4/5, covers 32/32, mut 7/7; FV-016 coherent learning + limitation (не закрыт, owner decision); default sizes/4-state/FV-014 unbounded/assumptions open |
+ | M5 Performance closure | **MET (in-scope)** | P01–P05/P08/stress; CG-10 41/136 (`-a` 44/136; off-union 59/136 = `-a` 73 on + 8 off, off-only 25/136, default 72 on + 8 off = 57/136); CFG-12 waiver pending; claims unconfirmed; P06/P07 out, P09 partial |
+ | M6 Coverage closure | **PARTIAL** | C31-baseline re-run на 58-тестовом наборе (data commit `6382ef0`): config matrix **52/52 конфигурации**, CFG-01/02/09/12 **58/58**, CFG-13 **28/28**, CFG-15 6/6×37; CG-09 **31/34** config-matrix (13/13 PASS; 3 structural proposed waivers, not approved; default-run 12/34); codecov **114/114** (58 BPU + 56 ISA), targets not met (toggle BPU 49.70, IFU 74.71, EXU 76.81, scope 64.78); full package на C31-baseline: matrix 52/52 (CFG 62/62, CFG-13 30/30), CG-09 31/34, codecov 118/118 (BPU 95.45/95.24/92.86/50.16, IFU 94.57/93.79/90.35/74.73, EXU 91.21/88.00/82.11/76.83, scope 93.39/91.99/87.12/64.99), coverage 77/77 → 707/962; FSM/MC-DC не измерены; waivers not approved; CFG-14 4-state **64/64** executed |
+@@ -1261,8 +1290,8 @@ proposal, не интегрирован** (P2; интеграция/scope decisi
+ - **(d) M6 disposition** — §5.3 targets (toggle/IFU/EXU) или versioned exclusions; FSM (xsim `-cc`)
+   и MC/DC; CG-09 31/34 config-matrix (approve 3 structural waivers — guarded taps/off-конфиги
+   уже закрыты); CFG-14. Lead + L1/L2 + design owner.
+-- **(e) M3 closure** — **D-01/OI-11** (baseline RTL safe-steer at high-half entry): проверенный proposal фикса (`scr1/bpd_docs/proposals/d01fix.patch`, §5.1; не применён) — owner принимает RTL fix + **contract change** (safe & `~entered_high`; RM/A-012/A-037/FV-007/FV-014) + **coverage re-baseline** (combined с D-02 A + recovery: **707/962**, 138/117, adjusted 85.80%; full integrated на C31-baseline: **62 теста/77 прогонов**, 85.8847, imem 372/372, dmem 372/372, core 77/77, X 69/69, matrix 52/52 (CFG-13 30/30), codecov 118/118; optional `-a` 78/78 → 710/962/86.0599/CG-10 44/136/114/86.17%; pre-C31 full 59/74 и минимальный 56/71 — historical; `bpu_steer_rvc_misfetch` + special `q0|h1`; 55-set без recovery — 704/962/138/120; M5 fixed-RTL: `lfsr` 51598, `mix` 26049, `stress` 352611, P01–P05 −20.67%, +stress −24.60%; `performance.md` §4a; при принятии заменить §4/claims) + полный re-run, **или** решение/waiver владельца; **D-02/OI-13** (SMC + `fence.i` stale BTB target): проверенный proposal фикса A (`scr1/bpd_docs/proposals/D02_FIX.md`, §5.1; не применён) — owner принимает **flush/invalidate BTB на `fence.i`** (RTL + обязательное обновление UVM-модели `btb_flush` + формальные harness + опциональные регрессии `bpu_smc_btb*`; combined с D-01 + recovery: 56 тестов/71 прогон, 707/962/85.8847/138/117/85.80%, imem 336/336, core 71/71; 58-set (+3 SMC) 58/58, imem 348/348, core 72/72, X 64/64, coverage 704/962; прототип `bpu_smc_rvc_p1` не интегрировать) **или** **EXU target compare** (закрывает и FV-016 limitation), **или** решение/waiver по SMC scope/severity (S1 если SMC продукт); C31/OI-03 **интегрирован/закрыт** (baseline 58 тестов/72 прогона), B10 (P2; validated proposal `proposals/b10.patch`, не интегрирован — интегрировать/scope decision), формальный 4-state (FV-012), RAS flush — закрыть; C29/CFG-14/I-side/A-028/A-035 закрыты (симуляция) **или** scope decision/waiver; A-05/OI-09 — documented limitation. L2 engineer + lead.
+-- **(f) Final clean-tree regression at release commit** — после fix/decision по **D-01/OI-11** и **D-02/OI-13** (full integrated package на C31-baseline: imem **372/372**, `bpu_smc_btb*` PASS, `bpu_steer_rvc_misfetch`): **62/62** (pre-C31 full 59/59 и минимальный 56/56 — historical; прототип `bpu_smc_rvc_p1` не интегрировать), 56/56, dmem **372/372**, imem **372/372**, 52/52 config (**62/62**; CFG-13 **30/30**), coverage merge (**77 прогонов** default, **707/962**, 138/117, adjusted 85.80%; optional `-a` **78** → **710/962 = 73.80%**, Score **86.0599**, CG-10 44/136, remaining 114, adjusted 86.17%; 55-set без recovery — 704/962/138/120), formal + contract block, codecov **118/118** (62 BPU + 56 ISA), X-sweep **69/69** (+L1 130/0), M5 fixed-RTL (`lfsr` 51598, `mix` 26049, `stress` 352611; P01–P05 −20.67%, +stress −24.60%; `performance.md` §4a; при принятии заменить §4/claims); записать tree hash. Lead.
++- **(e) M3 closure** — **D-01/OI-11** (baseline RTL safe-steer at high-half entry): проверенный proposal фикса (`scr1/bpd_docs/proposals/d01fix.patch`, §5.1; не применён) — owner принимает RTL fix + **contract change** (safe & `~entered_high`; RM/A-012/A-037/FV-007/FV-014) + **coverage re-baseline** (combined с D-02 A + recovery: **707/962**, 138/117, adjusted 85.80%; full integrated на C31-baseline: **62 теста/77 прогонов**, 85.8847, imem 372/372, dmem 372/372, core 77/77, X 69/69, matrix 52/52 (CFG-13 30/30), codecov 118/118; optional `-a` 78/78 → 710/962/86.0599/CG-10 44/136/114/86.17%; pre-C31 full 59/74 и минимальный 56/71 — historical; `bpu_steer_rvc_misfetch` + special `q0|h1`; 55-set без recovery — 704/962/138/120; M5 fixed-RTL: `lfsr` 51598, `mix` 26049, `stress` 352611, P01–P05 −20.67%, +stress −24.60%; `performance.md` §4a; при принятии заменить §4/claims) + полный re-run, **или** решение/waiver владельца; **D-02/OI-13** (SMC + `fence.i` stale BTB target): проверенный proposal фикса A (`scr1/bpd_docs/proposals/D02_FIX.md`, §5.1; не применён) — owner принимает **flush/invalidate BTB на `fence.i`** (RTL + обязательное обновление UVM-модели `btb_flush` + формальные harness + опциональные регрессии `bpu_smc_btb*`; combined с D-01 + recovery: 56 тестов/71 прогон, 707/962/85.8847/138/117/85.80%, imem 336/336, core 71/71; 58-set (+3 SMC) 58/58, imem 348/348, core 72/72, X 64/64, coverage 704/962; прототип `bpu_smc_rvc_p1` не интегрировать) **или** **EXU target compare** (закрывает и FV-016 limitation), **или** решение/waiver по SMC scope/severity (S1 если SMC продукт); C31/OI-03 **интегрирован/закрыт** (baseline 58 тестов/72 прогона), **B10/TP-063/F-026 интегрирован/verified** (worktree `/home/toast/pvo_b10int`, baseline 58/72: L1 9/9, core 72/72 → 707/962/+0 бинов, X 64/64; full package 62/77 — `B10INT_REPORT.md`; **TP-064/RM-02 offline и TP-071/F-026 profile counters остаются open**), формальный 4-state (FV-012), RAS flush — закрыть; C29/CFG-14/I-side/A-028/A-035 закрыты (симуляция) **или** scope decision/waiver; A-05/OI-09 — documented limitation. L2 engineer + lead.
++- **(f) Final clean-tree regression at release commit** — после fix/decision по **D-01/OI-11** и **D-02/OI-13** (full integrated package на C31-baseline: imem **372/372**, `bpu_smc_btb*` PASS, `bpu_steer_rvc_misfetch`; **на B10-интегрированном baseline:** B10 `b10.patch` — TB/tests only, RTL identity; L1 8/8 + replay = 9/9; core/coverage/X/L2 без изменений; `integrated_c31.patch` apply-check OK; full package 62/77 PASS на B10 baseline (L2 62/62, core 77/77, X 69/69, replay 5/5) — см. `B10INT_REPORT.md`): **62/62** (pre-C31 full 59/59 и минимальный 56/56 — historical; прототип `bpu_smc_rvc_p1` не интегрировать), 56/56, dmem **372/372**, imem **372/372**, 52/52 config (**62/62**; CFG-13 **30/30**), coverage merge (**77 прогонов** default, **707/962**, 138/117, adjusted 85.80%; optional `-a` **78** → **710/962 = 73.80%**, Score **86.0599**, CG-10 44/136, remaining 114, adjusted 86.17%; 55-set без recovery — 704/962/138/120), formal + contract block, codecov **118/118** (62 BPU + 56 ISA), X-sweep **69/69** (+L1 130/0), M5 fixed-RTL (`lfsr` 51598, `mix` 26049, `stress` 352611; P01–P05 −20.67%, +stress −24.60%; `performance.md` §4a; при принятии заменить §4/claims); записать tree hash. Lead.
+ - **(g) Report review** — review отчёта/checklist, устранить §5.5, обновить OI-05, закоммитить и
+   заbaseline-ить документы. Lead + reviewers.
+ 
+@@ -1275,7 +1304,7 @@ proposal, не интегрирован** (P2; интеграция/scope decisi
+ | R1 | Functional coverage не закрыт; 138 waivers не одобрены (M2) | В / В | Sign-off необоснован; приоритет 1 — approve/close 138 + **117 remaining** или change order; не выдавать 85.80% adjusted за 100%; 3 remaining-кандидата в waiver (не proposed; D-02/SMC: `rvc×p1` — прототип не интегрирован, зависит от stale BTB; `halfword` SMC не снимает; `imem` timing invariant) |
+ | R2 | Formal-пробелы: default sizes, bounded IFU/EXU, 4-state, FV-016 limitation, FV-014 unbounded, assumptions | С / В | FV-014 расширено (covers 17/17, mut 2/2); FV-010/FV-016/EXU-side bounded (covers 32/32, mut 7/7); FV-016 coherent learning доказано, limitation/owner decision остаётся и **эмпирически подтверждён D-02 (SMC)**; параметрическая/неограниченная корректность и 4-state не доказаны; приоритет 2 — параметрический аргумент + 4-state + owner decision FV-016/D-02 + утверждение assumptions |
+ | R3 | Code coverage: toggle 49.70%, IFU/EXU ниже целей, FSM/MC-DC нет | В / С | Структурная полнота не подтверждена; приоритет 3 — exclusions + xsim FSM/MC-DC или waiver |
+-| R4 | M3-остатки: формальный 4-state (C29 sim закрыт), trace replay (B10 validated proposal `proposals/b10.patch`, не интегрирован), RAS flush; **D-01/OI-11 (`bpu_overlap_rvi` 3/6 imem FAIL)**; **D-02/OI-13 (SMC + fence.i stale BTB target)**; C31/OI-03 интегрирован/закрыт | С–В / В | X-устойчивость проверена в 4-state симуляции (X-injection, 64/64, xfail=0); формальный 4-state не проверен; IRQ закрыт симуляцией (C31: L2/core/X/CFG/codecov); D-01 — подтверждённый baseline RTL дефект, проверенный proposal фикса (не применён); D-02 — подтверждённый baseline RTL дефект (design-owner fix/decision, R12); новые тесты D-01 не затрагивают (проходят все 6); scope decision по P2 (B10 validated proposal `proposals/b10.patch`; интегрировать/решение owner) |
++| R4 | M3-остатки: формальный 4-state (C29 sim закрыт), **B10/TP-063 trace replay — Integrated/Verified** (worktree `/home/toast/pvo_b10int`, baseline 58/72: L1 9/9, core 72/72 → 707/962/+0 бинов, X 64/64; full package 62/77 — `B10INT_REPORT.md`; **TP-064/RM-02 offline и TP-071/F-026 profile counters остаются open**), RAS flush; **D-01/OI-11 (`bpu_overlap_rvi` 3/6 imem FAIL)**; **D-02/OI-13 (SMC + fence.i stale BTB target)**; C31/OI-03 интегрирован/закрыт | С–В / В | X-устойчивость проверена в 4-state симуляции (X-injection, 64/64, xfail=0); формальный 4-state не проверен; IRQ закрыт симуляцией (C31: L2/core/X/CFG/codecov); B10 trace/replay закрыт (L1/core/X/coverage проверены; TP-063 implemented); D-01 — подтверждённый baseline RTL дефект, проверенный proposal фикса (не применён); D-02 — подтверждённый baseline RTL дефект (design-owner fix/decision, R12); новые тесты D-01 не затрагивают (проходят все 6); TP-064/RM-02 offline и TP-071 profile counters — open (scope decision) |
+ | R5 | Claims не воспроизведены; CFG-12 queue2; P09 partial | В / С | Не ссылаться на Embench/CoreMark/87.9%/BHT4096 как на подтверждённые; приоритет 5 — CFG-12 decision; отделить reference targets |
+ | R6 | Config scope: CFG-14 выполнен (64/64, 57/58 тестов), CFG-15 6 directed, CG-09 31/34 config-matrix (3 structural waivers proposed) | С / С | Остаточный риск для не-дефолтных конфигураций; approve CG-09 waivers; CFG-15 6 directed residual |
+ | R7 | Baseline/release hygiene: результаты на разных коммитах; отчёт/checklist добавлены после data-коммита | С / С | Приоритет 6 — release commit + clean-tree regression (f); OI-05/OI-10 обновлены; отчёт/checklist в M7-коммите |
+diff --git a/scr1/bpd_docs/x4_xcheck.md b/scr1/bpd_docs/x4_xcheck.md
+index 2add323..5bca934 100644
+--- a/scr1/bpd_docs/x4_xcheck.md
++++ b/scr1/bpd_docs/x4_xcheck.md
+@@ -345,7 +345,7 @@ X-sweep покрывает 57 из 58 hex (`bpu_stress` исключён). Дл
+ | **CFG-14** (4-state X run, all on) | **Закрыто для all-on 4-state прогона + X-монитора**: **64/64 PASS (57/58 тестов; `bpu_stress` исключён)**, X monitor `xfail=0` | `bpu_stress` (таймаут core UVM); 4-state других CFG; formal 4-state |
+ | **TP-057** (X-propagation: no X на выходах; gated X benign) | **Закрыто на уровне 4-state симуляции**: A-001..004, RM-01 knownness, strict 4-state scoreboard, X-монитор (0 X на валидных/архитектурных выходах); gated X (BTB/IBTB payload при `hit=0`, BTFN target при `vd=0`) продемонстрирован и benign | Формальное доказательство X-propagation (FV-012 4-state) — открыто (M4) |
+ 
+-Не закрывается этой работой: C31 (interrupts; интегрирован/закрыт), B10 (trace replay; validated proposal `proposals/b10.patch`, не интегрирован), формальные
++Не закрывается этой работой: C31 (interrupts; интегрирован/закрыт), B10 (trace replay; **интегрирован/verified** в worktree `/home/toast/pvo_b10int`: baseline 58/72, L1 9/9, core 72/72, X 64/64; TP-064/RM-02 offline и TP-071 profile counters остаются open), формальные
+ 4-state/unbounded-утверждения; A-028/I-side wait-state закрыты в `1d5d84d` (вне X-sweep). T-B01/T-B09 (reset/X-free на L1)
+ подтверждаются прогонами `bp_smoke`/`bp_sva_directed` и X-bench’ем (reset с X).
+ 
+diff --git a/scr1/tb/uvm/bp/b10_mutate_trace.py b/scr1/tb/uvm/bp/b10_mutate_trace.py
+new file mode 100644
+index 0000000..18481d9
+--- /dev/null
++++ b/scr1/tb/uvm/bp/b10_mutate_trace.py
+@@ -0,0 +1,66 @@
++#!/usr/bin/env python3
++"""B10 negative-control helper: corrupt one expectation in a core BP_TRACE file.
++
++Usage: b10_mutate_trace.py <in_trace> <out_trace> <mode>
++Modes:
++  output     flip bit 2 of btb_target_o on the first cycle where the BTB hits
++  table_bht  flip bit 0 of sat on the first valid BHT entry
++  table_btb  flip bit 2 of target on the first valid BTB entry
++  table_ibtb flip bit 2 of target on the first valid IBTB entry
++  table_ras  flip bit 2 of ra on the first valid RAS entry
++The replay test (bp_trace_replay) must FAIL on the mutated file (non-zero mismatches).
++"""
++import sys
++
++def flip_bin(tok, bit):
++    # 32-char binary token, bit 0 = LSB = last character
++    i = len(tok) - 1 - bit
++    c = tok[i]
++    if c == '0':
++        n = '1'
++    elif c == '1':
++        n = '0'
++    else:
++        raise SystemExit(f"cannot flip non-binary bit {c!r} in {tok!r}")
++    return tok[:i] + n + tok[i+1:]
++
++def main():
++    if len(sys.argv) != 4:
++        raise SystemExit(__doc__)
++    src, dst, mode = sys.argv[1:]
++    lines = open(src).read().splitlines(True)
++    done = False
++    out = []
++    for line in lines:
++        if not done and mode == "output" and line.startswith("C "):
++            t = line.split()
++            # tokens: C cyc rst inputs(25) outputs(17): btb_hit at 32, btb_target at 33
++            if len(t) == 45 and t[32].endswith("1"):
++                t[33] = flip_bin(t[33], 2)
++                line = " ".join(t) + "\n"
++                done = True
++        elif not done and line.startswith("T "):
++            t = line.split()
++            tag = t[1]
++            # T <tag> <idx> <valid> <fields...>
++            want = {"table_bht": "BHT", "table_btb": "BTB",
++                    "table_ibtb": "IBTB", "table_ras": "RAS"}.get(mode)
++            if tag == want and len(t) > 4 and t[3].endswith("1"):
++                if mode == "table_bht":
++                    t[4] = flip_bin(t[4], 0)       # sat[0]
++                elif mode == "table_btb":
++                    t[5] = flip_bin(t[5], 2)       # target[2]
++                elif mode == "table_ibtb":
++                    t[4] = flip_bin(t[4], 2)       # target[2]
++                elif mode == "table_ras":
++                    t[4] = flip_bin(t[4], 2)       # ra[2]
++                line = " ".join(t) + "\n"
++                done = True
++        out.append(line)
++    if not done:
++        raise SystemExit(f"b10_mutate_trace: no matching record for mode {mode} in {src}")
++    open(dst, "w").write("".join(out))
++    print(f"b10_mutate_trace: {mode}: wrote {dst}")
++
++if __name__ == "__main__":
++    main()
+diff --git a/scr1/tb/uvm/bp/bp_trace_pkg.sv b/scr1/tb/uvm/bp/bp_trace_pkg.sv
+new file mode 100644
+index 0000000..ee362c7
+--- /dev/null
++++ b/scr1/tb/uvm/bp/bp_trace_pkg.sv
+@@ -0,0 +1,746 @@
++// bp_trace_pkg.sv - B10 (BPU-T-B10 / TP-063 / F-026): offline/L1 replay of a pipeline
++// trace captured from the core simulation (core tb_top +BP_TRACE=<path>).
++//
++// The trace carries, per core clock, the actual leaf-block inputs and observed DUT
++// outputs of scr1_pipe_bht/btb/ibtb/ras/bpred in the committed core, plus the final
++// BHT/BTB/IBTB/RAS table snapshot. This package parses that file, replays the input
++// stream through the L1 UVM environment (the same leaf DUT + RM-01 reference model
++// and scoreboard as the other L1 tests), and additionally compares:
++//   (a) the L1 DUT outputs cycle-by-cycle against the captured core DUT outputs;
++//   (b) the replayed inputs against the captured inputs (alignment / fidelity);
++//   (c) the final L1 DUT tables and RM-01 model tables against the core table dump.
++// The existing bp_scoreboard still performs DUT vs RM-01 on every cycle and on the
++// final tables. Counts of every comparison and mismatch are reported.
++//
++// Negative control: +BP_TRACE_MUTATE=<output|table_bht|table_btb|table_ras|table_ibtb>
++// corrupts one loaded expectation before replay; the test must then FAIL with a
++// non-zero mismatch count. (A trace file can also be corrupted externally.)
++`include "uvm_macros.svh"
++`include "scr1_arch_description.svh"
++package bp_trace_pkg;
++    import uvm_pkg::*;
++    import bp_ref_pkg::*;
++    import bp_pkg::*;
++
++    // ---------------------------------------------------------------- trace item
++    class bp_trace_item;
++        // captured leaf inputs (same fields as bp_cycle stimulus)
++        logic        rst_n;
++        logic [31:0] bht_rindex, bht_rindex2, bht_upd_index;
++        logic        bht_upd_vd, bht_upd_taken;
++        logic [31:0] btb_query_pc, btb_upd_pc, btb_upd_target;
++        logic        btb_upd_vd, btb_upd_safe, btb_upd_is_cond, btb_upd_rvclo;
++        logic [31:0] ibtb_query_pc, ibtb_upd_pc, ibtb_upd_target;
++        logic        ibtb_upd_vd;
++        logic        ras_flush, ras_push, ras_pop;
++        logic [31:0] ras_data_i;
++        logic [31:0] btf_instr, btf_pc;
++        logic        btf_vd, btf_bht_valid, btf_bht_taken;
++
++        // captured core DUT outputs (expected values for replay)
++        logic        bht_valid_o, bht_taken_o, bht_valid2_o, bht_taken2_o;
++        logic        btb_hit_o, btb_safe_o, btb_is_cond_o, btb_rvclo_o;
++        logic [31:0] btb_target_o, btb_bht_index_o;
++        logic        ibtb_hit_o;
++        logic [31:0] ibtb_target_o;
++        logic        ras_valid_o;
++        logic [31:0] ras_data_o;
++        logic        btf_predict_taken_o, btf_is_branch_o;
++        logic [31:0] btf_predict_pc_o;
++
++        function new(); endfunction
++    endclass
++
++    // ---------------------------------------------------------------- trace data
++    class bp_trace_data;
++        bp_trace_item items[$];
++        int unsigned  n_items;
++
++        // core table snapshot
++        logic        bht_valid[];
++        logic [1:0]  bht_sat[];
++        logic        btb_valid[];
++        logic [31:0] btb_tag[], btb_target[];
++        logic        btb_safe[], btb_is_cond[], btb_rvclo[];
++        logic [31:0] btb_bht_index[];
++        logic        ibtb_valid[];
++        logic [31:0] ibtb_tag[], ibtb_target[];
++        logic        ras_valid[];
++        logic [31:0] ras_ra[];
++
++        int unsigned n_bht_rows, n_btb_rows, n_ibtb_rows, n_ras_rows;
++        int unsigned n_bht_valid, n_btb_valid, n_ibtb_valid, n_ras_valid;
++        int unsigned n_in_x_fields;      // core input fields sanitized (X/Z -> 0)
++        int unsigned n_in_x_bits;
++        string       err_msg;
++
++        // 4-state X/Z bits of an input field are don't-care in the core trace
++        // (e.g. btb_bht_index=0 when the BTB entry is invalid, update data when
++        // upd_vd=0, reset-phase values). RM-01 is a 2-state model, so the replay
++        // canonicalises them to 0; core outputs that are X are masked in the
++        // comparison (reported separately).
++        function automatic logic [31:0] sanitize32(input logic [31:0] v);
++            logic [31:0] r;
++            for (int b = 0; b < 32; b++)
++                r[b] = (v[b] === 1'b1) ? 1'b1 : 1'b0;
++            return r;
++        endfunction
++
++        function new();
++            bht_valid      = new[4096];
++            bht_sat        = new[4096];
++            btb_valid      = new[256];
++            btb_tag        = new[256];
++            btb_target     = new[256];
++            btb_safe       = new[256];
++            btb_is_cond    = new[256];
++            btb_rvclo      = new[256];
++            btb_bht_index  = new[256];
++            ibtb_valid     = new[64];
++            ibtb_tag       = new[64];
++            ibtb_target    = new[64];
++            ras_valid      = new[8];
++            ras_ra         = new[8];
++            for (int i = 0; i < 4096; i++) begin bht_valid[i] = 1'b0; bht_sat[i] = 2'b00; end
++            for (int i = 0; i < 256; i++) begin
++                btb_valid[i] = 1'b0; btb_tag[i] = '0; btb_target[i] = '0;
++                btb_safe[i] = 1'b0; btb_is_cond[i] = 1'b0; btb_rvclo[i] = 1'b0;
++                btb_bht_index[i] = '0;
++            end
++            for (int i = 0; i < 64; i++) begin ibtb_valid[i] = 1'b0; ibtb_tag[i] = '0; ibtb_target[i] = '0; end
++            for (int i = 0; i < 8; i++)  begin ras_valid[i] = 1'b0; ras_ra[i] = '0; end
++        endfunction
++
++        // Parse the trace written by core tb_top +BP_TRACE (format v1: 3 '#' header
++        // lines, then whitespace-separated tokens; every numeric value is a 32-bit
++        // binary token so 4-state X/Z round-trips bit-exactly).
++        function bit load(string path, bp_cfg cfg);
++            int fd, r, n;
++            string line, tag, sub;
++            int unsigned cyc, idx;
++            logic [31:0] v;
++            logic [31:0] f[43];
++            bp_trace_item it;
++            err_msg = "";
++            n_items = 0;
++            n_bht_rows = 0; n_btb_rows = 0; n_ibtb_rows = 0; n_ras_rows = 0;
++            n_bht_valid = 0; n_btb_valid = 0; n_ibtb_valid = 0; n_ras_valid = 0;
++            n_in_x_fields = 0; n_in_x_bits = 0;
++            items.delete();
++            fd = $fopen(path, "r");
++            if (fd == 0) begin err_msg = $sformatf("cannot open %s", path); return 0; end
++            // header: exactly 3 '#' lines emitted by the capture block
++            r = $fgets(line, fd);
++            if (r == 0 || line.substr(0, 0) != "#") begin
++                err_msg = $sformatf("%s: missing BP_TRACE header", path); $fclose(fd); return 0;
++            end
++            void'($fgets(line, fd));
++            void'($fgets(line, fd));
++            r = $fscanf(fd, "%s", tag);
++            while (r == 1) begin
++                if (tag == "C") begin
++                    r = $fscanf(fd, "%d", cyc);
++                    if (r != 1) begin err_msg = "malformed C cycle number"; $fclose(fd); return 0; end
++                    for (int i = 0; i < 43; i++) begin
++                        r = $fscanf(fd, "%b", f[i]);
++                        if (r != 1) begin
++                            err_msg = $sformatf("cycle %0d: truncated at field %0d", cyc, i);
++                            $fclose(fd); return 0;
++                        end
++                    end
++                    it = new();
++                    it.rst_n           = f[0][0];
++                    it.bht_rindex      = f[1];
++                    it.bht_rindex2     = f[2];
++                    it.bht_upd_vd      = f[3][0];
++                    it.bht_upd_index   = f[4];
++                    it.bht_upd_taken   = f[5][0];
++                    it.btb_query_pc    = f[6];
++                    it.btb_upd_vd      = f[7][0];
++                    it.btb_upd_pc      = f[8];
++                    it.btb_upd_target  = f[9];
++                    it.btb_upd_safe    = f[10][0];
++                    it.btb_upd_is_cond = f[11][0];
++                    it.btb_upd_rvclo   = f[12][0];
++                    it.ibtb_query_pc   = f[13];
++                    it.ibtb_upd_vd     = f[14][0];
++                    it.ibtb_upd_pc     = f[15];
++                    it.ibtb_upd_target = f[16];
++                    it.ras_flush       = f[17][0];
++                    it.ras_push        = f[18][0];
++                    it.ras_pop         = f[19][0];
++                    it.ras_data_i      = f[20];
++                    it.btf_instr       = f[21];
++                    it.btf_pc          = f[22];
++                    it.btf_vd          = f[23][0];
++                    it.btf_bht_valid   = f[24][0];
++                    it.btf_bht_taken   = f[25][0];
++                    // inputs f[0..25]: replace X/Z bits with 0 (count fields/bits)
++                    for (int k = 0; k <= 25; k++) begin
++                        if ($isunknown(f[k])) begin
++                            n_in_x_fields++;
++                            for (int b = 0; b < 32; b++)
++                                if (f[k][b] !== 1'b0 && f[k][b] !== 1'b1) n_in_x_bits++;
++                        end
++                        f[k] = sanitize32(f[k]);
++                    end
++                    it.rst_n           = f[0][0];
++                    it.bht_rindex      = f[1];
++                    it.bht_rindex2     = f[2];
++                    it.bht_upd_vd      = f[3][0];
++                    it.bht_upd_index   = f[4];
++                    it.bht_upd_taken   = f[5][0];
++                    it.btb_query_pc    = f[6];
++                    it.btb_upd_vd      = f[7][0];
++                    it.btb_upd_pc      = f[8];
++                    it.btb_upd_target  = f[9];
++                    it.btb_upd_safe    = f[10][0];
++                    it.btb_upd_is_cond = f[11][0];
++                    it.btb_upd_rvclo   = f[12][0];
++                    it.ibtb_query_pc   = f[13];
++                    it.ibtb_upd_vd     = f[14][0];
++                    it.ibtb_upd_pc     = f[15];
++                    it.ibtb_upd_target = f[16];
++                    it.ras_flush       = f[17][0];
++                    it.ras_push        = f[18][0];
++                    it.ras_pop         = f[19][0];
++                    it.ras_data_i      = f[20];
++                    it.btf_instr       = f[21];
++                    it.btf_pc          = f[22];
++                    it.btf_vd          = f[23][0];
++                    it.btf_bht_valid   = f[24][0];
++                    it.btf_bht_taken   = f[25][0];
++                    it.bht_valid_o     = f[26][0];
++                    it.bht_taken_o     = f[27][0];
++                    it.bht_valid2_o    = f[28][0];
++                    it.bht_taken2_o    = f[29][0];
++                    it.btb_hit_o       = f[30][0];
++                    it.btb_target_o    = f[31];
++                    it.btb_safe_o      = f[32][0];
++                    it.btb_is_cond_o   = f[33][0];
++                    it.btb_rvclo_o     = f[34][0];
++                    it.btb_bht_index_o = f[35];
++                    it.ibtb_hit_o      = f[36][0];
++                    it.ibtb_target_o   = f[37];
++                    it.ras_valid_o     = f[38][0];
++                    it.ras_data_o      = f[39];
++                    it.btf_predict_taken_o = f[40][0];
++                    it.btf_predict_pc_o    = f[41];
++                    it.btf_is_branch_o     = f[42][0];
++                    items.push_back(it);
++                    n_items++;
++                end else if (tag == "T") begin
++                    r = $fscanf(fd, "%s", sub);
++                    if (r != 1) begin err_msg = "malformed T tag"; $fclose(fd); return 0; end
++                    r = $fscanf(fd, "%d", idx);
++                    if (r != 1) begin err_msg = "malformed T index"; $fclose(fd); return 0; end
++                    if (sub == "BHT") begin
++                        if (idx >= cfg.bht_size) begin
++                            err_msg = $sformatf("BHT index %0d >= cfg %0d", idx, cfg.bht_size); $fclose(fd); return 0;
++                        end
++                        for (int i = 0; i < 2; i++) begin r = $fscanf(fd, "%b", f[i]); if (r != 1) begin err_msg = "truncated T BHT"; $fclose(fd); return 0; end end
++                        bht_valid[idx] = f[0][0];
++                        bht_sat[idx]   = f[1][1:0];
++                        n_bht_rows++;
++                    end else if (sub == "BTB") begin
++                        if (idx >= cfg.btb_size) begin
++                            err_msg = $sformatf("BTB index %0d >= cfg %0d", idx, cfg.btb_size); $fclose(fd); return 0;
++                        end
++                        for (int i = 0; i < 7; i++) begin r = $fscanf(fd, "%b", f[i]); if (r != 1) begin err_msg = "truncated T BTB"; $fclose(fd); return 0; end end
++                        btb_valid[idx]     = f[0][0];
++                        btb_tag[idx]       = f[1];
++                        btb_target[idx]    = f[2];
++                        btb_safe[idx]      = f[3][0];
++                        btb_is_cond[idx]   = f[4][0];
++                        btb_rvclo[idx]     = f[5][0];
++                        btb_bht_index[idx] = f[6];
++                        n_btb_rows++;
++                    end else if (sub == "IBTB") begin
++                        if (idx >= cfg.ibtb_size) begin
++                            err_msg = $sformatf("IBTB index %0d >= cfg %0d", idx, cfg.ibtb_size); $fclose(fd); return 0;
++                        end
++                        for (int i = 0; i < 3; i++) begin r = $fscanf(fd, "%b", f[i]); if (r != 1) begin err_msg = "truncated T IBTB"; $fclose(fd); return 0; end end
++                        ibtb_valid[idx]  = f[0][0];
++                        ibtb_tag[idx]    = f[1];
++                        ibtb_target[idx] = f[2];
++                        n_ibtb_rows++;
++                    end else if (sub == "RAS") begin
++                        if (idx >= cfg.ras_depth) begin
++                            err_msg = $sformatf("RAS index %0d >= cfg %0d", idx, cfg.ras_depth); $fclose(fd); return 0;
++                        end
++                        for (int i = 0; i < 2; i++) begin r = $fscanf(fd, "%b", f[i]); if (r != 1) begin err_msg = "truncated T RAS"; $fclose(fd); return 0; end end
++                        ras_valid[idx] = f[0][0];
++                        ras_ra[idx]    = f[1];
++                        n_ras_rows++;
++                    end else begin
++                        err_msg = $sformatf("unknown table tag %s", sub); $fclose(fd); return 0;
++                    end
++                end else if (tag == "E") begin
++                    r = $fscanf(fd, "%s", sub);
++                    break;
++                end else begin
++                    err_msg = $sformatf("unknown token %s", tag); $fclose(fd); return 0;
++                end
++                r = $fscanf(fd, "%s", tag);
++            end
++            $fclose(fd);
++            if (n_bht_rows != cfg.bht_size || n_btb_rows != cfg.btb_size ||
++                n_ibtb_rows != cfg.ibtb_size || n_ras_rows != cfg.ras_depth) begin
++                err_msg = $sformatf("table row count mismatch: BHT %0d/%0d BTB %0d/%0d IBTB %0d/%0d RAS %0d/%0d",
++                                    n_bht_rows, cfg.bht_size, n_btb_rows, cfg.btb_size,
++                                    n_ibtb_rows, cfg.ibtb_size, n_ras_rows, cfg.ras_depth);
++                return 0;
++            end
++            if (n_items == 0) begin err_msg = "trace has no C records"; return 0; end
++            for (int i = 0; i < cfg.bht_size; i++)  if (bht_valid[i])  n_bht_valid++;
++            for (int i = 0; i < cfg.btb_size; i++)  if (btb_valid[i])  n_btb_valid++;
++            for (int i = 0; i < cfg.ibtb_size; i++) if (ibtb_valid[i]) n_ibtb_valid++;
++            for (int i = 0; i < cfg.ras_depth; i++) if (ras_valid[i])  n_ras_valid++;
++            return 1;
++        endfunction
++    endclass
++
++    // ---------------------------------------------------------------- replay seq
++    class bp_trace_replay_seq extends uvm_sequence #(bp_cycle);
++        `uvm_object_utils(bp_trace_replay_seq)
++        bp_trace_data data;
++        function new(string name = "bp_trace_replay_seq"); super.new(name); endfunction
++        task body();
++            foreach (data.items[i]) begin
++                bp_trace_item it = data.items[i];
++                bp_cycle t = bp_cycle::type_id::create("t");
++                t.rst_n           = it.rst_n;
++                t.bht_rindex      = it.bht_rindex;
++                t.bht_rindex2     = it.bht_rindex2;
++                t.bht_upd_vd      = it.bht_upd_vd;
++                t.bht_upd_index   = it.bht_upd_index;
++                t.bht_upd_taken   = it.bht_upd_taken;
++                t.btb_query_pc    = it.btb_query_pc;
++                t.btb_upd_vd      = it.btb_upd_vd;
++                t.btb_upd_pc      = it.btb_upd_pc;
++                t.btb_upd_target  = it.btb_upd_target;
++                t.btb_upd_safe    = it.btb_upd_safe;
++                t.btb_upd_is_cond = it.btb_upd_is_cond;
++                t.btb_upd_rvclo   = it.btb_upd_rvclo;
++                t.ibtb_query_pc   = it.ibtb_query_pc;
++                t.ibtb_upd_vd     = it.ibtb_upd_vd;
++                t.ibtb_upd_pc     = it.ibtb_upd_pc;
++                t.ibtb_upd_target = it.ibtb_upd_target;
++                t.ras_flush       = it.ras_flush;
++                t.ras_push        = it.ras_push;
++                t.ras_pop         = it.ras_pop;
++                t.ras_data_i      = it.ras_data_i;
++                t.btf_instr       = it.btf_instr;
++                t.btf_pc          = it.btf_pc;
++                t.btf_vd          = it.btf_vd;
++                t.btf_bht_valid   = it.btf_bht_valid;
++                t.btf_bht_taken   = it.btf_bht_taken;
++                start_item(t);
++                finish_item(t);
++            end
++        endtask
++    endclass
++
++    // ---------------------------------------------------------------- observer
++    class bp_trace_obs extends uvm_subscriber #(bp_cycle);
++        `uvm_component_utils(bp_trace_obs)
++        bp_cycle q[$];
++        int unsigned n_seen;
++        function new(string name, uvm_component parent); super.new(name, parent); endfunction
++        function void write(bp_cycle t);
++            bp_cycle c = new("obs");
++            n_seen++;
++            c.rst_n           = t.rst_n;
++            c.bht_rindex      = t.bht_rindex;
++            c.bht_rindex2     = t.bht_rindex2;
++            c.bht_upd_vd      = t.bht_upd_vd;
++            c.bht_upd_index   = t.bht_upd_index;
++            c.bht_upd_taken   = t.bht_upd_taken;
++            c.btb_query_pc    = t.btb_query_pc;
++            c.btb_upd_vd      = t.btb_upd_vd;
++            c.btb_upd_pc      = t.btb_upd_pc;
++            c.btb_upd_target  = t.btb_upd_target;
++            c.btb_upd_safe    = t.btb_upd_safe;
++            c.btb_upd_is_cond = t.btb_upd_is_cond;
++            c.btb_upd_rvclo   = t.btb_upd_rvclo;
++            c.ibtb_query_pc   = t.ibtb_query_pc;
++            c.ibtb_upd_vd     = t.ibtb_upd_vd;
++            c.ibtb_upd_pc     = t.ibtb_upd_pc;
++            c.ibtb_upd_target = t.ibtb_upd_target;
++            c.ras_flush       = t.ras_flush;
++            c.ras_push        = t.ras_push;
++            c.ras_pop         = t.ras_pop;
++            c.ras_data_i      = t.ras_data_i;
++            c.btf_instr       = t.btf_instr;
++            c.btf_pc          = t.btf_pc;
++            c.btf_vd          = t.btf_vd;
++            c.btf_bht_valid   = t.btf_bht_valid;
++            c.btf_bht_taken   = t.btf_bht_taken;
++            c.bht_valid_o     = t.bht_valid_o;
++            c.bht_taken_o     = t.bht_taken_o;
++            c.bht_valid2_o    = t.bht_valid2_o;
++            c.bht_taken2_o    = t.bht_taken2_o;
++            c.btb_hit_o       = t.btb_hit_o;
++            c.btb_target_o    = t.btb_target_o;
++            c.btb_safe_o      = t.btb_safe_o;
++            c.btb_is_cond_o   = t.btb_is_cond_o;
++            c.btb_rvclo_o     = t.btb_rvclo_o;
++            c.btb_bht_index_o = t.btb_bht_index_o;
++            c.ibtb_hit_o      = t.ibtb_hit_o;
++            c.ibtb_target_o   = t.ibtb_target_o;
++            c.ras_valid_o     = t.ras_valid_o;
++            c.ras_data_o      = t.ras_data_o;
++            c.btf_predict_taken_o = t.btf_predict_taken_o;
++            c.btf_predict_pc_o    = t.btf_predict_pc_o;
++            c.btf_is_branch_o     = t.btf_is_branch_o;
++            q.push_back(c);
++        endfunction
++    endclass
++
++    // ---------------------------------------------------------------- test
++    class bp_trace_replay extends uvm_test;
++        `uvm_component_utils(bp_trace_replay)
++        bp_env        e;
++        bp_trace_obs  obs;
++        bp_cfg        cfg;
++        virtual bp_state_if st_vif;
++
++        bp_trace_data data;
++        string        trace_path;
++        string        mut_mode;
++        int unsigned  start_idx;
++        bit           aligned;
++
++        int unsigned  n_in_checks, n_in_err;
++        int unsigned  n_out_checks, n_out_err, n_out_masked;
++        int unsigned  n_tab_entries, n_tab_checks, n_tab_err;
++        int unsigned  n_rm_tab_entries, n_rm_tab_checks, n_rm_tab_err;
++        int unsigned  n_tab_mismatch_entries;
++        int unsigned  n_mutated;
++
++        function new(string name, uvm_component parent); super.new(name, parent); endfunction
++
++        function void build_phase(uvm_phase phase);
++            e   = bp_env::type_id::create("e", this);
++            obs = bp_trace_obs::type_id::create("obs", this);
++            if (!uvm_config_db #(bp_cfg)::get(this, "", "bp_cfg", cfg)) cfg = new();
++            if (!uvm_config_db #(virtual bp_state_if)::get(this, "", "bp_state_vif", st_vif))
++                `uvm_fatal("BP_TRACE_REPLAY", "no bp_state_vif in config_db")
++        endfunction
++
++        function void connect_phase(uvm_phase phase);
++            e.agt.mon.ap.connect(obs.analysis_export);
++        endfunction
++
++        // Negative control: corrupt one loaded expectation (never the DUT/model).
++        function void apply_mutation(string mode);
++            bp_trace_item it;
++            if (mode == "output") begin
++                foreach (data.items[i]) begin
++                    it = data.items[i];
++                    if (it.btb_hit_o === 1'b1) begin
++                        it.btb_target_o = it.btb_target_o ^ 32'h0000_0004;
++                        n_mutated = 1;
++                        `uvm_info("BP_TRACE_REPLAY", $sformatf("MUTATION output: core cycle %0d expected btb_target_o[2] flipped -> %08h", i, it.btb_target_o), UVM_NONE)
++                        return;
++                    end
++                end
++                `uvm_fatal("BP_TRACE_REPLAY", "MUTATION output: no BTB hit in trace")
++            end else if (mode == "table_bht") begin
++                for (int i = 0; i < cfg.bht_size; i++) begin
++                    if (data.bht_valid[i] === 1'b1) begin
++                        data.bht_sat[i] = data.bht_sat[i] ^ 2'b01;
++                        n_mutated = 1;
++                        `uvm_info("BP_TRACE_REPLAY", $sformatf("MUTATION table_bht: expected BHT sat[%0d] flipped -> %b", i, data.bht_sat[i]), UVM_NONE)
++                        return;
++                    end
++                end
++                `uvm_fatal("BP_TRACE_REPLAY", "MUTATION table_bht: no valid BHT entry in trace")
++            end else if (mode == "table_btb") begin
++                for (int i = 0; i < cfg.btb_size; i++) begin
++                    if (data.btb_valid[i] === 1'b1) begin
++                        data.btb_target[i] = data.btb_target[i] ^ 32'h0000_0004;
++                        n_mutated = 1;
++                        `uvm_info("BP_TRACE_REPLAY", $sformatf("MUTATION table_btb: expected BTB target[%0d] bit2 flipped -> %08h", i, data.btb_target[i]), UVM_NONE)
++                        return;
++                    end
++                end
++                `uvm_fatal("BP_TRACE_REPLAY", "MUTATION table_btb: no valid BTB entry in trace")
++            end else if (mode == "table_ibtb") begin
++                for (int i = 0; i < cfg.ibtb_size; i++) begin
++                    if (data.ibtb_valid[i] === 1'b1) begin
++                        data.ibtb_target[i] = data.ibtb_target[i] ^ 32'h0000_0004;
++                        n_mutated = 1;
++                        `uvm_info("BP_TRACE_REPLAY", $sformatf("MUTATION table_ibtb: expected IBTB target[%0d] bit2 flipped -> %08h", i, data.ibtb_target[i]), UVM_NONE)
++                        return;
++                    end
++                end
++                `uvm_fatal("BP_TRACE_REPLAY", "MUTATION table_ibtb: no valid IBTB entry in trace")
++            end else if (mode == "table_ras") begin
++                for (int i = 0; i < cfg.ras_depth; i++) begin
++                    if (data.ras_valid[i] === 1'b1) begin
++                        data.ras_ra[i] = data.ras_ra[i] ^ 32'h0000_0004;
++                        n_mutated = 1;
++                        `uvm_info("BP_TRACE_REPLAY", $sformatf("MUTATION table_ras: expected RAS ra[%0d] bit2 flipped -> %08h", i, data.ras_ra[i]), UVM_NONE)
++                        return;
++                    end
++                end
++                `uvm_fatal("BP_TRACE_REPLAY", "MUTATION table_ras: no valid RAS entry in trace")
++            end else begin
++                `uvm_fatal("BP_TRACE_REPLAY", $sformatf("unknown +BP_TRACE_MUTATE=%s (output|table_bht|table_btb|table_ibtb|table_ras)", mode))
++            end
++        endfunction
++
++        // Compare a DUT output field against the captured core output. Core X/Z
++        // bits (uninitialised/don't-care in the 4-state core) are masked: the field
++        // is counted as masked and not compared; known core bits are compared with
++        // 4-state case equality (DUT X where core is known is a mismatch).
++        function void out_cmp(logic [31:0] dut_v, logic [31:0] core_v, string name, int unsigned cyc);
++            if ($isunknown(core_v)) begin
++                n_out_masked++;
++                return;
++            end
++            n_out_checks++;
++            if (dut_v !== core_v) begin
++                n_out_err++;
++                if (n_out_err <= 20)
++                    `uvm_error("BP_TRACE_REPLAY", $sformatf("cycle %0d %s: dut=%08h core=%08h", cyc, name, dut_v, core_v))
++            end
++        endfunction
++
++        function void tab_chk(bit ok, string msg);
++            n_tab_checks++;
++            if (!ok) begin
++                n_tab_err++;
++                if (n_tab_err <= 20) `uvm_error("BP_TRACE_REPLAY", msg)
++            end
++        endfunction
++
++        function void rm_tab_chk(bit ok, string msg);
++            n_rm_tab_checks++;
++            if (!ok) begin
++                n_rm_tab_err++;
++                if (n_rm_tab_err <= 20) `uvm_error("BP_TRACE_REPLAY", msg)
++            end
++        endfunction
++
++        // Compare the captured trace against the L1 observations/DUT/model.
++        function void compare_all();
++            int unsigned n = data.items.size();
++            int unsigned s;
++            bit found = 0;
++            bp_cycle o;
++            bp_trace_item ex;
++
++            // ---- find the replay window in the monitor stream by input identity
++            if (obs.q.size() < n) begin
++                `uvm_error("BP_TRACE_REPLAY", $sformatf("observer saw only %0d cycles, need %0d", obs.q.size(), n))
++                return;
++            end
++            for (s = 0; s + n <= obs.q.size(); s++) begin
++                bit ok = 1;
++                for (int i = 0; i < n && ok; i++) begin
++                    o  = obs.q[s+i];
++                    ex = data.items[i];
++                    if (o.rst_n !== ex.rst_n[0] ||
++                        o.bht_rindex !== ex.bht_rindex ||
++                        o.bht_rindex2 !== ex.bht_rindex2 ||
++                        o.bht_upd_vd !== ex.bht_upd_vd[0] ||
++                        o.bht_upd_index !== ex.bht_upd_index ||
++                        o.bht_upd_taken !== ex.bht_upd_taken[0] ||
++                        o.btb_query_pc !== ex.btb_query_pc ||
++                        o.btb_upd_vd !== ex.btb_upd_vd[0] ||
++                        o.btb_upd_pc !== ex.btb_upd_pc ||
++                        o.btb_upd_target !== ex.btb_upd_target ||
++                        o.btb_upd_safe !== ex.btb_upd_safe[0] ||
++                        o.btb_upd_is_cond !== ex.btb_upd_is_cond[0] ||
++                        o.btb_upd_rvclo !== ex.btb_upd_rvclo[0] ||
++                        o.ibtb_query_pc !== ex.ibtb_query_pc ||
++                        o.ibtb_upd_vd !== ex.ibtb_upd_vd[0] ||
++                        o.ibtb_upd_pc !== ex.ibtb_upd_pc ||
++                        o.ibtb_upd_target !== ex.ibtb_upd_target ||
++                        o.ras_flush !== ex.ras_flush[0] ||
++                        o.ras_push !== ex.ras_push[0] ||
++                        o.ras_pop !== ex.ras_pop[0] ||
++                        o.ras_data_i !== ex.ras_data_i ||
++                        o.btf_instr !== ex.btf_instr ||
++                        o.btf_pc !== ex.btf_pc ||
++                        o.btf_vd !== ex.btf_vd[0] ||
++                        o.btf_bht_valid !== ex.btf_bht_valid[0] ||
++                        o.btf_bht_taken !== ex.btf_bht_taken[0])
++                        ok = 0;
++                end
++                if (ok) begin found = 1; break; end
++            end
++            aligned = found;
++            start_idx = found ? s : 0;
++            if (!found) begin
++                `uvm_error("BP_TRACE_REPLAY", $sformatf("replay input stream not found in %0d observed monitor cycles", obs.q.size()))
++                return;
++            end
++            `uvm_info("BP_TRACE_REPLAY", $sformatf("replay window aligned at observed cycle %0d of %0d (trace cycles %0d): inputs 26 fields/cycle match",
++                      start_idx, obs.q.size(), n), UVM_LOW)
++
++            // ---- per-cycle comparisons: inputs (fidelity) + DUT outputs vs core
++            for (int i = 0; i < n; i++) begin
++                o  = obs.q[start_idx+i];
++                ex = data.items[i];
++                // inputs: 26 field checks (counted once per aligned cycle)
++                n_in_checks += 26;
++                // outputs: 17 field comparisons against the captured core DUT outputs
++                out_cmp({31'b0, o.bht_valid_o}, {31'b0, ex.bht_valid_o}, "BHT valid", i);
++                out_cmp({31'b0, o.bht_taken_o}, {31'b0, ex.bht_taken_o}, "BHT taken", i);
++                out_cmp({31'b0, o.bht_valid2_o}, {31'b0, ex.bht_valid2_o}, "BHT valid2", i);
++                out_cmp({31'b0, o.bht_taken2_o}, {31'b0, ex.bht_taken2_o}, "BHT taken2", i);
++                out_cmp({31'b0, o.btb_hit_o}, {31'b0, ex.btb_hit_o}, "BTB hit", i);
++                out_cmp(o.btb_target_o, ex.btb_target_o, "BTB target", i);
++                out_cmp({31'b0, o.btb_safe_o}, {31'b0, ex.btb_safe_o}, "BTB safe", i);
++                out_cmp({31'b0, o.btb_is_cond_o}, {31'b0, ex.btb_is_cond_o}, "BTB is_cond", i);
++                out_cmp({31'b0, o.btb_rvclo_o}, {31'b0, ex.btb_rvclo_o}, "BTB rvclo", i);
++                out_cmp(o.btb_bht_index_o, ex.btb_bht_index_o, "BTB bht_index", i);
++                out_cmp({31'b0, o.ibtb_hit_o}, {31'b0, ex.ibtb_hit_o}, "IBTB hit", i);
++                out_cmp(o.ibtb_target_o, ex.ibtb_target_o, "IBTB target", i);
++                out_cmp({31'b0, o.ras_valid_o}, {31'b0, ex.ras_valid_o}, "RAS valid", i);
++                out_cmp(o.ras_data_o, ex.ras_data_o, "RAS data", i);
++                out_cmp({31'b0, o.btf_predict_taken_o}, {31'b0, ex.btf_predict_taken_o}, "BTFN taken", i);
++                out_cmp(o.btf_predict_pc_o, ex.btf_predict_pc_o, "BTFN target", i);
++                out_cmp({31'b0, o.btf_is_branch_o}, {31'b0, ex.btf_is_branch_o}, "BTFN is_branch", i);
++            end
++
++            // ---- final table compare: L1 DUT vs core dump and RM-01 vs core dump
++            for (int i = 0; i < cfg.bht_size; i++) begin
++                n_tab_entries++;
++                tab_chk(st_vif.bht_valid[i] === data.bht_valid[i],
++                        $sformatf("table BHT valid[%0d]: dut=%b core=%b", i, st_vif.bht_valid[i], data.bht_valid[i]));
++                tab_chk(st_vif.bht_sat[i] === data.bht_sat[i],
++                        $sformatf("table BHT sat[%0d]: dut=%b core=%b", i, st_vif.bht_sat[i], data.bht_sat[i]));
++                n_rm_tab_entries++;
++                rm_tab_chk(e.sb.m.bht_valid[i] == data.bht_valid[i],
++                           $sformatf("RM table BHT valid[%0d]: rm=%b core=%b", i, e.sb.m.bht_valid[i], data.bht_valid[i]));
++                rm_tab_chk(e.sb.m.bht_sat[i] == data.bht_sat[i],
++                           $sformatf("RM table BHT sat[%0d]: rm=%b core=%b", i, e.sb.m.bht_sat[i], data.bht_sat[i]));
++            end
++            for (int i = 0; i < cfg.btb_size; i++) begin
++                n_tab_entries++;
++                tab_chk(st_vif.btb_valid[i] === data.btb_valid[i],
++                        $sformatf("table BTB valid[%0d]: dut=%b core=%b", i, st_vif.btb_valid[i], data.btb_valid[i]));
++                if (data.btb_valid[i] === 1'b1) begin
++                    tab_chk(st_vif.btb_tag[i] === data.btb_tag[i],
++                            $sformatf("table BTB tag[%0d]: dut=%08h core=%08h", i, st_vif.btb_tag[i], data.btb_tag[i]));
++                    tab_chk(st_vif.btb_target[i] === data.btb_target[i],
++                            $sformatf("table BTB target[%0d]: dut=%08h core=%08h", i, st_vif.btb_target[i], data.btb_target[i]));
++                    tab_chk(st_vif.btb_safe[i] === data.btb_safe[i],
++                            $sformatf("table BTB safe[%0d]: dut=%b core=%b", i, st_vif.btb_safe[i], data.btb_safe[i]));
++                    tab_chk(st_vif.btb_is_cond[i] === data.btb_is_cond[i],
++                            $sformatf("table BTB is_cond[%0d]: dut=%b core=%b", i, st_vif.btb_is_cond[i], data.btb_is_cond[i]));
++                    tab_chk(st_vif.btb_rvclo[i] === data.btb_rvclo[i],
++                            $sformatf("table BTB rvclo[%0d]: dut=%b core=%b", i, st_vif.btb_rvclo[i], data.btb_rvclo[i]));
++                    tab_chk(st_vif.btb_bht_index[i] === data.btb_bht_index[i],
++                            $sformatf("table BTB bht_index[%0d]: dut=%08h core=%08h", i, st_vif.btb_bht_index[i], data.btb_bht_index[i]));
++                end
++                n_rm_tab_entries++;
++                rm_tab_chk(e.sb.m.btb_valid[i] == data.btb_valid[i],
++                           $sformatf("RM table BTB valid[%0d]: rm=%b core=%b", i, e.sb.m.btb_valid[i], data.btb_valid[i]));
++                if (data.btb_valid[i] === 1'b1) begin
++                    rm_tab_chk(e.sb.m.btb_tag[i] == data.btb_tag[i],
++                               $sformatf("RM table BTB tag[%0d]: rm=%08h core=%08h", i, e.sb.m.btb_tag[i], data.btb_tag[i]));
++                    rm_tab_chk(e.sb.m.btb_target[i] == data.btb_target[i],
++                               $sformatf("RM table BTB target[%0d]: rm=%08h core=%08h", i, e.sb.m.btb_target[i], data.btb_target[i]));
++                    rm_tab_chk(e.sb.m.btb_safe[i] == data.btb_safe[i],
++                               $sformatf("RM table BTB safe[%0d]: rm=%b core=%b", i, e.sb.m.btb_safe[i], data.btb_safe[i]));
++                    rm_tab_chk(e.sb.m.btb_is_cond[i] == data.btb_is_cond[i],
++                               $sformatf("RM table BTB is_cond[%0d]: rm=%b core=%b", i, e.sb.m.btb_is_cond[i], data.btb_is_cond[i]));
++                    rm_tab_chk(e.sb.m.btb_rvclo[i] == data.btb_rvclo[i],
++                               $sformatf("RM table BTB rvclo[%0d]: rm=%b core=%b", i, e.sb.m.btb_rvclo[i], data.btb_rvclo[i]));
++                    rm_tab_chk(e.sb.m.btb_bht_index[i] == data.btb_bht_index[i],
++                               $sformatf("RM table BTB bht_index[%0d]: rm=%08h core=%08h", i, e.sb.m.btb_bht_index[i], data.btb_bht_index[i]));
++                end
++            end
++            for (int i = 0; i < cfg.ibtb_size; i++) begin
++                n_tab_entries++;
++                tab_chk(st_vif.ibtb_valid[i] === data.ibtb_valid[i],
++                        $sformatf("table IBTB valid[%0d]: dut=%b core=%b", i, st_vif.ibtb_valid[i], data.ibtb_valid[i]));
++                if (data.ibtb_valid[i] === 1'b1) begin
++                    tab_chk(st_vif.ibtb_tag[i] === data.ibtb_tag[i],
++                            $sformatf("table IBTB tag[%0d]: dut=%08h core=%08h", i, st_vif.ibtb_tag[i], data.ibtb_tag[i]));
++                    tab_chk(st_vif.ibtb_target[i] === data.ibtb_target[i],
++                            $sformatf("table IBTB target[%0d]: dut=%08h core=%08h", i, st_vif.ibtb_target[i], data.ibtb_target[i]));
++                end
++                n_rm_tab_entries++;
++                rm_tab_chk(e.sb.m.ibtb_valid[i] == data.ibtb_valid[i],
++                           $sformatf("RM table IBTB valid[%0d]: rm=%b core=%b", i, e.sb.m.ibtb_valid[i], data.ibtb_valid[i]));
++                if (data.ibtb_valid[i] === 1'b1) begin
++                    rm_tab_chk(e.sb.m.ibtb_tag[i] == data.ibtb_tag[i],
++                               $sformatf("RM table IBTB tag[%0d]: rm=%08h core=%08h", i, e.sb.m.ibtb_tag[i], data.ibtb_tag[i]));
++                    rm_tab_chk(e.sb.m.ibtb_target[i] == data.ibtb_target[i],
++                               $sformatf("RM table IBTB target[%0d]: rm=%08h core=%08h", i, e.sb.m.ibtb_target[i], data.ibtb_target[i]));
++                end
++            end
++            for (int i = 0; i < cfg.ras_depth; i++) begin
++                n_tab_entries++;
++                tab_chk(st_vif.ras_valid[i] === data.ras_valid[i],
++                        $sformatf("table RAS valid[%0d]: dut=%b core=%b", i, st_vif.ras_valid[i], data.ras_valid[i]));
++                if (data.ras_valid[i] === 1'b1)
++                    tab_chk(st_vif.ras_ra[i] === data.ras_ra[i],
++                            $sformatf("table RAS ra[%0d]: dut=%08h core=%08h", i, st_vif.ras_ra[i], data.ras_ra[i]));
++                n_rm_tab_entries++;
++                rm_tab_chk(e.sb.m.ras_valid[i] == data.ras_valid[i],
++                           $sformatf("RM table RAS valid[%0d]: rm=%b core=%b", i, e.sb.m.ras_valid[i], data.ras_valid[i]));
++                if (data.ras_valid[i] === 1'b1)
++                    rm_tab_chk(e.sb.m.ras_ra[i] == data.ras_ra[i],
++                               $sformatf("RM table RAS ra[%0d]: rm=%08h core=%08h", i, e.sb.m.ras_ra[i], data.ras_ra[i]));
++            end
++        endfunction
++
++        task run_phase(uvm_phase phase);
++            bp_trace_replay_seq seq;
++            string err;
++            phase.raise_objection(this);
++            if (!$value$plusargs("BP_TRACE=%s", trace_path))
++                `uvm_fatal("BP_TRACE_REPLAY", "give +BP_TRACE=<core trace file>")
++            data = new();
++            if (!data.load(trace_path, cfg)) begin
++                `uvm_fatal("BP_TRACE_REPLAY", $sformatf("cannot load trace %s: %s", trace_path, data.err_msg))
++            end
++            `uvm_info("BP_TRACE_REPLAY", $sformatf("loaded %s: %0d cycle records; core final tables BHT=%0d (valid %0d) BTB=%0d (valid %0d) IBTB=%0d (valid %0d) RAS=%0d (valid %0d); input X/Z sanitised: %0d fields / %0d bits (X/Z -> 0)",
++                      trace_path, data.n_items, data.n_bht_rows, data.n_bht_valid,
++                      data.n_btb_rows, data.n_btb_valid, data.n_ibtb_rows, data.n_ibtb_valid,
++                      data.n_ras_rows, data.n_ras_valid, data.n_in_x_fields, data.n_in_x_bits), UVM_LOW)
++            mut_mode = "";
++            if ($value$plusargs("BP_TRACE_MUTATE=%s", mut_mode)) apply_mutation(mut_mode);
++            seq = bp_trace_replay_seq::type_id::create("seq");
++            seq.data = data;
++            seq.start(e.agt.sqr);
++            // let the monitor observe the last driven cycle (+ trailing idle cycles)
++            #50ns;
++            compare_all();
++            phase.drop_objection(this);
++        endtask
++
++        function void report_phase(uvm_phase phase);
++            bit pass;
++            if (data == null) begin
++                `uvm_error("BP_TRACE_REPLAY", "FAIL: trace not loaded")
++                return;
++            end
++            pass = aligned && (n_out_err == 0) && (n_in_err == 0) &&
++                   (n_tab_err == 0) && (n_rm_tab_err == 0) &&
++                   (e.sb.n_err == 0) && (n_out_checks > 0) && (e.sb.n_checks > 0) &&
++                   (n_tab_entries > 0) && (n_rm_tab_entries > 0);
++            `uvm_info("BP_TRACE_REPLAY", $sformatf("SUMMARY cycles=%0d core_cycles=%0d aligned=%0b start=%0d mutated=%0d input_x_fields=%0d input_x_bits=%0d output_masked_fields=%0d | replay-vs-core outputs: %0d checks, %0d mismatches | inputs: %0d matched fields | DUT-vs-RM01 scoreboard: %0d checks, %0d mismatches | tables DUT-vs-core: %0d entries, %0d checks, %0d mismatches | tables RM01-vs-core: %0d entries, %0d checks, %0d mismatches | core valid entries BHT=%0d BTB=%0d IBTB=%0d RAS=%0d",
++                      data.n_items, data.n_items, aligned, start_idx, n_mutated,
++                      data.n_in_x_fields, data.n_in_x_bits, n_out_masked,
++                      n_out_checks, n_out_err, n_in_checks,
++                      e.sb.n_checks, e.sb.n_err,
++                      n_tab_entries, n_tab_checks, n_tab_err,
++                      n_rm_tab_entries, n_rm_tab_checks, n_rm_tab_err,
++                      data.n_bht_valid, data.n_btb_valid, data.n_ibtb_valid, data.n_ras_valid), UVM_NONE)
++            if (pass)
++                `uvm_info("BP_TRACE_REPLAY", $sformatf("PASS: %0d cycles replayed, 0 mismatches (outputs %0d checks, tables %0d+%0d checks, scoreboard %0d checks)",
++                          data.n_items, n_out_checks, n_tab_checks, n_rm_tab_checks, e.sb.n_checks), UVM_NONE)
++            else
++                `uvm_error("BP_TRACE_REPLAY", $sformatf("FAIL: aligned=%0b out_err=%0d tab_err=%0d rm_tab_err=%0d sb_err=%0d",
++                           aligned, n_out_err, n_tab_err, n_rm_tab_err, e.sb.n_err))
++        endfunction
++    endclass
++endpackage
+diff --git a/scr1/tb/uvm/bp/docs/assertions.md b/scr1/tb/uvm/bp/docs/assertions.md
+index 6a885ed..d006ac7 100644
+--- a/scr1/tb/uvm/bp/docs/assertions.md
++++ b/scr1/tb/uvm/bp/docs/assertions.md
+@@ -289,6 +289,6 @@ RTL в `<repo-root>/pvo_verif_bpd` не менялся; мутации внос
+     (вариант B не реализован). **Combined D-01+D-02 fix A + recovery** (`scr1/bpd_docs/proposals/{COMBINED.md,RECOVERY.md}`, не применён): A-037 1453 suppressed/0 fails, formal covers 17/17, mut 2/2/7/7; SMC regressions PASS; 55-set без recovery 704/962/138/120, imem 330/330; с `bpu_steer_rvc_misfetch` + special `bpu_overlap_rvi_imemwait0` — 56 тестов/71 прогон, 707/962/85.8847/138/117/85.80%, imem 336/336, core 71/71; тест PASS на baseline/combined; historical pre-C31 combined/recovery: 55-set без recovery 704/962/138/120; 58-set (+3 SMC) 58/58, imem 348/348, core 72/72, X 64/64, coverage 704/962; C31-baseline full integrated проверен: 62/77 (L2 62/62, imem 372/372, dmem 372/372, X 69/69, matrix 52/52, codecov 118/118; `INTEGRATED_C31.md`); optional `-a`: 78/78 → 710/962/86.0599/CG-10 44/136/114 remaining/86.17%; в минимальном 56/71 варианте X4 63/66, dmem 336/354, matrix/codecov 56 отдельно не перезапускались; pre-C31 full 59/74 (historical): 707/962/85.8847/138/117/85.80%, L2 59/59, imem 354/354, dmem 354/354, ISA 56/56, core 74/74, X 66/66 (+L1 130/0), matrix 52/52 (CFG-13 27/27), CG-09 13/13 (31/34), codecov 115/115; M5 fixed-RTL PASS (`lfsr` 51598, `mix` 26049, `stress` 352611; P01–P05 −20.67%, +stress −24.60%; `performance.md` §4a, при принятии заменить §4/claims).
+ 
+ 
+-B10 trace replay proposal (`proposals/b10.patch`, не интегрирован) новых SVA не добавляет: `+BP_TRACE`
++B10 trace replay (Integrated/Verified; `B10.md`, `B10INT_REPORT.md`) новых SVA не добавляет: `+BP_TRACE`
+ наблюдает leaf-порты только на чтение; replay-тест сравнивает outputs/scoreboard/таблицы (4-state `!==`)
+ и имеет negative controls (`+BP_TRACE_MUTATE`/`b10_mutate_trace.py`).
+diff --git a/scr1/tb/uvm/bp/docs/environment.md b/scr1/tb/uvm/bp/docs/environment.md
+index b4189c5..f119af9 100644
+--- a/scr1/tb/uvm/bp/docs/environment.md
++++ b/scr1/tb/uvm/bp/docs/environment.md
+@@ -134,7 +134,7 @@ flowchart LR
+ | CG-09 / code coverage (M6) | CG-09 **13/13 PASS, config-matrix merged 31/34** (13 core-UVM сборок: all-on CFG-01/09/10/11/12/RAS8 + off CFG-02..08; 3m24s, `failures=0`; закрыты все size/queue/RAS + 5 off-CP + 6 достижимых cross; 3 structural cross — proposed waivers, не одобрены; default 72-прогон = 12/34, не смешивается). Off-конфиги: guarded `tb_top` taps, config-aware RM-01 (0 mismatches), SVA только all-on. Code coverage **114/114 L2** (58 BPU + 56 ISA, 2m12s): C31 IRQ tests closed **+23 RTL line (IPIC +14, CSR +9), +28 branch (IPIC +17, CSR +11), +25 expr (IPIC +4, CSR +14, EXU +7), +283 toggle** (`uncovered.txt` sha256 `22d4aa32…`); исторически 5 тестов цикла 4/5 — 1 line + 1 branch в `scr1_pipe_idu.sv`, 2 теста цикла 6 — toggle +17 (+11 в scope); BPU line 95.35 / branch 95.12 / expr 92.45 / toggle **49.70**; IFU 94.57/93.79/90.35/**74.71**; EXU 91.21/88.00/**81.91**/**76.81**; scope 93.36/91.96/**87.00**/**64.78**; FSM/MC-DC не измерены (Verilator 5.055 internal error); targets §5.3 не met, uncovered триажированы — [code_coverage](../../../../bpd_docs/code_coverage.md); исторически 109/109, toggle 49.42/74.67/64.58 |
+ | M5 performance (in-scope) | P01–P05 + P08 (BPU-off build-local, 7 макросов) + stress: cycles **−20.32%** P01–P05 (**−23.98%** incl stress) vs BPU-off; IPC 0.615→0.771; MPKI 61.8; direction accuracy 77.3% vs 29.6% always-NT; все workload'ы быстрее, детерминизм, RVFI/memory/ISS совпадают; CG-10 **41/136** в default 72-прогоне (`cp_workload` 7/10, `x_delta` 9/50, `x_mpki` 12/60; `-a` stress 44/136; off-union 59/136 = `-a` 73 on + 8 off, off-only 25/136, default 72 on + 8 off = 57/136; 24 бина CoreMark/Embench out-of-scope, 2 structural, 51 per-workload cross — другой CFG/P09); P06/P07 out, P09 deferred; claims `bpd_docs` (Embench 87.9% и др.) не воспроизводились/не подтверждены — [performance](../../../../bpd_docs/performance.md) |
+ | 4-state X / C29 / CFG-14 | **PASS (sim)** — `run_x4.sh` (C31-baseline data commit `6382ef0`; RTL identical): L1 X-bench 130/0; core all-on **64/64** (57/58 тестов, `bpu_stress` исключён; 54 plain + 10 special), **1 437 492 X-check**, 117 007 инструкций, 145 099 такта, xfail=0, X-инъекция 145 251 тактов (BHT 124 656 / BTB 120 588 / IBTB 137 064 / RAS 137 150); gated X BTB 109 023 / IBTB 136 025; все 64 `# xsim` command lines = плану; формальный 4-state открыт — [x4_xcheck](../../../../bpd_docs/x4_xcheck.md); исторически 59/59 (52/53 теста, 1 409 229 X-check) |
+-| B10 (trace replay, P2) | **Validated proposal (`proposals/b10.patch`, `B10.md`; не интегрирован):** core `+BP_TRACE` capture leaf-портов + L1 `bp_trace_replay`; replay PASS на 6 трассах, negative controls FAIL; full all-on CFG-01; ожидается +0 бинов (не интегрировано/не измерено); L1 +1 тест; интеграция/scope decision owner. CG-12 negative — 13/13 бинов (imem_stall/both закрыты I-side wait спецпрогонами), CG-11 warm/mid/late закрыты (20/25; `late×clean` — proposed waiver) |
++| B10 (trace replay, P2) | **Integrated / Verified (worktree `/home/toast/pvo_b10int`, HEAD `53720a1`; `b10.patch` применён; `B10.md`, `B10INT_REPORT.md`):** core `+BP_TRACE` capture leaf-портов + L1 `bp_trace_replay`; replay PASS на 6 трассах, negative controls FAIL rc=1; full all-on CFG-01; интеграционная валидация на baseline: L1 9/9, capture/replay 3/3 (трассы побитно идентичны B10), core 72/72 → 707/962/85.8847/138/117/+0 бинов, X 64/64; L1 +1 тест; full package 62/77 PASS (L2 62/62, core 77/77, X 69/69, replay 5/5 на combined RTL); **TP-064/RM-02 offline и TP-071 profile counters — open**; CG-12 negative — 13/13 бинов (imem_stall/both закрыты I-side wait спецпрогонами), CG-11 warm/mid/late закрыты (20/25; `late×clean` — proposed waiver) |
+ | Directed-тест SVA `bp_sva_directed` | Реализован; PASS: 2967 проверок, 0 расхождений, SVA failures=0 |
+ | Документация SVA | [assertions.md](./assertions.md): таблица 36 ID, cover-счётчики, мутационные проверки «зубов», fallback'и xsim |
+ | Документация покрытия | [bp_coverage.md](./tb/bp_coverage.md): таблица 13 CG → CP/cross/bins → событие → источник → hits, отличия от Appendix B, план закрытия M2/M6 |
+diff --git a/scr1/tb/uvm/bp/docs/test_conditions.md b/scr1/tb/uvm/bp/docs/test_conditions.md
+index c7cfead..098efd2 100644
+--- a/scr1/tb/uvm/bp/docs/test_conditions.md
++++ b/scr1/tb/uvm/bp/docs/test_conditions.md
+@@ -178,7 +178,7 @@ sweep 6×53 = **318/318 PASS** (dmem; 6 паттернов). После цикл
+ ISS не моделирует исключение; проверяется trap tail до `SIM_EXIT` и `a0==0`).
+ 
+ 
+-## B10 trace capture / replay proposal (не интегрирован; `proposals/b10.patch`, `B10.md`)
++## B10 trace capture / replay (Integrated/Verified; `B10.md`, `B10INT_REPORT.md`; worktree `/home/toast/pvo_b10int`, HEAD `53720a1`)
+ 
+ Core `+BP_TRACE=<file>` (opt-in, full all-on `TB_BP_CORE_SVA_FULL`/CFG-01) пишет trace v1 leaf-портов
+ `PIFU.i_bht/i_btb/i_ibtb/i_ras/i_bpred` + финальные таблицы (BHT 1024/BTB 256/IBTB 64/RAS 4); L1
+@@ -186,7 +186,13 @@ Core `+BP_TRACE=<file>` (opt-in, full all-on `TB_BP_CORE_SVA_FULL`/CFG-01) пи
+ с core DUT (4-state `!==`), DUT vs RM-01 scoreboard и таблицы DUT/RM-01 с core dump; negative control
+ `+BP_TRACE_MUTATE=output|table_bht|table_btb|table_ibtb|table_ras` или `b10_mutate_trace.py` → FAIL rc=1.
+ Результаты: callret 622 цикла → 5927 output checks/0 mism, scoreboard 8068/0, tables 2604+2604/0;
+-`bpu_ras`/`bpu_ibtb`/`bpu_wrong_path_ras`/`bpu_trap`/`bpu_print` PASS; L1 8/8 и core 6/6 регрессия PASS.
++`bpu_ras`/`bpu_ibtb`/`bpu_wrong_path_ras`/`bpu_trap`/`bpu_print` PASS; интеграционная валидация на baseline
++(58/72): L1 9/9, capture/replay 3/3 на новых трассах (побитно идентичны B10; callret sha256 `eb6b5603…`),
++core 72/72 → 707/962/85.8847/138/117/+0 бинов, X 64/64; full package 62/77 PASS: L2 62/62,
++core 77/77 → 707/962/85.8847/+0 бинов, X 69/69, replay 5/5 на combined RTL (`B10INT_REPORT.md`).
+ Ограничения: full all-on only; X-входы санитизируются в 0, core-X-выходы маскируются; mid/late reset с
+ `+BP_TRACE` не проверялись; leaf-блоки/таблицы (не IFU control/архитектурный поток); trace ~1,7 КБ/цикл,
+-в патч не включён; +0 бинов, core 58/72 не меняется.
++в патч не включён; +0 бинов, core 58/72 не меняется; TP-064/RM-02 offline и TP-071 profile counters — open.
++**Combined RTL (full package):** capture/replay PASS на `bpu_callret_kinds` (622), `bpu_trap` (160),
++`bpu_print` (95), `bpu_safe` (699), `bpu_wrong_path_ras` (92) — D-02 tie-off `btb_flush_i=0` не мешает;
++flush-события `fence.i` (SMC) в trace v1 не наблюдаются (не заявляется).
+diff --git a/scr1/tb/uvm/bp/docs/verification_questions.md b/scr1/tb/uvm/bp/docs/verification_questions.md
+index 598be53..5cdad4e 100644
+--- a/scr1/tb/uvm/bp/docs/verification_questions.md
++++ b/scr1/tb/uvm/bp/docs/verification_questions.md
+@@ -211,7 +211,7 @@ assumptions — открыты (см. `bpd_docs/formal/REPORT.md`). **D-01/OI-11
+ S2-дефект baseline RTL (safe-class BTB steer при `entered_high=1` под I-side wait; проверенный proposal фикса `scr1/bpd_docs/proposals/d01fix.patch` не применён: 53-набор L2 53/53/imem 318/318/core 67/67/X 59/59/formal covers17/17+mut2/2, contract change (safe & `~entered_high`; RM/A-012/A-037/FV-007/FV-014) + coverage −3 бина (701/962) требуют owner/change order + re-baseline;
+ `bpu_overlap_rvi` 3/6 imem FAIL, imem 345/348; BPU-off CFG-02 PASS; RTL не исправлялся;
+ см. report §5.1) — открыт; **D-02/OI-13** — подтверждённый S2/S1-дефект baseline RTL (SMC + `fence.i` stale BTB target: direct JAL/cond/RVC-low; EXU не сравнивает BTB target — FV-016 limitation; CFG-02 PASS, CFG-01/06/15-03/15-21/15-22 FAIL; RTL не исправлялся — owner decision: BTB flush на `fence.i` или EXU target compare; SMC-прототип `bpu_smc_rvc_p1` не интегрирован, selective 709/962/137/116; **проверенный proposal фикса A — flush/invalidate BTB на `fence.i` — доступен** (`scr1/bpd_docs/proposals/D02_FIX.md`, не применён: L2 55/55, dmem 330/330, imem 327/330, core 69/69, coverage 707/962, X 61/61, formal covers 17/17 (pre-C31), SMC diagnostics 3/3 PASS на 6 CFG; `bpu_smc_rvc_p1` hit=0/+0 — не интегрировать; 3 регрессии `bpu_smc_btb*` опционально L2 58/core 72/X 64; UVM-модель `btb_flush` обязательна; owner decision A/B/waiver); **combined D-01+D-02 fix A + recovery** (`scr1/bpd_docs/proposals/{COMBINED.md,RECOVERY.md}`, не применён): 55-set без recovery 704/962/138/120; с `bpu_steer_rvc_misfetch` + special `bpu_overlap_rvi_imemwait0` — 56 тестов/71 прогон, 707/962/85.8847/138/117/85.80%, imem 336/336, core 71/71; тест PASS на baseline/combined; historical pre-C31 combined/recovery: 55-set без recovery 704/962/138/120; 58-set (+3 SMC) 58/58, imem 348/348, core 72/72, X 64/64, coverage 704/962; в минимальном 56/71 варианте X4 63/66, dmem 336/354, matrix/codecov 56 отдельно не перезапускались (исторические); на C31-baseline full integrated на C31-baseline проверен: 62/77 (`integrated_c31.patch`, `INTEGRATED_C31.md`; L2 62/62, imem 372/372, dmem 372/372, X 69/69, matrix 52/52, codecov 118/118); full integrated 59/74 (pre-C31): L2 59/59, imem 354/354, dmem 354/354, ISA 56/56, core 74/74, X 66/66 (+L1 130/0), matrix 52/52 (CFG-13 27/27), CG-09 13/13 (31/34), codecov 115/115, 707/962/85.8847/138/117/85.80% (`INTEGRATED.md`); M5 fixed-RTL PASS (`lfsr` 51598, `mix` 26049, `stress` 352611; P01–P05 −20.67%, +stress −24.60%; `performance.md` §4a, при принятии заменить §4/claims); см. report §5.1, `scr1/bpd_docs/proposals/SMC_FINDINGS.md`) — открыт; C29/CFG-14 закрыты на уровне 4-state симуляции (`run_x4.sh`);
+-остаются trap-tail envelope, default-formal-size, формальный 4-state (FV-012), B10 (validated proposal `proposals/b10.patch`, не интегрирован);
++остаются trap-tail envelope, default-formal-size, формальный 4-state (FV-012), TP-064/RM-02 offline и TP-071 profile counters; **B10/TP-063 trace/replay интегрирован/verified** (baseline 58/72: L1 9/9, core 72/72 → 707/962/+0 бинов, X 64/64);
+ A-035/A-028 и **C31/OI-03** закрыты.
+ 
+ Ограничение RAS (вопрос 10) — осознанное, не дефект.
+diff --git a/scr1/tb/uvm/bp/run.sh b/scr1/tb/uvm/bp/run.sh
+index d3dcc8b..f69bd48 100755
+--- a/scr1/tb/uvm/bp/run.sh
++++ b/scr1/tb/uvm/bp/run.sh
+@@ -21,7 +21,8 @@ build() {
+         "$SCR1/src/core/pipeline/scr1_pipe_ras.sv" \
+         "$SCR1/src/core/pipeline/scr1_pipe_bpred.sv" \
+         "$HERE/bp_if.sv" "$HERE/bp_state_if.sv" "$HERE/bp_assertions.sv" \
+-        "$HERE/bp_ref_pkg.sv" "$HERE/bp_pkg.sv" "$HERE/bp_sva_pkg.sv" "$HERE/bp_tests_pkg.sv" "$HERE/tb_bp_top.sv" \
++        "$HERE/bp_ref_pkg.sv" "$HERE/bp_pkg.sv" "$HERE/bp_sva_pkg.sv" "$HERE/bp_tests_pkg.sv" \
++        "$HERE/bp_trace_pkg.sv" "$HERE/tb_bp_top.sv" \
+         > xvlog.log 2>&1 || { echo "xvlog failed"; tail -20 xvlog.log; exit 1; }
+     xelab -L uvm tb_bp_top -s tb --relax > xelab.log 2>&1 \
+         || { echo "xelab failed"; tail -25 xelab.log; exit 1; }
+diff --git a/scr1/tb/uvm/bp/tb_bp_top.sv b/scr1/tb/uvm/bp/tb_bp_top.sv
+index 0f21ad4..6e8f1e0 100644
+--- a/scr1/tb/uvm/bp/tb_bp_top.sv
++++ b/scr1/tb/uvm/bp/tb_bp_top.sv
+@@ -6,6 +6,7 @@ module tb_bp_top;
+     import bp_pkg::*;
+     import bp_sva_pkg::*;
+     import bp_tests_pkg::*;
++    import bp_trace_pkg::*;
+ 
+     logic clk = 1'b0;
+     always #5 clk = ~clk;
+diff --git a/scr1/tb/uvm/core/tb_top.sv b/scr1/tb/uvm/core/tb_top.sv
+index 92c60f7..1cf1ad1 100644
+--- a/scr1/tb/uvm/core/tb_top.sv
++++ b/scr1/tb/uvm/core/tb_top.sv
+@@ -1127,6 +1127,159 @@ always_ff @(posedge clk) begin
+     end
+ end
+ 
++
++//-------------------------------------------------------------------------------
++// B10 (BPU-T-B10 / TP-063 / F-026): pipeline trace capture + final table dump.
++// Opt-in via +BP_TRACE=<path>; pure observation (no DUT drive, no RTL change).
++// Enabled only for the full all-on predictor build (TB_BP_CORE_SVA_FULL), where all
++// five leaf instances and the BHT/BTB/IBTB/RAS tables exist.
++//
++// Record semantics (matches the L1 bp_cycle scoreboard contract):
++//   * update inputs and rst_n are sampled in the active region of @(posedge clk)
++//     (pre-edge values applied by this edge);
++//   * query/read inputs and all leaf outputs are sampled at posedge + 1 ns
++//     (post-edge values, i.e. the cycle seen by the next edge, as in the core).
++// A replay item therefore applies the captured update on its posedge and reads the
++// captured query inputs with the updated state: exact core-edge semantics.
++// Each 32-bit value is written zero-extended in binary (%b) so 4-state X/Z survives
++// the text round-trip bit-exactly (no hex-nibble x collapse).
++// Line format:
++//   C <cycle> <rst_n> <25 inputs> <17 outputs>          (all fields 32-bit binary)
++//   inputs : BHT rindex rindex2 upd_vd upd_index upd_taken;
++//            BTB query_pc upd_vd upd_pc upd_target upd_safe upd_is_cond upd_rvclo;
++//            IBTB query_pc upd_vd upd_pc upd_target;
++//            RAS flush push pop data_i;
++//            BTFN instr pc vd bht_valid bht_taken
++//   outputs: BHT valid taken valid2 taken2;
++//            BTB hit target safe is_cond rvclo bht_index;
++//            IBTB hit target; RAS valid data_o;
++//            BTFN predict_taken predict_pc is_branch
++//   T BHT  <idx> <valid> <sat>
++//   T BTB  <idx> <valid> <tag> <target> <safe> <is_cond> <rvclo> <bht_index>
++//   T IBTB <idx> <valid> <tag> <target>
++//   T RAS  <idx> <valid> <ra>
++//   E cycles=<n>
++//-------------------------------------------------------------------------------
++`ifdef TB_BP_CORE_SVA_FULL
++integer      b10_fd = 0;
++string       b10_path;
++int unsigned b10_cyc = 0;
++logic        b10_pre_rst;
++logic        b10_pre_bht_upd_vd, b10_pre_bht_upd_taken;
++logic [31:0] b10_pre_bht_upd_index;
++logic        b10_pre_btb_upd_vd, b10_pre_btb_upd_safe, b10_pre_btb_upd_is_cond, b10_pre_btb_upd_rvclo;
++logic [31:0] b10_pre_btb_upd_pc, b10_pre_btb_upd_target;
++logic        b10_pre_ibtb_upd_vd;
++logic [31:0] b10_pre_ibtb_upd_pc, b10_pre_ibtb_upd_target;
++logic        b10_pre_ras_flush, b10_pre_ras_push, b10_pre_ras_pop;
++logic [31:0] b10_pre_ras_data_i;
++
++initial begin : b10_trace_capture
++    if ($value$plusargs("BP_TRACE=%s", b10_path)) begin
++        b10_fd = $fopen(b10_path, "w");
++        if (b10_fd == 0) $fatal(1, "BP_TRACE: cannot open %s", b10_path);
++        $fwrite(b10_fd, "# BP_TRACE v1 b10 core-trace fields=43 (1 rst + 25 inputs + 17 outputs), 32-bit binary tokens; X/Z bit-exact\n");
++        $fwrite(b10_fd, "# C <cycle> <rst_n> [BHT rindex rindex2 upd_vd upd_index upd_taken] [BTB query_pc upd_vd upd_pc upd_target upd_safe upd_is_cond upd_rvclo] [IBTB query_pc upd_vd upd_pc upd_target] [RAS flush push pop data_i] [BTFN instr pc vd bht_valid bht_taken] [BHT valid taken valid2 taken2] [BTB hit target safe is_cond rvclo bht_index] [IBTB hit target] [RAS valid data_o] [BTFN predict_taken predict_pc is_branch]\n");
++        $fwrite(b10_fd, "# T <BHT|BTB|IBTB|RAS> <idx> <fields...> ; E cycles=<n>\n");
++        forever begin
++            @(posedge clk);
++            b10_pre_rst              = rst_n;
++            b10_pre_bht_upd_vd       = `PIFU.i_bht.bht_upd_vd_i;
++            b10_pre_bht_upd_index    = {{(32-SCR1_BP_BHT_IDX_W){1'b0}}, `PIFU.i_bht.bht_upd_index_i};
++            b10_pre_bht_upd_taken    = `PIFU.i_bht.bht_upd_taken_i;
++            b10_pre_btb_upd_vd       = `PIFU.i_btb.btb_upd_vd_i;
++            b10_pre_btb_upd_pc       = `PIFU.i_btb.btb_upd_pc_i;
++            b10_pre_btb_upd_target   = `PIFU.i_btb.btb_upd_target_i;
++            b10_pre_btb_upd_safe     = `PIFU.i_btb.btb_upd_safe_i;
++            b10_pre_btb_upd_is_cond  = `PIFU.i_btb.btb_upd_is_cond_i;
++            b10_pre_btb_upd_rvclo    = `PIFU.i_btb.btb_upd_rvclo_i;
++            b10_pre_ibtb_upd_vd      = `PIFU.i_ibtb.ibtb_upd_vd_i;
++            b10_pre_ibtb_upd_pc      = `PIFU.i_ibtb.ibtb_upd_pc_i;
++            b10_pre_ibtb_upd_target  = `PIFU.i_ibtb.ibtb_upd_target_i;
++            b10_pre_ras_flush        = `PIFU.i_ras.ras_flush_i;
++            b10_pre_ras_push         = `PIFU.i_ras.ras_push_i;
++            b10_pre_ras_pop          = `PIFU.i_ras.ras_pop_i;
++            b10_pre_ras_data_i       = `PIFU.i_ras.ras_data_i;
++            #1;
++            $fwrite(b10_fd, "C %0d %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b %b\n",
++                b10_cyc,
++                {31'b0, (b10_pre_rst === 1'b1 && rst_n === 1'b1) ? 1'b1 : 1'b0},
++                {{(32-SCR1_BP_BHT_IDX_W){1'b0}}, `PIFU.i_bht.bht_rindex_i},
++                {{(32-SCR1_BP_BHT_IDX_W){1'b0}}, `PIFU.i_bht.bht_rindex2_i},
++                {31'b0, b10_pre_bht_upd_vd},
++                b10_pre_bht_upd_index,
++                {31'b0, b10_pre_bht_upd_taken},
++                `PIFU.i_btb.btb_query_pc_i,
++                {31'b0, b10_pre_btb_upd_vd},
++                b10_pre_btb_upd_pc,
++                b10_pre_btb_upd_target,
++                {31'b0, b10_pre_btb_upd_safe},
++                {31'b0, b10_pre_btb_upd_is_cond},
++                {31'b0, b10_pre_btb_upd_rvclo},
++                `PIFU.i_ibtb.ibtb_query_pc_i,
++                {31'b0, b10_pre_ibtb_upd_vd},
++                b10_pre_ibtb_upd_pc,
++                b10_pre_ibtb_upd_target,
++                {31'b0, b10_pre_ras_flush},
++                {31'b0, b10_pre_ras_push},
++                {31'b0, b10_pre_ras_pop},
++                b10_pre_ras_data_i,
++                `PIFU.i_bpred.bp_instr_i,
++                `PIFU.i_bpred.bp_pc_i,
++                {31'b0, `PIFU.i_bpred.bp_vd_i},
++                {31'b0, `PIFU.i_bpred.bp_bht_valid_i},
++                {31'b0, `PIFU.i_bpred.bp_bht_taken_i},
++                {31'b0, `PIFU.i_bht.bht_valid_o},
++                {31'b0, `PIFU.i_bht.bht_taken_o},
++                {31'b0, `PIFU.i_bht.bht_valid2_o},
++                {31'b0, `PIFU.i_bht.bht_taken2_o},
++                {31'b0, `PIFU.i_btb.btb_hit_o},
++                `PIFU.i_btb.btb_target_o,
++                {31'b0, `PIFU.i_btb.btb_safe_o},
++                {31'b0, `PIFU.i_btb.btb_is_cond_o},
++                {31'b0, `PIFU.i_btb.btb_rvclo_o},
++                {{(32-SCR1_BP_BHT_IDX_W){1'b0}}, `PIFU.i_btb.btb_bht_index_o},
++                {31'b0, `PIFU.i_ibtb.ibtb_hit_o},
++                `PIFU.i_ibtb.ibtb_target_o,
++                {31'b0, `PIFU.i_ras.ras_valid_o},
++                `PIFU.i_ras.ras_data_o,
++                {31'b0, `PIFU.i_bpred.bp_predict_taken_o},
++                `PIFU.i_bpred.bp_predict_pc_o,
++                {31'b0, `PIFU.i_bpred.bp_is_branch_o});
++            b10_cyc = b10_cyc + 1;
++        end
++    end
++end
++
++final begin : b10_trace_tables
++    if (b10_fd != 0) begin
++        for (int i = 0; i < SCR1_BP_BHT_SIZE; i++)
++            $fwrite(b10_fd, "T BHT %0d %b %b\n", i,
++                {31'b0, `PIFU.i_bht.valid_q[i]}, {30'b0, `PIFU.i_bht.sat_q[i]});
++        for (int i = 0; i < SCR1_BP_BTB_SIZE; i++)
++            $fwrite(b10_fd, "T BTB %0d %b %b %b %b %b %b %b\n", i,
++                {31'b0, `PIFU.i_btb.valid_q[i]},
++                {{(SCR1_BP_BTB_IDX_W+2){1'b0}}, `PIFU.i_btb.tag_q[i]},
++                `PIFU.i_btb.target_q[i],
++                {31'b0, `PIFU.i_btb.safe_q[i]},
++                {31'b0, `PIFU.i_btb.is_cond_q[i]},
++                {31'b0, `PIFU.i_btb.rvclo_q[i]},
++                {{(32-SCR1_BP_BHT_IDX_W){1'b0}}, `PIFU.i_btb.bht_index_q[i]});
++        for (int i = 0; i < SCR1_BP_IBTB_SIZE; i++)
++            $fwrite(b10_fd, "T IBTB %0d %b %b %b\n", i,
++                {31'b0, `PIFU.i_ibtb.valid_q[i]},
++                {{(SCR1_BP_IBTB_IDX_W+1){1'b0}}, `PIFU.i_ibtb.tag_q[i]},
++                `PIFU.i_ibtb.target_q[i]);
++        for (int i = 0; i < SCR1_RAS_DEPTH; i++)
++            $fwrite(b10_fd, "T RAS %0d %b %b\n", i,
++                {31'b0, `PIFU.i_ras.stack_q[i].valid}, `PIFU.i_ras.stack_q[i].ra);
++        $fwrite(b10_fd, "E cycles=%0d\n", b10_cyc);
++        $fclose(b10_fd);
++        b10_fd = 0;
++    end
++end
++`endif // TB_BP_CORE_SVA_FULL
++
+ initial begin
+     bp_cfg cfg = new();
+     cfg.bht_size  = SCR1_BP_BHT_SIZE;   cfg.bht_w  = SCR1_BP_BHT_IDX_W;
