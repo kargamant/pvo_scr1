@@ -183,7 +183,10 @@ module scr1_pipe_exu (
     output  logic [`SCR1_XLEN-1:0]              exu2ifu_bp_btb_upd_target_o,
     output  logic                               exu2ifu_bp_btb_upd_safe_o,
     output  logic                               exu2ifu_bp_btb_upd_is_cond_o,
-    output  logic                               exu2ifu_bp_btb_upd_rvclo_o
+    output  logic                               exu2ifu_bp_btb_upd_rvclo_o,
+    // D-02/OI-13: FENCE.I retires -> tell IFU/BTB to invalidate (same cycle as the
+    // fence.i redirect to inc_pc, so the next fetch sees an empty BTB)
+    output  logic                               exu2ifu_fencei_o
 `endif // SCR1_BP_BTB
 `ifdef SCR1_BP_IBTB
     ,
@@ -929,6 +932,11 @@ assign exu2ifu_bp_upd_taken_o = branch_taken;
 `endif // SCR1_BP_DYNAMIC
 
 `ifdef SCR1_BP_BTB
+// D-02/OI-13: FENCE.I BTB invalidate request. Uses the same condition as the
+// FENCE.I redirect/transfer in pc_curr_transfer / exu2ifu_pc_new_req_o, so the
+// BTB is flushed at the cycle the IFU is redirected to inc_pc.
+assign exu2ifu_fencei_o = exu_queue_vd & exu_queue.fencei_req;
+
 // Early-BTB training: resolved taken direct branches/jumps only
 logic btb_train_taken;
 assign btb_train_taken = branch_taken                                            // taken conditional branch
