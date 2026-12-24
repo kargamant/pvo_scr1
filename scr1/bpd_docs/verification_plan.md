@@ -19,6 +19,7 @@
 |---|---|---|---|
 | 1.0 | 2026-12-17 | Verification | Initial release. |
 | 1.1 | 2026-12-17 | Verification | Change order CO-01: L1 leaf-block unit boundary and integrated core predictor harness; predictor coverage sampling point; L1 test mapping. |
+| 1.1.1 | 2026-12-25 | Verification | Status sync (no scope change): D-01/OI-11 and D-02/OI-13 fixed/verified (`7c15546`/`7781aa6`, merge `b91cee9`, collateral `f9eeb05`); contract updates approved 2026-12-22 (safe/rvc_low gated by `~entered_high`, A-037; BTB flush on `fence.i`); owner decisions 2026-12-21/22 statuses (C31 follow-up, RAS flush check, stronger formal, backend, waiver list, xsim interim, out-of-scope items); clean regression 2026-12-25 (`proposals/FIXINT.md`). |
 
 ### 0.2 Approval
 
@@ -28,6 +29,7 @@
 | Project owner (approval, Rev. 1.0) | SCR1 BPU owner | 2026-12-17 |
 | Project owner (CO-01 sign-off, Rev. 1.1) | SCR1 BPU owner | 2026-12-21 — approved (owner confirmation) |
 | Project owner (RU copy approval) | SCR1 BPU owner | 2026-12-21 — approved; `verification_plan_ru.md` committed |
+| Project owner (D-01/D-02 RTL fixes + contract changes) | SCR1 BPU owner | 2026-12-22 — approved (commits `7c15546`/`7781aa6` to `bpd`; contract updates) |
 
 Approval freezes the feature list (§2.9), the configuration matrix (§9) and the exit criteria
 (§12) for the release. Changes after approval require a documented change order.
@@ -38,6 +40,17 @@ baseline in Rev. 1.1; the 2026-12-17 project-owner approval above applies to the
 **2026-12-21** (owner confirmation); the Russian copy (`verification_plan_ru.md`, Rev. 1.0
 wording) is committed as approved. Scope decisions taken 2026-12-21 that change the Rev. 1.1
 baseline are logged in `owner_decisions.md`.
+
+**Owner decisions (2026-12-21/22, logged in [`owner_decisions.md`](owner_decisions.md)) that govern
+the current status:** D-01/D-02 RTL fixes committed to `bpd` and contract changes approved
+2026-12-22; **C31/OI-03 follow-up required** (vectored `mtvec`, `mtime` model, other IPIC inputs,
+NMI/debug/WFI/late-reset with pending IRQ, deterministic timing); **RAS flush on `fence.i` —
+required to check**; **formal — stronger required** (default sizes, remove FV-016 limitation,
+4-state); **backend (synthesis/STA/area/power) — required**; **waivers — separate revised/
+minimized list** (138 proposed/117 remaining not approved); **code coverage — interim xsim 2023.2
+`--cc_type sbct`**, FSM/MC-DC tool later (deferred, not waiver), tests to close; **TP-071/F-026
+profile counters and P06/P07/P09 — out of scope**; **`bpsim`/RM-02 dropped (final)**; TP-064
+implemented/verified.
 
 ### 0.2.1 Change order CO-01 — L1/L2 boundary for integrated predictor logic
 
@@ -102,6 +115,10 @@ predictor must not require rewriting this plan.
 
 - **Design baseline:** the committed state of branch `bpd` at commit `8b25359` (BTFN, BHT, BTB,
   IBTB, RAS, early steer classes `safe` / `rvc_low` / `rvi_unaligned`, IFU/EXU integration).
+  **Fixed-RTL baseline (applied 2026-12-22):** `bpd@7c15546` (`1 defect early`) + `bpd@7781aa6`
+  (`2 flush table`), merged into the verification branch by `b91cee9`; collateral `f9eeb05`;
+  RTL in `f9eeb05` == `bpd@7781aa6`.
+  IBTB, RAS, early steer classes `safe` / `rvc_low` / `rvi_unaligned`, IFU/EXU integration).
 - BPU functionality: direction prediction (BTFN + BHT), target prediction (BTFN computed target,
   BTB early fetch steer for safe/rvc_low/rvi_unaligned classes, RAS return target, IBTB indirect
   target), training from the execute stage, misprediction resolution and recovery.
@@ -118,23 +135,30 @@ predictor must not require rewriting this plan.
 
 **Out of scope**
 
-- Synthesis, static timing, area/power closure (separate implementation stage; the plan only
+- Synthesis, static timing, area/power closure — **owner 2026-12-21: backend is required for
+  sign-off (open work; not yet performed)**; the plan requires the design to be parameterizable
+  and buildable in all matrix configurations, and backend evidence (synthesis/STA/area/power) is
+  tracked as an open sign-off item, not part of functional verification.
   requires the design to be parameterizable and buildable in all matrix configurations).
 - Silicon/board measurements (Nexys A7 numbers in `all_measurements.md` are targets of record, not
   reproduced in simulation; simulation targets are defined in §8.5).
 - Caches, AHB/SoC interconnect, debug, and other non-predictor blocks except where they affect
   the predictor-visible interfaces.
 - Interrupt-driven redirection: **C31/OI-03 интегрирован в baseline** (SIM soft/ext IRQ + timer
-  mtimecmp pending + IPIC line0 в ISS/TB; 3 теста `bpu_irq_soft/ext/timer`; OI-03 closed, P2);
-  baseline 58 тестов / 72 прогона. Ограничения: IPIC line0/level, `mtime` не моделируется,
-  vectored `mtvec`/NMI/debug/WFI/late-reset с pending IRQ не проверялись (§5.1 отчёта, `C31INT_REPORT.md`).
+  mtimecmp pending + IPIC line0 в ISS/TB; 3 теста `bpu_irq_soft/ext/timer`; OI-03 closed, P2;
+  current fixed-RTL baseline **62 теста / 77 прогонов**). **Owner 2026-12-21 requires follow-up
+  (open):** vectored `mtvec` DUT test, `mtime` model, other IPIC inputs, NMI/debug/WFI/late-reset
+  with pending IRQ, deterministic timing; baseline limitation: IPIC line0/level, `mtime` not
+  modelled (§5.1 отчёта, `C31INT_REPORT.md`).
 - Formal proof of the full RV32IMC ISA (covered by the ISS lock-step regression and formal
   ISA-level work in the wider program).
 - **gshare** index mixing (`SCR1_BP_GSHARE` is present in the header but commented out in this
   baseline) — disabled in this baseline; not verified in this release.
-- **Benchmark-based performance verification** (CoreMark, Embench) — not part of this release:
-  CoreMark is unsuitable for this design, Embench is deferred. The performance gate uses the
-  microbenchmark and synthetic workloads of §8.
+- **Benchmark-based performance verification** (CoreMark, Embench) — **out of scope** for this
+  release (owner 2026-12-21: P06/P07/P09 out of scope): CoreMark is unsuitable for this design,
+  Embench is deferred. The performance gate uses the microbenchmark and synthetic workloads of §8.
+- **TP-071/F-026 optional profile counters** — out of scope (owner 2026-12-21); **RM-02 offline
+  (`bpsim`) dropped (final)**; P09 full config sweep out of scope (partial micro sweep in M6).
 
 ### 1.3 Verification objectives and success criteria
 
@@ -271,7 +295,7 @@ The verification contract is on *behaviour*, not on internal encoding.
 
 | Interface | Direction | Content | Requirements |
 |---|---|---|---|
-| **Fetch query / steer** | IFU → BTB; BTB → IFU | fetch PC, hit, target, safe, class, rvclo, stored BHT index; BHT fetch-side valid/taken; steer request; steer class (safe / rvc_low / rvi_unaligned); per-class steer markers and target-alignment flags; delayed straddle arm/apply; next fetch PC | Steer only on hit & steerable class & class gate (safe: always — **D-01/OI-11: baseline RTL нарушает для `entered_high=1` под I-side wait; проверенный proposal фикса: safe/rvc_low только при `~entered_high`, owner approval/change order required, coverage −3 бина**; rvc_low: entered_high; straddle: delayed arm/apply) & direction gate & fetch handshake & no EXU redirect; queue must not be flushed by a steer |
+| **Fetch query / steer** | IFU → BTB; BTB → IFU | fetch PC, hit, target, safe, class, rvclo, stored BHT index; BHT fetch-side valid/taken; steer request; steer class (safe / rvc_low / rvi_unaligned); per-class steer markers and target-alignment flags; delayed straddle arm/apply; next fetch PC | Steer only on hit & steerable class & class gate (**contract change approved 2026-12-22, applied `7c15546`:** `safe` and `rvc_low` gated by `~entered_high`; `straddle` delayed arm/apply; previously "safe always" — pre-fix baseline `bpd@8b25359` violated it for `entered_high=1` under I-side wait, D-01/OI-11 **Fixed/Closed verified**; RM/A-012/A-037/FV-007/FV-014 updated) & direction gate & fetch handshake & no EXU redirect; queue must not be flushed by a steer |
 | **Head prediction / redirect** | IFU → BPU; BPU → IFU | head PC, instruction bits, RVC flag, steer markers; predicted taken, predicted PC, is-branch; redirect request with target; IBTB hit/target; RAS top/valid; heads source priority | Predicted-taken head not previously steered may redirect; steered head that predicts not-taken must redirect to sequential PC; source priority RAS > IBTB > BTFN/BHT; EXU redirect has priority and suppresses predictor redirect/steer in the same cycle |
 | **Resolve / train** | EXU → BPU | retire-valid, resolved PC, actual taken, actual target, class (conditional/direct/indirect/return), RVC, BTB fields (safe, is_cond, rvclo), carried BHT index, IBTB update (call-site PC, resolved target) | BHT updates only on retired branches with actual outcome using carried index; BTB allocates/updates only on retired taken direct transfers; IBTB trains with resolved target of retired indirect jumps; no update from traps or wrong-path instructions |
 | **Architectural redirect** | EXU → IFU | redirect valid, target PC | Overrides all prediction; target is the resolved taken target or the sequential PC; RVC-aware sequential PC; target-match masks suppress false target mispredicts |
@@ -285,7 +309,7 @@ The verification contract is on *behaviour*, not on internal encoding.
 2. BTB hit requires a valid entry and tag match at the fetch word index; entry fields are
    `valid`, `tag`, `target`, `safe`, `is_cond`, `rvclo`, `bht_index`.
 3. Early steer only when: BTB hit; transfer belongs to a steerable class; class gate satisfied
-   (safe always — **D-01/OI-11: baseline RTL нарушает для `entered_high=1` под I-side wait; проверенный proposal фикса: safe и rvc_low только при `~entered_high`, owner approval/change order required; coverage delta −3 бина; §5.1**; rvc_low: `entered_high`; straddle: delayed arm/apply); direction gate satisfied
+   (**contract change approved 2026-12-22, applied `7c15546`:** `safe` and `rvc_low` only when `~entered_high`; `straddle`: delayed arm/apply; D-01/OI-11 **Fixed/Closed verified**; pre-fix baseline `bpd@8b25359` violated it for `entered_high=1` under I-side wait, §5.1 отчёта**); direction gate satisfied
    (jumps always; conditional only when the fetch-side BHT read is valid and predicts taken);
    fetch handshake complete; no architectural redirect in the same cycle.
 4. Late prediction at head: taken → redirect to BTFN target (direct), RAS top (return) or IBTB
@@ -297,7 +321,11 @@ The verification contract is on *behaviour*, not on internal encoding.
    flag is honored.
 6. EXU mispredict: predicted direction differs from actual, or actual taken with wrong target;
    correct-target matches for RAS/BTB/IBTB suppress a false target mispredict. Redirect to actual
-   target or sequential.
+   target or sequential. **SMC + `fence.i` (contract change approved 2026-12-22, applied
+   `7781aa6`; D-02/OI-13 Fixed/Closed verified):** `fence.i` invalidates all BTB valid bits
+   (`btb_flush_i` from EXU→IFU `exu2ifu_fencei`), with priority over a same-cycle training write;
+   I-BTB and RAS are not flushed by `fence.i`; SMC without `fence.i` is outside the contract.
+   EXU does not compare corrupt/non-SMC direct-BTB targets (FV-016 limitation remains open, M4).
 7. RVC: sequential PC advances by 2 for compressed and 4 for 32-bit instructions; compressed and
    RVI transfers are predicted; 2-byte aligned targets are accepted; straddle (`pc[1]=1`) and
    entered-high cases are handled by the steer classes and BTFN.
@@ -371,14 +399,14 @@ the integration level.
 |---|---|---|
 | A-01 | In-order single-issue SCR1 pipeline; predictor is a hint with no rollback logic; only the RAS is updated speculatively in the front-end | Scope; wrong-path RAS/BHT behaviour is a first-class testpoint (`BPU-TP-036`, `BPU-RISK-05`) |
 | A-02 | `SCR1_NO_DEC_STAGE` configuration is incompatible with the predictor (F18); platform limitation, not a target | Excluded from the configuration matrix; recorded as `OI-02` |
-| A-03 | IRQ generation in the test environment | **Update (C31 integrated, OI-03 closed):** baseline env generates SIM soft/ext IRQ (`0xF0000200`/`0xF0000100`) and timer `mtimecmp` pending; ISS models `mip`/IRQ entry (ext>soft>timer), minimal IPIC line0; 3 IRQ directed tests `bpu_irq_soft/ext/timer`; synchronous exceptions are in scope |
+| A-03 | IRQ generation in the test environment | **Update (C31 integrated, OI-03 closed P2; fixed-RTL baseline 62/77):** baseline env generates SIM soft/ext IRQ (`0xF0000200`/`0xF0000100`) and timer `mtimecmp` pending; ISS models `mip`/IRQ entry (ext>soft>timer), minimal IPIC line0; 3 IRQ directed tests `bpu_irq_soft/ext/timer`; synchronous exceptions in scope. **Owner 2026-12-21 requires follow-up (open):** vectored `mtvec`, `mtime` model, other IPIC inputs, NMI/debug/WFI/late-reset with pending IRQ, deterministic timing |
 | A-04 | BTB/IBTB data fields (tag/target) are not reset; gated by valid bits; BHT/RAS valid bits are reset | X-check and reset testpoints cover this |
-| A-05 | RAS has no flush input in integration (`ras_flush` tied 0); speculative push/pop is not rolled back. Accepted limitation for this release: verification proves architectural correctness under arbitrary wrong-path and characterizes the return-prediction quality impact; a flush/restore mechanism on EXU redirect is a candidate for a future release (`OI-09`). RAS policy: push on full stack shifts entries and drops the oldest bottom entry; pop on empty shifts zeros and invalidates top; simultaneous push+pop replaces the top; flush clears the whole stack | Known limitation; covered by `BPU-TP-036`, `BPU-RISK-05` |
-| A-06 | Source of truth is the committed state of branch `bpd` at commit `8b25359`; verification runs on a clean checkout of that commit and records the commit hash | Baseline hash recorded for every regression run; `BPU-RISK-11` |
-| A-07 | Simulator: **xsim 2023.2** is the target simulator. Verilator 5.x may be used as an auxiliary open-source regression flow; it is not the reference for SVA/SFC/code coverage | SVA/coverage constructs restricted to standard SystemVerilog where tool support differs; `BPU-RISK-08` |
+| A-05 | RAS has no flush input in integration (`ras_flush` tied 0); speculative push/pop is not rolled back. Accepted limitation for this release: verification proves architectural correctness under arbitrary wrong-path and characterizes the return-prediction quality impact; a flush/restore mechanism on EXU redirect is a candidate for a future release (`OI-09`). **Owner 2026-12-21: RAS flush on `fence.i` is required to check (open work, not waived).** RAS policy: push on full stack shifts entries and drops the oldest bottom entry; pop on empty shifts zeros and invalidates top; simultaneous push+pop replaces the top; flush clears the whole stack | Known limitation + open RAS-flush check required by owner; covered by `BPU-TP-036`, `BPU-RISK-05` |
+| A-06 | Source of truth: **fixed-RTL baseline** `bpd@7c15546` (`1 defect early`) + `bpd@7781aa6` (`2 flush table`), merged by `b91cee9`, collateral `f9eeb05` (RTL == `bpd@7781aa6`); pre-fix baseline `bpd@8b25359` is historical; verification runs on a clean checkout and records tree/commit hash | Baseline/tree hash recorded for every regression run; `BPU-RISK-11`; clean regression 2026-12-25 in `proposals/FIXINT.md` |
+| A-07 | Simulator: **xsim 2023.2** is the target simulator; **owner 2026-12-21 interim code-coverage tool is xsim 2023.2 `--cc_type sbct`** (statement/branch/condition/toggle, `xcrg`); FSM/MC-DC tool later (deferred, not waiver). Verilator 5.055 is an auxiliary/aopen-source regression/coverage flow (provisional, 2-state); not the reference for SVA/SFC/code coverage | SVA/coverage constructs restricted to standard SystemVerilog where tool support differs; `BPU-RISK-08`; Verilator codecov provisional until xsim flow run |
 | A-08 | Coverage model (§5) is tool-independent. Where SFC/`covergroup` is supported, groups are realized natively; otherwise the same bins are collected as procedural bin counters/cover properties over the same definitions | Mapping documented in the coverage report; `BPU-RISK-16`, `OI-08` |
 | A-09 | gshare (`SCR1_BP_GSHARE` present but commented out; `SCR1_BP_GHR_W` = 2) is disabled in this baseline and not verified in this release | Not in the configuration matrix |
-| A-10 | Benchmark-based performance verification (CoreMark, Embench) is out of scope for this release; CoreMark is unsuitable for this design, Embench is deferred. Performance gates use microbenchmarks and synthetic workloads (§8); claims in `bpd_docs/` are reference targets | `BPU-RISK-07`, `OI-01` |
+| A-10 | Benchmark-based performance verification (CoreMark, Embench) is **out of scope** for this release (owner 2026-12-21: P06/P07/P09 out of scope); CoreMark is unsuitable for this design, Embench deferred. Performance gates use microbenchmarks and synthetic workloads (§8); claims in `bpd_docs/` are reference targets | `BPU-RISK-07`, `OI-01` |
 
 ### 2.9 Feature list (release baseline)
 
@@ -392,27 +420,35 @@ the integration level.
 | BPU-F-006 | BHT training at retire with actual outcome and the carried fetch index; no training on traps/non-retired | P1 | README, EXU |
 | BPU-F-007 | BTB: 256 directly-mapped entries with valid, tag, target, safe, is_cond, rvclo, bht_index | P1 | README, BTB |
 | BPU-F-008 | BTB hit = valid & tag match at fetch word index | P1 | BTB spec |
-| BPU-F-009 | BTB early fetch steer for the safe class under hit/safe/direction-gate/handshake/no-redirect; no flush; steered marker | P1 | README, BTB |
+| BPU-F-009 | BTB early fetch steer for the safe class under hit/class-gate/direction-gate/handshake/no-redirect; no flush; steered marker. **Contract change approved 2026-12-22 / applied `7c15546`:** `safe` and `rvc_low` steer only when `~entered_high` (A-037; D-01/OI-11 Fixed/Closed verified; pre-fix baseline `bpd@8b25359` violated this at high-half entry under I-side wait) | P1 | README, BTB |
 | BPU-F-010 | BTB training: allocate/update on retired taken direct transfers only (cond/jal/c.jal/c.j); correct fields incl. safe/is_cond/rvclo/bht_index; no entry for returns/indirect/not-taken | P1 | README, EXU |
 | BPU-F-011 | Head-of-queue prediction and late redirect with flush: BTFN target, BHT direction, RAS return target, IBTB indirect target; source priority RAS > IBTB > BTFN/BHT | P1 | README, IFU |
 | BPU-F-012 | Steer commit (no flush) and steer misfetch (flush to sequential) at head | P1 | README, IFU/BTB |
 | BPU-F-013 | RAS: depth-4 LIFO; push on call (x1/x5, jal/jalr/c.jal/c.jalr), pop on return (jalr/c.jr x1/x5) | P1 | README, RAS |
 | BPU-F-014 | RAS predicted return target at head; nested calls/recursion; overflow/underflow policy | P1 | README, RAS |
-| BPU-F-015 | RAS behaviour under wrong-path/redirected fetch and the absence of a flush input | P1 | README, RAS/IFU |
+| BPU-F-015 | RAS behaviour under wrong-path/redirected fetch and the absence of a flush input | P1 | README, RAS/IFU. **A-05/OI-09 accepted limitation** (`ras_flush=0`); **owner 2026-12-21: RAS flush on `fence.i` required to check (open)** |
 | BPU-F-016 | EXU resolution: actual direction/target; mispredict detection (direction, target, return, indirect); correct-target mask rules for RAS/BTB/IBTB | P1 | README, EXU |
 | BPU-F-017 | EXU redirect priority over predictor redirect/steer in the same cycle | P1 | README, EXU |
 | BPU-F-018 | Recovery: correct resume PC for taken/not-taken/RVC size; no architectural side effects; no duplicate/missing instruction | P1 | README, EXU |
 | BPU-F-019 | Traps and exceptions: predictor does not disturb trap flow; no training from trapping instructions; redirect priority vs exception | P1 | ISA, README |
-| BPU-F-020 | RVC and alignment: compressed transfers, halfword-aligned instr/targets, straddle across fetch word, entered-high, `safe` and `rvclo` class rules | P1 | README, ISA |
+| BPU-F-020 | RVC and alignment: compressed transfers, halfword-aligned instr/targets, straddle across fetch word, entered-high, `safe` and `rvclo` class rules (gated by `~entered_high`; contract approved 2026-12-22) | P1 | README, ISA |
 | BPU-F-021 | IFU integration: shadow PC, queue metadata, flush, entry at upper halfword, fetch queue depth 2/4, stall/backpressure | P1 | README, IFU |
 | BPU-F-022 | Reset and initialization: clean state, X-free outputs, warm/cold reset during operation | P1 | design |
 | BPU-F-023 | Configuration/enable matrix and parameterization: any valid combination of the seven enable switches, BHT/BTB/IBTB/RAS sizes, queue depth (2/4); gshare excluded | P1 | README, config |
 | BPU-F-024 | Non-interference: predictor never changes architectural state; architectural equivalence with baseline core | P1 | ISA |
 | BPU-F-025 | Performance: cycles, IPC, MPKI; reduction vs no-BPU; claims reproduced | P2 | bpd_docs |
-| BPU-F-026 | Observability: optional profile/trace counters consistent with the architectural stream | P3 | design/tools. **B10 trace/replay implemented/verified (Integrated in baseline):** core `+BP_TRACE` leaf-port trace + L1 `bp_trace_replay`, PASS на 6 трассах, negative controls FAIL rc=1, baseline core 72/72/707-962/+0 бинов, X 64/64 — BPU-T-B10/TP-063. **Остаётся open:** optional profile counters (TP-071, P3; не реализованы) |
+| BPU-F-026 | Observability: optional profile/trace counters consistent with the architectural stream | P3 | design/tools. **B10 trace/replay Implemented/Verified (Integrated; fixed-RTL baseline `f9eeb05`):** core `+BP_TRACE` leaf-port trace + L1 `bp_trace_replay`, replay PASS 622 цикла (outputs 5927/0, scoreboard 8068/0, tables 1348/2604+2604/0), negative controls FAIL rc=1, L1 9/9, core 77/77 → 707/962, X 69/69 — BPU-T-B10/TP-063. **TP-071/F-026 optional profile counters — out of scope (owner 2026-12-21).** |
 | BPU-F-027 | IBTB: 64-entry directly-mapped tagged last-target cache for non-return indirect transfers (halfword-granular index/tag); head-side target prediction with RAS priority; trained at retire with resolved target; wrong-target recovery via EXU | P1 | IBTB spec |
 | BPU-F-028 | RVIUN: predecode early steer for 32-bit transfers crossing a fetch-word boundary (straddle, `pc[1]=1`); delayed arm/apply redirect, target-alignment flag, commit skip of co-resident fall-through half (`+3`) | P1 | RVIUN spec |
 | BPU-F-029 | RVCLO: predecode early steer for compressed transfers in the lower half of the fetch word (`pc[1]=0`), gated by the fetch-side entered-high alignment check; per-halfword steer marking, commit skip (`+2`), alignment | P1 | RVCLO spec |
+
+**Feature status summary (fixed-RTL baseline, clean regression 2026-12-25):** all P1 features are
+implemented and verified on the fixed-RTL baseline (`f9eeb05` == `bpd@7781aa6`); D-01/OI-11
+(safe/rvc_low steer gated by `~entered_high`; A-037) and D-02/OI-13 (BTB flush on `fence.i`) are
+**Fixed/Closed (verified)**. Open coverage/formal gaps remain for M2/M4/M6 (see §12, report
+[`verification_report.md`](verification_report.md) §7); C31 IRQ follow-up, RAS flush check and
+backend are owner-required open work. F-026: trace/replay verified; optional profile counters
+(TP-071) out of scope.
 
 ---
 
@@ -615,22 +651,22 @@ create a result.
 | `bp_ref_model`, `bp_scoreboard` | L1 RM-01 + per-cycle and end-of-test table compare | Implemented (M1) |
 | `bp_sequences` / `bp_tests_pkg` | L1 leaf directed/random tests (B01–B04, B07, B09, B11, B12) | Implemented (M2) |
 | `pred_if`, `bp_pred_monitor` | Core predictor harness (observation-only; training/RAS/steer/redirect) | Implemented (M2, CO-01) |
-| `bp_assertions`, `bp_core_assertions` | L1/core SVA BPU-A-001..036 + cover counters | Implemented (M2) |
+| `bp_assertions`, `bp_core_assertions` | L1/core SVA BPU-A-001..037 + cover counters (A-037 added with D-01 fix, A-012 updated for `~entered_high` contract) | Implemented (M2; D-01/D-02 collateral `f9eeb05`) |
 | `prog_if`, `rip_if`, `retire_agent` | L2 program driver (preload or `prog_if` with reset hold), retire monitor, `a0` gate | Implemented (M2) |
 | `dpi_iss` / ISS | L2 architecture reference | Implemented full-trap CSR/trap extension (M3); legacy mode preserved for UVM |
 | `sim/bpu_l2` scripts + `l2_compare.py` + `mem_compare.py` | L2 strict lock-step, trap-tail, memory-image compare | Implemented (M2/M3) |
 | `gen_bpu_random.py` | Random program generator | Available |
 | `run_l2_sweep.sh` | Data wait-state sweep (6 patterns × programs) | Implemented (M3) |
-| `run_xsim_full.sh` | xsim/full-regression wrapper | Pending (M6/M7) |
-| `run_perf.sh`, `perf_metrics.py` | M5 microbenchmarks P01–P05 + BPU-off P08 | Implemented (M5 in-scope); CG-10 partial; P06/P07 out, P09 deferred |
-| `run_cfg.sh`, `run_cfg_cg09.sh` | Config matrix 52 configs + CG-09 core UVM merge | Implemented (M6): 52/52 configs PASS on the current 58-test set (C31-baseline data commit `6382ef0`, RTL identical; CFG-01/02/09/12 58/58, CFG-13 28/28, 208 s, `failures=0`, `micro_bad=0`, `repeat_match=yes`); CG-09 13/13 PASS, config-matrix merged 31/34 (3 structural proposed waivers). Historical: cycle-6 `e08ca8d` (55/69), 53-test re-run `20dada3`/`0d7c20a` (52/52, 53/53, 25/25) |
-| `run_codecov.sh`, `codecov_report.py` | Verilator code coverage (line/branch/expr/toggle) | Implemented (M6): 114/114 L2 (58 BPU + 56 ISA, C31-baseline data commit `6382ef0`; 2m12s); C31 IRQ tests closed +23 RTL line / +28 branch / +25 expr / +283 toggle; targets not met (BPU toggle 49.70%, IFU 74.71%, EXU expr 81.91% / toggle 76.81%, scope expr 87.00% / toggle 64.78%); FSM/MC-DC not measured; waiver candidates not approved. Historical: 111/111 (55 BPU) at `c1f4793`/`e08ca8d`; 109/109 (53 BPU) at `20dada3`/`0d7c20a` |
+| `run_xsim_full.sh` | xsim/full-regression wrapper | Pending (M6/M7); code-coverage interim xsim (`--cc_type sbct`) flow not yet implemented/run |
+| `run_perf.sh`, `perf_metrics.py` | M5 microbenchmarks P01–P05 + BPU-off P08 | Implemented (M5 in-scope, fixed-RTL numbers confirmed via CFG-01 row in clean regression 2026-12-25: P01–P05 −20.67%, +stress −24.60%; `performance.md` §4); CG-10 41/136 default 77, `-a` 44/136; P06/P07/P09 out-of-scope (owner 2026-12-21); historical pre-fix numbers `performance.md` §4a |
+| `run_cfg.sh`, `run_cfg_cg09.sh` | Config matrix 52 configs + CG-09 core UVM merge | Implemented (M6): **fixed-RTL clean regression 2026-12-25: 52/52 configs PASS on the current 62-test set**, `failures=0`, `micro_bad=0`, `repeat_match=yes`, **206 s**; CFG-01/02/09/12 **62/62**, CFG-13 **30/30**, CFG-15 37×6/6; CG-09 **13/13 PASS, config-matrix merged 31/34** (3 structural proposed waivers). Historical: C31-baseline 58/72 (`6382ef0`: 52/52, 58/58, 28/28, 208 s), 53-test `0d7c20a` |
+| `run_codecov.sh`, `codecov_report.py` | Verilator code coverage (line/branch/expr/toggle), provisional | Implemented (M6): **fixed-RTL clean regression 2026-12-25: 118/118 L2** (62 BPU + 56 ISA; provisional): BPU 95.45/95.24/92.86/**50.16**, IFU 94.57/93.79/90.35/74.73, EXU 91.21/88.00/82.11/76.83, scope 93.39/91.99/87.12/64.99; vs C31-baseline +1 line/+1 branch/+6 expr/+28 toggle; targets §5.3 **not met**; FSM/MC-DC not measured; waiver/exclusion list not approved. **Owner 2026-12-21: interim xsim 2023.2 `--cc_type sbct`** (flow not yet run); FSM/MC-DC tool later (deferred, not waiver). Historical: 114/114 (58 BPU, C31-baseline), 109/109 (53 BPU), 111/111 (`e08ca8d`) |
 | `bpu_checker`, `bpu_cov` (white-box) | Diagnostic internal checker and coverage counters | Diagnostic only, not gates |
 | `bpu_coverage` / black-box scenario coverage | Core-level coverage of control-flow scenarios | Auxiliary diagnostics |
-| Formal miters (`bpd_docs/formal`) | L4 FPV (BHT/BTB/RAS/IBTB/arbiter/IFU/EXU) | Partial M4: leaf FV-001..006, FV-013 proven unbounded (small configs; RAS 2/4/8); FV-012 leaf + bounded IFU/EXU reset; target-config IFU FV-007/008/009(IFU)/011/014 bounded PASS depths 6..10 (covers 13/13 depth 10); **FV-010 bounded PASS** (EXU harness depth 4/5, covers 29/29, 5/5 mutations; not unbounded) + EXU-side FV-009/F-018/F-019; earlier depth-8 counterexample = incoherent-training artifact (A-env-7); F18 config counterexample excluded; default sizes/4-state/FV-016/F-014 safe-class open |
+| Formal miters (`bpd_docs/formal`) | L4 FPV (BHT/BTB/RAS/IBTB/arbiter/IFU/EXU) | Partial M4; re-run 2026-12-25 on `f9eeb05`: leaf 59 covers, mut 4/4; EXU BMC d4/d5 covers 32/32, mut 7/7; IFU BMC d8 covers 17/17 depth 10, mut 2/2; FV-001..006/013 unbounded small configs; FV-012 leaf + bounded IFU/EXU reset; IFU FV-007/008/009/011/014 bounded d6..10; **FV-016 coherent learning + limitation (not closed)**; **owner 2026-12-21 requires stronger** (default sizes, remove FV-016 limitation, 4-state); GSHARE/FV-014 unbounded/assumptions open — `formal/REPORT.md` |
 | SVA bind (`bp_bind`, `core_bind`) | L3 assertions | Implemented: `bp_assertions.sv`, `bp_core_assertions.sv` (M2) |
 | `bp_cov_pkg` + `run_cov.sh` | Full 13-CG coverage model and xcrg merge | Implemented (model + merge); closure/waivers pending M2/M6 |
-| `run_isa.sh`, `build_isa_tests.sh` | 56 ISA pretests (full-trap lock-step + memory) | Implemented (M3): 56/56 PASS (re-confirmed on C31-baseline: 31 s, 14 592 instr, 68 trap, 56/56 memory, build `89154fe`/data commit `6382ef0`) |
+| `run_isa.sh`, `build_isa_tests.sh` | 56 ISA pretests (full-trap lock-step + memory) | Implemented (M3): **56/56 PASS** (fixed-RTL clean regression 2026-12-25; 14 592 instr, 68 trap, 56/56 memory; historical C31-baseline build `89154fe`/`6382ef0`, 31 s) |
 
 ---
 
@@ -718,7 +754,7 @@ and at least one hit coverage bin. Method follows from the listed test and §4.3
 | BPU-TP-060 | P3 | F-025 | Config sweep sweet spot (BHT 128, BTB 64, RAS 4, gshare off) | T-P09 | CG-09/10 |
 | BPU-TP-061 | P1 | F-001..F-024 | Predictor equals reference model for arbitrary block stimulus (per cycle) | T-B11, T-B12 | CG-01..07 |
 | BPU-TP-062 | P1 | F-003..F-014 | Final BHT/BTB/RAS contents equal reference model at end of block test | T-B02..B08 | CG-03/05/07 |
-| BPU-TP-063 | P2 | F-026 | Trace-driven replay of real pipeline traces matches model logs | T-B10 | CG-01..08 | **Implemented / Verified (Integrated in baseline):** `bp_trace_replay` PASS на 6 core-трассах (`bpu_callret_kinds` 622 цикла: 5927 output checks/0 mism, scoreboard 8068/0, tables 2604+2604/0; `bpu_ras`/`bpu_ibtb`/`bpu_wrong_path_ras`/`bpu_trap`/`bpu_print`); negative controls FAIL rc=1; интеграционная регрессия: L1 9/9, core 72/72 → 707/962/85.8847/138/117/+0 бинов, X 64/64; `B10.md`, `proposals/B10INT.md` |
+| BPU-TP-063 | P2 | F-026 | Trace-driven replay of real pipeline traces matches model logs | T-B10 | CG-01..08 | **Implemented / Verified (Integrated; fixed-RTL baseline `f9eeb05`, clean regression 2026-12-25):** `bp_trace_replay` PASS 622 цикла (`bpu_callret_kinds`: outputs 5927/0, scoreboard 8068/0, tables 1348 entries/2604+2604/0; капчур PASS); negative control `+BP_TRACE_MUTATE=output` FAIL rc=1 (`out_err=1`); L1 **9/9**, core **77/77** → 707/962/85.8847/138/117/85.80% (+0 бинов), X 69/69 (+L1 130/0); `proposals/FIXINT.md`, `B10.md`, `proposals/B10INT.md` |
 | BPU-TP-064 | P1 | — | Reference-model sensitivity: injected model mutations are caught by scoreboard | model validation | — | **Implemented / Verified (TP-064; RM-01 mutation controls):** L1 scoreboard `+BP_MODEL_MUTATE=<kind>` (negative-control only; default off, absent/`none` = PASS) injects one fault into RM-01 or its expected-table copy. Per-block kinds: `bht`→`bp_loop_directed` 20 mismatches (also pattern 68, random 23); `btb`→loop 2 / alias 8; `ibtb`→alias 4; `ras`→callret 21 (also random 287); `btfn`→loop 4 / pattern 2; all rc=1, `UVM_ERROR>0`, `model_fault_hits>0`. Table-compare kinds (`table_bht`/`table_btb`/`table_ibtb`/`table_ras`): per-cycle outputs unchanged; end-of-test compare catches 1 mismatch each (e.g. `table_bht`→loop `BHT state sat[64] dut=00 exp=01`; `table_ras`→random `RAS state ra[0] dut=00000fbc exp=00000fb8`). Independence: mutation of an unexercised block passes (`bht`/`btb`/`btfn` on callret; `ibtb`/`ras` on loop); `+BP_MODEL_MUTATE=none`/absent = 0 mismatches. Existing evidence: formal leaf 4/4, EXU 7/7, IFU 2/2 mutations, ISA comparator 12 negative controls, SVA 3 manual RTL mutations. **RM-02 offline (`bpsim`) dropped by user — out of scope; RM-01↔RM-02 cross-model not performed / not applicable.** L1 baseline 9/9 PASS, core representative 3/3 PASS (same cycles/checks/bins), +0 bins, RTL unchanged; `proposals/MUT.md` (durable); historical validation patch `/home/toast/pvo_mut/mut.patch`. |
 | BPU-TP-065 | P2 | F-012/F-020 | Back-to-back branches/consecutive words; two transfers in same fetch word | T-B05, T-B06 | CG-07/08 |
 | BPU-TP-066 | P2 | F-009/F-012 | Branch immediately after redirect; redirect to a branch | T-B08, T-B11 | CG-06/08 |
@@ -726,7 +762,7 @@ and at least one hit coverage bin. Method follows from the listed test and §4.3
 | BPU-TP-068 | P2 | F-004/F-006 | Long loops / counter saturation over many iterations | T-B12, T-P01 | CG-03 |
 | BPU-TP-069 | P1 | F-023 | Aliasing stress under long random (BHT index and BTB index/tag collisions) | T-B07, T-B12, T-C09 | CG-07 |
 | BPU-TP-070 | P2 | F-019/F-021 | Negative/illegal encodings and malformed block-level handshakes | T-C26, T-B12 | CG-12 |
-| BPU-TP-071 | P3 | F-026 | Performance counters monotonic and consistent with retired stream | T-P06/P07/P08 | CG-10 | **OPEN:** optional profile counters не реализованы (B10 trace/replay закрывает только trace-часть F-026; см. BPU-TP-063) |
+| BPU-TP-071 | P3 | F-026 | Performance counters monotonic and consistent with retired stream | T-P06/P07/P08 | CG-10 | **Out of scope (owner 2026-12-21)** — optional profile counters не реализованы; B10 trace/replay закрывает trace-часть F-026 (BPU-TP-063); не open-item, а scope note |
 | BPU-TP-072 | P1 | F-021 | Data-memory wait-state sweep: architectural stream unchanged | T-C27 | CG-08 |
 | BPU-TP-073 | P1 | F-027 | IBTB hit at head for non-return indirect jump returns cached target and predicts taken | T-B13, T-C07, T-C12 | CG-02/13 |
 | BPU-TP-074 | P1 | F-027 | IBTB miss for non-return indirect: no IBTB redirect (fallback per spec) | T-B13, T-B11 | CG-13 |
@@ -752,7 +788,7 @@ and at least one hit coverage bin. Method follows from the listed test and §4.3
 | BPU-T-B07 | `bp_alias_directed` | 2/3/4+ branches same BTB index or BHT index; tag conflicts; aliasing update effects | F-006/010/023 | RM-01 | CG-07 | P1 |
 | BPU-T-B08 | `bp_wrongpath_directed` | mispredict then wrong-path fetch (pushes/pops/steers on wrong path) then recovery | F-014/015/018 | RM-01 | CG-06 | P1 |
 | BPU-T-B09 | `bp_reset_directed` | reset mid-operation; state clean; outputs X-free | F-022 | RM-01 | CG-11 | P1 |
-| BPU-T-B10 | `bp_trace_replay` | pipeline trace captured from core simulation replayed into predictor model and DUT; logs and table contents compared | F-026, DVCon-style | RM-01 (RM-02 dropped) | CG-01..08 | P2 | **Implemented / Verified — Integrated in baseline** (baseline commit `8544964`; validation worktree `/home/toast/pvo_b10int` at `53720a1` historical; `b10.patch` historical artifact, `B10.md`, `proposals/B10INT.md`): core `+BP_TRACE` (opt-in, `TB_BP_CORE_SVA_FULL`/CFG-01) захватывает pre-edge update/rst + post-edge query/outputs leaf-портов `PIFU.i_bht/i_btb/i_ibtb/i_ras/i_bpred` + финальные таблицы BHT 1024/BTB 256/IBTB 64/RAS 4; L1 `bp_trace_replay` (новый `bp_trace_pkg.sv`, `+BP_TRACE`, `+BP_TRACE_MUTATE`/`b10_mutate_trace.py`) — PASS: outputs/scoreboard/tables 0 mismatches на 6 трассах; negative controls `output`/`table_bht|btb|ibtb|ras` FAIL rc=1; интеграционная валидация: L1 8/8 регрессия + replay (9/9), capture 3/3 (трассы побитно идентичны B10), core 72/72 без trace (707/962, 85.8847, 138/117, +0 бинов; trace-on=off), X-sweep 64/64 (+L1 130/0); full package `integrated_c31.patch` apply-check OK; full package 62/77 PASS (L2 62/62, core 77/77 → 707/962, 85.8847, 138/117, +0 бинов, X 69/69, replay 5/5 на combined RTL) — `proposals/B10INT.md`); ограничения: full all-on only, X санитизация/маскирование, mid/late reset с trace не проверялись, leaf blocks/tables (не IFU control/архитектурный поток), trace-файлы в патч не включены; L1 +1 тест, core 58/72 не меняется; TP-064 implemented/verified (RM-01 mutation controls); RM-02 offline (`bpsim`) dropped by user — scope note; TP-071 profile counters остаются open |
+| BPU-T-B10 | `bp_trace_replay` | pipeline trace captured from core simulation replayed into predictor model and DUT; logs and table contents compared | F-026, DVCon-style | RM-01 (RM-02 dropped) | CG-01..08 | P2 | **Implemented / Verified — Integrated (fixed-RTL baseline `f9eeb05`; clean regression 2026-12-25; `proposals/FIXINT.md`):** core `+BP_TRACE` + L1 `bp_trace_replay`; replay PASS 622 цикла (outputs 5927/0, scoreboard 8068/0, tables 1348/2604+2604/0), capture PASS, negative controls FAIL rc=1; L1 9/9, core 77/77 → 707/962, X 69/69 (+L1 130/0); historical integration `8544964`/`53720a1` (`proposals/B10INT.md`); TP-064 verified (RM-01 mutation controls); RM-02 (`bpsim`) dropped final; TP-071 out-of-scope; ограничения: full all-on only, X-санитизация/маскирование, mid/late reset с trace не проверялись, leaf blocks/tables |
 | BPU-T-B11 | `bp_random_test` | constrained-random branch-site streams, multiple seeds, parameterized latency/back-pressure | F-001..F-015 | RM-01 | all CG | P1 |
 | BPU-T-B12 | `bp_stress_test` | long random (≥1M cycles), extreme alias, saturation, reset injection | all | RM-01 | all CG | P2 |
 | BPU-T-B13 | `bp_ibtb_directed` | IBTB hit/miss, halfword index/tag, aliasing, training at retire, RAS priority, wrong-target recovery | F-027, F-016/017 | RM-01 | CG-05/13 | P1 |
@@ -798,21 +834,21 @@ report, not in this baseline.
 | BPU-T-C14..C25 | `bpu_rand1..12.S` | 12 random self-terminating control-flow programs | all | ISS lock-step | P1 | Implemented (verified) |
 | (extra) | `bpu_alias_loop.S`, `bpu_misfetch.S`, `bpu_trap.S`; 13 coverage-directed (`bpu_callret_kinds`, `bpu_alias_deep`, `bpu_trap_ebreak/illegal_*`, `bpu_trap_misalign_*`, `bpu_fencei`, `bpu_reset_trained/steered`) | runtime alias loop; A-016 steer-misfetch; trap/illegal/misaligned; RAS kinds/deep alias; mid-run reset | F-012/019/020/022 | ISS full-trap + SVA | P1 | Implemented (verified) |
 | BPU-T-C26 | ISA pre-tests (56) | standard RISC-V ISA incl. traps/illegal/misaligned | F-019/024 | ISS lock-step | P1 | Implemented (56/56 verified) |
-| BPU-T-C27 | wait-state sweep | 58 programs × 6 dmem patterns + 55 × 6 imem patterns (full; ранее 53×6 full, 48×6 + 4×6 subset) | F-021/024 | ISS lock-step | P1 | Implemented (cycle 6; C31-baseline re-run, build `89154fe`/data commit `6382ef0`): **dmem 348/348** (6×58) + **imem 345/348** full 6×58 (57/58 тестов × 6 = 342/342; `bpu_overlap_rvi` FAIL 3/6: `55555555`, `AAAAAAAA`, `00000000` — **подтверждённый дефект baseline RTL D-01/OI-11** (safe-class BTB steer не подавляется при `entered_high=1` под I-side wait; `scr1_pipe_ifu.sv:1059`; BPU-off CFG-02 PASS; RTL не исправлялся — design-owner fix/decision; не waiver); новые тесты `bpu_straddle_pair`/`bpu_misfetch_q4` проходят все 6 паттернов (включая 3 проблемных) — D-01 affected tests = `bpu_overlap_rvi` only; previously 315/318 (6×53, 52/53×6=312/312), 288/288 (6×48) + 24/24 (6×4) full-trap + memory; I-side TB `imem_hready` fix (`1d5d84d`); core `+IMEM_STALL` PASS, A-028 hold exercised; `x_stall_flush imem×yes` остаётся remaining — [`verification_report.md`](verification_report.md) §4.6.4 |
-| BPU-T-C28 | UVM core env | directed/random programs through UVM env | all | ISS scoreboard | P1 | Implemented (cycle 6; C31 integrated — 3 IRQ tests, data commit `6382ef0`/build `89154fe`): **58 programs (46 directed + 12 random)** verified in core UVM/coverage (**72 прогона**: 54 обычных + 18 специальных, **63 уникальных hex** = 57 BPU non-stress + 6 benchmark) + L2 full-trap (**58/58**); cycles 2/4/5 added `bpu_alias_mix`, `bpu_jalr_static`, `bpu_wrong_path_ras`, `bpu_rvclo_odd`, `bpu_misfetch_rvi`, `bpu_redirect_prio`, `bpu_trap_p2`; cycle 3 I-side wait specials; cycle 4 added `bpu_redirect_occ` (exu_indirect×q4, flush×q1/q3), `bpu_trap_q0` (trap×q0), `bpu_trap_q4` (trap×q4), `bpu_misfetch_occ` (steer_misfetch×q2/q3); cycle 5: `bpu_overlap_rvi` (CG-03 update×{cond_rvi,jal,call}; CG-04 rvi×p1×btb_safe), model fix `f2_high` (CG-02 77/77), 6 on-бенчмарков; cycle 6: `bpu_straddle_pair` (CG-04 `rvi×p0×rviun_straddle` hit=2, `rvc×p0×rviun_straddle` hit=1), `bpu_misfetch_q4` (CG-06 `steer_misfetch×q4` hit=16); C31: `bpu_irq_soft/ext/timer` (F-019; +0 бинов); merged **707/962 = 73.49%**, xcrg Score **85.8847**, 138 proposed waivers, **117 remaining**, adjusted **707/824 = 85.80%**; CG-02/03 100%, **CG-04 66/74 (89.2%, score 94.35; adjusted 66/67 = 98.5%)**, **CG-06 96/122 (78.7%, score 89.32; adjusted 96/97 = 99.0%)**, CG-08 36/39, CG-09 12/34 default-run (config-matrix 31/34), CG-10 41/136 (`-a` 44/136; off-union 59/136 = `-a` 73 on + 8 off, off-only 25/136, default 72 on + 8 off = 57/136); remaining (CG-04 1, 06 1, 08 1, 09 19, 10 95); C29 sim closed; C31 integrated/closed |
-| BPU-T-C29 | 4-state X run | programs in xsim (4-state), X monitor | F-022 | X monitor | P1 | Implemented (cycle 6; C31-baseline re-run, build `89154fe`/data commit `6382ef0`): `run_x4.sh`/`bp_x_leaf_tb.sv`/`x4_core_hook.svh`; L1 X-bench 130/0; core all-on **64/64** (57/58 tests, `bpu_stress` excluded; build `89154fe`/data commit `6382ef0`), **1 437 492 X-check**, 117 007 instr, 145 099 cycles, injection 145 251 cycles, xfail=0; CFG-14 executed; formal 4-state (FV-012) open — [`x4_xcheck.md`](x4_xcheck.md) |
+| BPU-T-C27 | wait-state sweep | 62 programs × 6 dmem + 62 × 6 imem patterns (full; ранее 58×6, 53×6, 48×6+4×6) | F-021/024 | ISS lock-step | P1 | Implemented (fixed-RTL, clean regression 2026-12-25): **dmem 372/372** (6×62) + **imem 372/372** full 6×62 (`bpu_overlap_rvi` 6/6; D-01 fixed `7c15546`; `bpu_straddle_pair`/`bpu_misfetch_q4`/SMC/recovery/C31 проходят все 6); I-side TB `imem_hready` fix (`1d5d84d`); A-028 hold exercised; historical C31-baseline 345/348 (D-01 open) — [`verification_report.md`](verification_report.md) §4.6.4, `proposals/FIXINT.md` |
+| BPU-T-C28 | UVM core env | directed/random programs through UVM env | all | ISS scoreboard | P1 | Implemented (fixed-RTL, clean regression 2026-12-25): **62 programs (50 directed + 12 random)** verified in core UVM/coverage (**77 прогонов**: 55 обычных + 22 специальных, **67 уникальных hex** = 61 non-stress + 6 benchmark) + L2 full-trap (**62/62**); includes D-02 `bpu_smc_btb*` (3), recovery `bpu_steer_rvc_misfetch`, special `bpu_overlap_rvi_imemwait0`, C31 `bpu_irq_soft/ext/timer`; merged **707/962 = 73.49%**, Score **85.8847**, 138 proposed/117 remaining, adjusted **85.80%**; `-a`: 78/78 → **710/962**, 86.0599, CG-10 44/136, 114 remaining, 86.17%; historical 58/72/707-962 |
+| BPU-T-C29 | 4-state X run | programs in xsim (4-state), X monitor | F-022 | X monitor | P1 | Implemented (fixed-RTL, clean regression 2026-12-25): `run_x4.sh` on `f9eeb05` (`/tmp/fixint_logs/x4.log`, `/tmp/x4_fixint/summary.txt`): L1 X-bench **130/0**; core all-on **69/69** (58 plain + 11 special; 61 non-stress tests), `xfail=0`, SVA failures 0, injection active; CFG-14 executed; formal 4-state (FV-012) open — [`x4_xcheck.md`](x4_xcheck.md) |
 | BPU-T-C30 | trap/exception directed | branch+trap/ecall sequences, epc/cause, no training | F-019 | ISS lock-step | P1 | Implemented (bpu_trap + 56 ISA traps + ebreak/illegal/misaligned directed) |
-| BPU-T-C31 | interrupt tests | timer/external interrupt during prediction | F-019 | ISS lock-step | P2 | **Implemented / Integrated (OI-03 closed; `proposals/c31.patch` применён; baseline 58 тестов / 72 прогона):** ISS IRQ model (тихий вход, приоритет ext>soft>timer, IPIC line0) + `bpu_irq_soft/ext/timer`; full re-baseline: L2 **58/58**, ISA **56/56**, imem 345/348, dmem 348/348, core **72/72** → **707/962 (+0 бинов, score 85.8847)**, X **64/64**, CFG **52/52** (CFG-13 28/28), CG-09 31/34, codecov 114/114; L2 3/3 на combined fixed RTL (ранее); IPIC/timing caveat; A-03 update — SIM/IPIC IRQ generation в baseline |
+| BPU-T-C31 | interrupt tests | timer/external interrupt during prediction | F-019 | ISS lock-step | P2 | **Implemented / Integrated / Closed P2; owner follow-up OPEN (2026-12-21):** `proposals/c31.patch` применён; ISS IRQ model (тихий вход, приоритет ext>soft>timer, IPIC line0) + `bpu_irq_soft/ext/timer` в текущем 62/77-наборе: L2 62/62, ISA 56/56, dmem 372/372, imem 372/372, core 77/77, X 69/69, CFG-13 30/30; A-03 update — SIM/IPIC IRQ generation в baseline. **Follow-up (open):** vectored `mtvec` DUT test, `mtime` model, other IPIC inputs, NMI/debug/WFI/late-reset with pending IRQ, deterministic timing; IPIC/timing caveat; historical 58/72 integration validation — report §5.1 |
 | BPU-T-C32 | mid-run / late reset test | reset injected during active loop or after program completion | F-022 | ISS/PASS | P2 | Implemented hooks `+MID_RESET_AT_CYCLE/LEN` (`bpu_reset_early/trained/steered/midclean`) и **`+LATE_RESET_AT_END`** (`bpu_late_trained=bpu_fencei`, `bpu_late_steered=bpu_safe`); CG-11: `late`, `warm×late`, `late×trained`, `late×steered` закрыты; `late×clean` — proposed waiver (20/25 covered, 0 remaining) |
 | BPU-T-P01 | `loops` benchmark | 3 nested loops | F-025 | cycles/MPKI | P2 | Implemented (M5, performance.md) |
 | BPU-T-P02 | `pattern` benchmark | periodic outcomes | F-025 | cycles/MPKI | P2 | Implemented (M5, performance.md) |
 | BPU-T-P03 | `callret`/`fib` benchmark | call/return-heavy | F-025 | cycles/MPKI | P2 | Implemented (M5, performance.md) |
 | BPU-T-P04 | `sort` benchmark | data-dependent branches | F-025 | cycles/MPKI | P2 | Implemented (M5, performance.md) |
 | BPU-T-P05 | `mix`/`lfsr` benchmark | mixed/noisy patterns | F-025 | cycles/MPKI | P2 | Implemented (M5, performance.md) |
-| BPU-T-P06 | CoreMark | standard benchmark (CRC/iterations) | F-025 | cycles/MPKI | P2 | Out of scope (this release) |
-| BPU-T-P07 | Embench-IoT (16) | standard benchmark suite | F-025 | cycles/MPKI | P2 | Deferred |
+| BPU-T-P06 | CoreMark | standard benchmark (CRC/iterations) | F-025 | cycles/MPKI | P2 | Out of scope (owner 2026-12-21; this release; A-10) |
+| BPU-T-P07 | Embench-IoT (16) | standard benchmark suite | F-025 | cycles/MPKI | P2 | Out of scope / deferred (owner 2026-12-21) |
 | BPU-T-P08 | BPU-off baseline | same benchmarks with `SCR1_BPRED_EN` undefined | F-023/025 | cycles/MPKI | P1 | Implemented (M5, build-local RTL copy) |
-| BPU-T-P09 | config sweep | recommended/min/max sizes across benchmarks | F-023 | cycles | P3 | Partial: CFG-01/02/09/10/11/12 microbenchmark sweep in `config_matrix.md`; full P09 deferred |
+| BPU-T-P09 | config sweep | recommended/min/max sizes across benchmarks | F-023 | cycles | P3 | Partial: CFG-01/02/09/10/11/12 microbenchmark sweep in `config_matrix.md` (fixed RTL, 52/52; CFG-09 == CFG-01); full P09 out of scope/deferred (owner 2026-12-21) |
 
 **L3/L4 — assertions and formal**
 
@@ -906,6 +942,15 @@ Detailed coverpoint and bin definitions: Appendix B.
 Exclusions are maintained in a versioned exclusion file; no exclusion is granted for lines that
 implement a P1 feature without a coverage bin and a test.
 
+**Current status (fixed-RTL baseline, 2026-12-25; [`proposals/FIXINT.md`](proposals/FIXINT.md)):**
+code coverage **118/118** L2 (62 BPU + 56 ISA) with Verilator 5.055 **provisional** — BPU line
+95.45 / branch 95.24 / expr 92.86 / toggle **50.16**; IFU 94.57/93.79/90.35/74.73; EXU
+91.21/88.00/82.11/76.83; scope 93.39/91.99/87.12/64.99; **targets above are NOT met**.
+**Owner 2026-12-21:** interim tool is xsim 2023.2 (`--cc_type sbct`; flow not yet run); FSM and
+MC/DC are deferred until the later tool, **not waived**; coverage is to be closed with tests
+(mapped testpoints/checkers only); exclusions are a separate revised/minimized list requiring
+approval.
+
 ### 5.4 Assertion and formal coverage
 
 - Every SVA property has a paired `cover property` (a property that was never triggered is
@@ -924,6 +969,10 @@ implement a P1 feature without a coverage bin and a test.
    without a mapped testpoint and a checker.
 4. Waivers require verification lead + design owner approval and are recorded in the waiver log
    with reason and expiry (milestone).
+5. **Owner 2026-12-21:** the waiver/exclusion list must be a **separate revised/minimized list**;
+   check the necessity of all 138 proposed functional waivers and minimize them; the 138
+   proposed / 117 remaining bins are **not approved**; 3 remaining candidates
+   (`rvc×p1×rviun_straddle`, `steer_misfetch×halfword`, `imem×yes`) are not proposed waivers yet.
 
 ---
 
@@ -1029,6 +1078,12 @@ succeeds).
 
 Each property has a cover trace; vacuity checks enabled; counterexample traces are minimized
 and triaged as RTL or assumption defects. Formal sign-off requires: all P1 properties proven
+**Current status (2026-12-25):** re-run on `f9eeb05` PASSED bounded/small-config: leaf 59
+covers, mut 4/4; EXU d4/d5 covers 32/32, mut 7/7; IFU d8 covers 17/17 depth 10, mut 2/2;
+FV-001..006/013 unbounded only on small configs. **Owner 2026-12-21 requires stronger:**
+default sizes (BHT 1024/BTB 256/IBTB 64), remove the FV-016 limitation (EXU target compare),
+4-state (FV-012); FV-014 unbounded/GSHARE and approval of assumptions A-env-1..7/A-exu-1..5
+remain open. FV-016 corrupt/non-SMC limitation is not closed.
 (unbounded) or bounded to a depth justified by the state-space argument and documented; all
 assumptions approved; all covers hit; no unresolved counterexample.
 
@@ -1100,6 +1155,14 @@ included.
 | MPKI | Reported per workload from implementation counters (diagnostic; no offline trace model — `bpsim` dropped by user); no workload regresses beyond tolerance vs baseline |
 | New configurations | Parameter sweep reproduces the documented sweet spot (BHT 128, BTB 64, default IBTB 64, RAS 4, gshare off) within tolerance on microbenchmarks |
 | Reproducibility | Two independent runs of the same config give identical cycles |
+
+**Current status (fixed-RTL baseline, 2026-12-25):** confirmed on `f9eeb05` (CFG-01 row,
+`/tmp/fixint_logs/cfg.log`; [`proposals/FIXINT.md`](proposals/FIXINT.md) §4): P01–P05
+**−20.67%**, +stress **−24.60%**; `lfsr` 51598 (−15.62%), `mix` 26049 (−15.54%), `stress`
+352611 (−26.94%); all 7 workloads −15.54…−31.36%; IPC 0.775/0.825; MPKI 61.8/61.9; DUT-proxy
+direction accuracy 77.3%/77.7% vs 29.6%/27.5% always-NT; historical pre-fix numbers — report
+§4a / `performance.md` §4a; P06/P07/P09 out of scope (P09 partial micro sweep); backend not
+performed.
 
 ### 8.6 Reporting
 
@@ -1220,6 +1283,18 @@ links and explicit list of what was not verified.
 | **M6 — Coverage closure** | M2–M5 | 100% functional bins (or waivers), code coverage targets, assertion/formal coverage; all P1 testpoints closed |
 | **M7 — Release sign-off** | M6 | Exit checklist §12.2 satisfied; sign-off report issued; regression run on the release tree hash passes |
 
+**Status на 2026-12-25 (fixed-RTL baseline `b91cee9`+`f9eeb05`, clean regression; [`proposals/FIXINT.md`](proposals/FIXINT.md)):**
+M1 MET; **M2 OPEN** (707/962 = 73.49%, 77 прогонов, 138 proposed/117 remaining, adjusted 85.80%;
+`-a` 78/78 → 710/962/86.0599/CG-10 44/136/114/86.17%; waivers не одобрены; owner — отдельный
+пересмотренный/минимизированный список); **M3 PARTIAL** (D-01/D-02 fixed/verified; L2 62/62,
+ISA 56/56, dmem/imem 372/372, X 69/69, core 77/77, B10 verified, TP-064 verified; open:
+C31/OI-03 follow-up, RAS flush check; formal 4-state); **M4 OPEN** (bounded/small-config PASSED;
+owner требует сильнее: default sizes, FV-016 limitation, 4-state); **M5 MET (in-scope)** (fixed
+RTL −20.67% / −24.60%); **M6 PARTIAL** (matrix 52/52, CG-09 31/34, codecov 118/118 provisional;
+targets §5.3 не met; xsim interim flow not run; FSM/MC-DC deferred; exclusions not approved);
+**M7 OPEN / NOT READY FOR SIGN-OFF** (backend required but not performed; final clean-tree
+regression at release commit, review and sign-off pending).
+
 ### 12.2 Exit (sign-off) checklist
 
 - [ ] Feature list §2.9 frozen and every P1 feature verified with evidence.
@@ -1237,12 +1312,43 @@ links and explicit list of what was not verified.
       summary, risks, and **explicit list of what was not verified**.
 - [ ] Plan/test/coverage documents reviewed and baselined; source tree hash recorded.
 
+**Status checklist (2026-12-25; details — [`verification_checklist.md`](verification_checklist.md)):**
+
+- [x] CO-01 / Plan Rev. 1.1 / RU copy approved (2026-12-21); RTL fixes and contract changes
+      approved 2026-12-22; D-01/OI-11 (imem 372/372, A-037, contract) and D-02/OI-13 (BTB flush
+      on `fence.i`, SMC 3/3) **Fixed/Closed (verified)**.
+- [x] Clean regression on fixed-RTL baseline `f9eeb05`: L1 9/9, L2 62/62, ISA 56/56, dmem/imem
+      372/372, X 69/69 (+L1 130/0), CFG 52/52 (CFG-01/02/09/12 62/62, CFG-13 30/30), CG-09 13/13
+      → 31/34, codecov 118/118 (provisional), core 77/77 → 707/962/85.8847/138/117/85.80%,
+      `-a` 78/78 → 710/962/86.0599/CG-10 44/136/114/86.17%, formal bounded PASSED (leaf 59 covers/
+      4/4; EXU 32/32, 7/7; IFU 17/17, 2/2), M5 fixed-RTL (`lfsr` 51598, `mix` 26049, `stress`
+      352611; P01–P05 −20.67%, +stress −24.60%).
+- [ ] Functional coverage 100% or approved waivers: **OPEN** (138 proposed/117 remaining; separate
+      revised/minimized list not approved; 3 remaining candidates).
+- [ ] Code coverage targets §5.3 / FSM / MC-DC: **OPEN** (targets not met; Verilator provisional;
+      interim xsim `--cc_type sbct` flow not run; FSM/MC-DC deferred, not waived).
+- [ ] Formal: **OPEN** (owner requires default sizes, removal of FV-016 limitation, 4-state;
+      FV-014 unbounded/GSHARE; assumptions).
+- [ ] C31/OI-03 follow-up (vectored `mtvec`, `mtime` model, other IPIC inputs, NMI/debug/WFI/
+      late-reset with pending IRQ, deterministic timing): **OPEN** (owner 2026-12-21).
+- [ ] RAS flush on `fence.i`: **OPEN** (owner 2026-12-21: required to check).
+- [ ] Backend (synthesis/STA/area/power): **OPEN** (owner 2026-12-21: required; not performed).
+- [ ] Final clean-tree regression on release commit, report review, docs baseline hash, owner
+      sign-off: **PENDING**.
+- [x] B10/TP-063/F-026 Integrated/Verified; TP-064 Implemented/Verified (RM-01 mutation controls);
+      RM-02 `bpsim` dropped (final); TP-071 profile counters, P06/P07/P09 out of scope (owner);
+      A-02/F18 excluded; A-05/OI-09 recorded + RAS flush open item.
+
+
 ### 12.3 Waiver process
 
 A waiver records: ID, item (bin/line/assertion/property/testpoint), justification, evidence
 (proof/unreachable argument/project decision), approver (verification lead + design owner for
 functional/architectural waivers), expiry milestone. Waivers are reviewed at each milestone and
 must not be used to bypass an S1/S2 defect.
+**Owner 2026-12-21:** functional and code-coverage waivers/exclusions are to be prepared as a
+separate revised/minimized list; check whether all 138 proposed waivers are needed and reduce
+them; the 138 proposed / 117 remaining are not approved. D-01/D-02 were fixed, not waived.
 
 ---
 
@@ -1254,10 +1360,10 @@ must not be used to bypass an S1/S2 defect.
 | BPU-RISK-02 | Commit-stream comparison misses memory/CSR side effects | L | H | Final memory image compare; ISS memory model; directed store/trap tests; formal non-interference properties |
 | BPU-RISK-03 | Block stimulus unrepresentative of real pipeline timing | M | M | Pipeline-emulating driver, wrong-path window/latency; trace-driven replay from core simulation (DVCon-style) |
 | BPU-RISK-04 | RVC/straddle/IBTB/steer-class corners hard to hit | M | H | Directed list (TP-047..TP-050, TP-073..TP-080), generator with alignment/encoding/steer-class constraints, dedicated bins (CG-04/13), formal on alignment/steer rules |
-| BPU-RISK-05 | RAS desync on wrong-path fetch (no flush input) | H | M | Accepted limitation for this release: no RTL change. Verification proves architectural correctness under arbitrary wrong-path/redirect in directed/random and core lock-step tests and characterizes the return-prediction quality impact (TP-036); a flush/restore improvement is a candidate for a future release (`OI-09`); policy of record in A-05 |
+| BPU-RISK-05 | RAS desync on wrong-path fetch (no flush input) | H | M | Accepted limitation for this release (no RTL change); verification proves architectural correctness under arbitrary wrong-path/redirect in directed/random and core lock-step tests and characterizes the return-prediction quality impact (TP-036). **Owner 2026-12-21: RAS flush on `fence.i` is required to check (open work, not waived)**; a flush/restore improvement is a candidate for a future release (`OI-09`); policy of record in A-05 |
 | BPU-RISK-06 | Corner "mispredict + trap in the same cycle" | L | H | SVA/formal on redirect priority; directed trap tests; random programs with traps |
 | BPU-RISK-07 | Benchmark-based performance evidence unavailable | H | L | Out of scope for this release: performance gate uses microbenchmarks and `bpu_stress` against the no-BPU baseline; published benchmark claims are reference only (`OI-01`, A-10) |
-| BPU-RISK-08 | Simulator limitations (xsim 2023.2 target; SVA/coverage support may differ; Verilator is 2-state) | M | M | SVA/coverage in standard constructs; where a tool limitation blocks a construct, use a formal property + procedural equivalent and record it |
+| BPU-RISK-08 | Simulator limitations (xsim 2023.2 target; SVA/coverage support may differ; Verilator is 2-state) | M | M | SVA/coverage in standard constructs; where a tool limitation blocks a construct, use a formal property + procedural equivalent and record it. **Owner 2026-12-21:** interim code coverage via xsim 2023.2 `--cc_type sbct`; FSM/MC-DC tool later (deferred, not waiver); Verilator numbers provisional |
 | BPU-RISK-09 | Specification ambiguity (RAS policy, F18, queue parameterization, IBTB/rvi/rvclo semantics) | L | M | Open-issue log; design-owner decisions; documented assumptions; no silent assumptions |
 | BPU-RISK-10 | Schedule/effort pressure | M | M | P1 prioritization; reuse of scripts/environment; incremental milestones; smoke gating |
 | BPU-RISK-11 | Design baseline drift (results collected from a different tree/commit) | M | H | Verification runs only on a clean checkout of the baseline commit; commit hash recorded per run and checked by the flow (`BPU-RISK-17`) |
@@ -1268,6 +1374,7 @@ must not be used to bypass an S1/S2 defect.
 | BPU-RISK-16 | Coverage tooling unavailable (no SFC/`covergroup` support or no license) | M | M | Model is tool-independent; fallback = procedural bin counters/cover properties with identical definitions and mapped tests; mapping documented in the coverage report (`A-08`, `OI-08`) |
 | BPU-RISK-17 | Wrong tree used for a regression (uncommitted changes present in a developer workspace) | M | H | Dedicated clean worktree/checkout of the baseline commit; flow records and checks the commit hash; no mixing of workspace results (`A-06`) |
 | BPU-RISK-18 | Requirements/scope changes after plan approval cause rework | M | M | Change control: plan changes through a new revision; decision log maintained; work staged to keep edits local |
+| BPU-RISK-19 | Backend (synthesis/STA/area/power) not executed | H (currently open) | H | **Owner 2026-12-21: backend required for sign-off**; must be executed on the fixed/final RTL and evidenced; functional clean regression alone is not sign-off |
 
 ---
 
@@ -1277,18 +1384,22 @@ must not be used to bypass an S1/S2 defect.
 |---|---|---|---|
 | `OI-01` | Benchmark-based performance verification: CoreMark is unsuitable for this design; Embench-IoT is deferred. Performance gate uses microbenchmarks and `bpu_stress`; `bpd_docs` benchmark numbers are reference targets | Verification | Deferred to a future release |
 | `OI-02` | `SCR1_NO_DEC_STAGE` + BPU incompatibility (F18): excluded configuration, platform limitation | Design owner | Recorded |
-| `OI-03` | Interrupt-driven redirection (timer/external) not generated by the environment | Verification | **Closed (P2) — Integrated in baseline (`proposals/c31.patch` применён; baseline 58 тестов / 72 прогона):** ISS IRQ model (тихий вход, приоритет ext>soft>timer, IPIC line0) + 3 directed-теста `bpu_irq_soft/ext/timer`; full re-baseline: L2 58/58, ISA 56/56, imem 345/348, dmem 348/348, core 72/72, 707/962 (+0 бинов), X 64/64, CFG 52/52 (CFG-13 28/28), CG-09 31/34, codecov 114/114; combined fixed RTL L2 3/3 (ранее); IPIC line0 (SCR1_IPIC_EN) и store→IRQ timing caveat; A-03 update — SIM/IPIC IRQ generation в baseline; `C31INT_REPORT.md` |
+| `OI-03` | Interrupt-driven redirection (timer/external) not generated by the environment | Verification | **Closed (P2) — Integrated in baseline** (`proposals/c31.patch` применён; 3 directed-теста `bpu_irq_soft/ext/timer` в текущем 62/77-наборе: L2 62/62, ISA 56/56, dmem/imem 372/372, core 77/77, X 69/69, CFG-13 30/30). **Owner 2026-12-21 requires follow-up (open):** vectored `mtvec` DUT test, `mtime` model, other IPIC inputs, NMI/debug/WFI/late-reset with pending IRQ, deterministic timing; IPIC line0/level + store→IRQ timing caveat; history: 58/72 integration validation (`C31INT_REPORT.md`) |
 | `OI-04` | Block-level UVM environment (`tb/uvm/bp`), RM-01 and tests B01–B16 to be implemented | Verification | Implemented (M1/M2) |
-| `OI-05` | Formal properties/miters (BHT, BTB, IBTB, RAS, steer classes, arbiter, IFU/EXU) to be implemented | Verification | Partial (M4): leaf FV-001..006/013 proven (RAS 2/4/8); IFU FV-007/008/009(IFU)/011/014 bounded PASS depth 6..10, covers **17/17**, IFU mutations 2/2; EXU FV-010/FV-016/FV-009/F-018/F-019 bounded PASS depth 4/5, covers **32/32**, mutations **7/7**; FV-014 extended (safe/rvclo/straddle commit, EXU>commit); **FV-016 coherent direct-target learning PROVEN bounded + limitation witness (EXU не сравнивает corrupt target) — не закрыт, owner decision/waiver BPU-A-025/F-016; limitation эмпирически подтверждён SMC-репро D-02/OI-13 (SMC+`fence.i` stale BTB target)**; default sizes/4-state/FV-014 unbounded/GSHARE/FV-009 composition/A-env-1..7/A-exu-1..5 open |
-| `OI-06` | SVA suite (BPU-A-001..036) to be implemented | Verification | Implemented (36 IDs, 0 failures) |
-| `OI-07` | Final memory image compare and end-of-test memory compare to be implemented | Verification | Implemented (full-trap L2: **58/58 + 56/56** memory images identical; historical 53/53 + 56/56) |
-| `OI-11` | **D-01 (S2): baseline RTL BPU/IFU early safe-class BTB steer не подавляется при входе в fetch-word с high half (`entered_high=1`) под I-side wait states** — `scr1_pipe_ifu.sv:1059`: `btb_steerable = btb_safe_fetch \| (btb_rvclo_fetch & ~entered_high_ff)` (у safe нет `~entered_high_ff`, а `entered_high_ff` компилируется только под RVCLO). При stall handshake слова `0x2000` сдвигается, `~pc_new_req_i2` не маскирует `btb_steer_req`, safe-steer уводит fetch на цель low-half ветви вместо слова `0x2004`; high-half RVI на `0x2002` собирается из чужого слова. Подтверждено: `bpu_overlap_rvi` FAIL 3/6 imem (`55555555`/`AAAAAAAA`/`00000000`), imem **345/348** full 6×58 (57/58 тестов ×6 = 342/342; новые тесты `bpu_straddle_pair`/`bpu_misfetch_q4` и C31 `bpu_irq_*` проходят все 6 паттернов; affected tests = `bpu_overlap_rvi` only); минимальный набор BTB+BHT (CFG-15-21 FAIL; CFG-05/06/07/08 PASS; BPU-off CFG-02 PASS); core xsim `+IMEM_STALL` FAIL; cycle-trace; не TB/ISS/тест; контракт §2.2/§2.4 «safe: always» нарушается; RTL baseline не исправлялся | Design owner (RTL fix: генерация `entered_high` при BTB + гейт safe `~entered_high_ff`, проверить RVC-at-high/RVI-low/straddle; safe-аналог `bpu_entered_high` + SVA A-037) + verification lead | **Open (S2)**: fix baseline RTL или явное решение/waiver владельца; до этого imem 330/330 и sign-off невозможны; evidence — [`verification_report.md`](verification_report.md) §5.1, `scr1/bpd_docs/proposals/D01_FIX.md`. **Проверенный proposal фикса** (`scr1/bpd_docs/proposals/d01fix.patch`, изолированный worktree, не применён): `scr1_pipe_ifu.sv` — `entered_high_ff` под `SCR1_BP_BTB`, redirect-ветка `pc_new_i2[1] & ~imem_handshake_done`, `btb_steerable = (safe\|rvclo) & ~entered_high_ff`; 53-набор: L2 53/53, imem 318/318, core 67/67, X 59/59, formal BMC d8 + covers17/17 + mut2/2; **contract change** (вместо «safe: always» — safe/rvclo только при `~entered_high`; RM/A-012/A-037/FV-007/FV-014; опциональный блок патча) и **coverage delta 704→701 (−3 бина на 53-наборе)**; требуется owner approval/change order + re-baseline 58-набора/waivers, либо решение/waiver |
-| `OI-12` | Остаточные coverage-бины: прототип интегрирован (цикл 6) | Verification | **Integrated** (cycle 6, data commit `e08ca8d`): `bpu_straddle_pair` и `bpu_misfetch_q4` добавлены в `scr1/sim/tests/bpu/` (L2/core PASS); полный 69-прогон cycle-6 (и C31-baseline 72-прогон, `6382ef0`) закрыл **3 бина** (CG-04 `rvi×p0×rviun_straddle` hit=2, `rvc×p0×rviun_straddle` hit=1; CG-06 `steer_misfetch×q4` hit=16): **707/962 = 73.49%**, score 85.8847, **138 proposed waivers (без изменений)**, **117 remaining** (CG-04 1, 06 1, 08 1, 09 19, 10 95), adjusted **707/824 = 85.80%**. **Новых waivers нет.** 3 remaining-бина остаются кандидатами в waiver/решение владельца (SMC/timing caveat), **не proposed waivers**: CG-04 `rvc×p1×rviun_straddle` (hit=0), CG-06 `steer_misfetch×halfword` (hit=0), CG-08 `imem×yes` (hit=0). **SMC-прототип (D-02, не интегрирован):** `bpu_smc_rvc_p1` (`scr1/bpd_docs/proposals/smc_diag/bpu_smc_rvc_p1.S/.ld`, L2 56/56, core PASS, imem 6/6) закрывает CG-04 `rvc×p1×rviun` (hit=2) и CG-01 `cjr×taken` (hit=1) → selective 709/962, 137 waivers (CG-01 5→4), 116 remaining; зависит от stale BTB (D-02); **на проверенном proposal фикса A (flush-BTB) hit=0/+0 бинов — не интегрировать**; при EXU target compare путь остаётся; не интегрирован — см. OI-13. **Combined D-01+D-02 A + recovery** (`proposals/RECOVERY.md`, не применён): 55-set без recovery 704/962/138/120; добавлены легальный тест `bpu_steer_rvc_misfetch` (2 contract-бина: `cond_rvc|steer_misfetch`, `steer_misfetch×p2`; PASS на baseline и combined) и special `bpu_overlap_rvi_imemwait0` (`q0|h1` hit=5) → **56 тестов / 71 прогон, 707/962, 85.8847, 138/117, adjusted 85.80%**, без новых waivers; 58-set (+3 SMC) 58/58/348/348/72/72/X64, coverage 704/962; в минимальном 56/71 варианте X4 63/66, dmem 336/354, matrix/codecov 56 отдельно не перезапускались (исторические); full integrated на C31-baseline 62/77 — OI-13; pre-C31 59/74 historical; M5 fixed-RTL PASS (`lfsr` 51598, `mix` 26049, `stress` 352611; P01–P05 −20.67%, +stress −24.60%); `performance.md` §4a; при принятии заменить §4/claims — решение owner |
-| `OI-13` | **D-02 (S2; S1 если SMC — продуктовое требование): stale BTB target after SMC + `fence.i`** — BTB не имеет flush/invalidate (`scr1_pipe_btb.sv:20-32,57-78`); `fence.i` только redirect/flush IFU (`scr1_pipe_exu.sv:803,814,830`); EXU mispredict direction-only, BTB target не сравнивается (`scr1_pipe_exu.sv:872/874`) — FV-016 limitation. Подтверждено: `bpu_smc_btb` (direct JAL OLD→NEW) CFG-01 FAIL (2 mismatch; rec77 stale instruction под shadow PC NEW, a0=-7 vs 0), CFG-02 PASS, CFG-06/15-03/15-21/15-22 FAIL; варианты stale taken cond branch (CFG-01/15-21/15-22 FAIL) и RVC-low `c.j` (CFG-01/15-22 FAIL); ISA `fence_i` не ловит (патчит addi+jalr, не BTB); SMC в scope (ISA `fence_i` self-modifying, явного exclusion нет) | Design owner (flush/invalidate BTB на `fence.i` — предпочтительно; **или** EXU target compare для direct jump/branch, закрывает FV-016 limitation; SMC scope/severity) + verification lead | **Open (S2/S1)**: диагностические `bpu_smc_btb*` (`scr1/bpd_docs/proposals/smc_diag`) — регрессия после фикса (сейчас не в default, падают by design); SMC-прототип `bpu_smc_rvc_p1` (`scr1/bpd_docs/proposals/smc_diag/bpu_smc_rvc_p1.S/.ld`; L2 56/56, core PASS, imem 6/6; selective 709/962, 137 waivers, 116 remaining — CG-04 `rvc×p1×rviun` hit=2, CG-01 `cjr×taken` hit=1) **не интегрирован** до решения owner; при flush-BTB путь исчезает (coverage пересмотреть), при EXU compare — остаётся; `steer_misfetch×halfword` остаётся недостижимым (stored/head BHT index совпадают), `imem×yes` — timing invariant; evidence — [`verification_report.md`](verification_report.md) §5.1, `scr1/bpd_docs/proposals/SMC_FINDINGS.md`. **Проверенный proposal фикса A** (`scr1/bpd_docs/proposals/d02fix_rtl_only.patch`/`scr1/bpd_docs/proposals/d02fix.patch`, `scr1/bpd_docs/proposals/D02_FIX.md`, изолированный worktree `/home/toast/pvo_d02fix`, не применён): `scr1_pipe_btb.sv` — вход `btb_flush_i` (`valid_q<='0` приоритетно, запись подавлена), `scr1_pipe_exu.sv` — выход `exu2ifu_fencei_o = exu_queue_vd & exu_queue.fencei_req`, IFU/top — провод; всё под `SCR1_BP_BTB`; тактировка — flush на том же фронте, что redirect на `inc_pc`, следующий fetch читает пустой `valid_q`. Результаты (pre-C31): L2 55/55, dmem 330/330, imem 327/330 (D-01 остаётся), core 69/69, coverage **707/962 (138/117 без изменений)**, X 61/61; SMC diagnostics `bpu_smc_btb*` **3/3 PASS** на CFG-01/02/06/15-03/15-21/15-22 (ранее FAIL); formal leaf/EXU/IFU PASSED (covers 17/17, mut 2/2/7/7); UVM-модель `btb_flush` (`bp_ref_pkg`/`bp_pred_pkg`) обязательна с SMC-тестами; на fix A `bpu_smc_rvc_p1` single-test hit=0/selective 707/962 (+0) — не интегрировать; 3 регрессии `bpu_smc_btb*` опционально (L2 58/core 72/X 64, coverage 707/962); вариант B/EXU target compare не реализован — FV-016 limitation corrupt/non-SMC остаётся; требуется owner decision (fix A + model/regressions или B, либо waiver/SMC scope). **Historical pre-C31 baseline note:** числа `55-set`/`58-set (+3 SMC)`/`56/71`/`59/74` ниже относятся к pre-C31 baseline 55 тестов и оставлены без изменений; на C31-baseline (58 тестов/72 прогона) полный пакет **проверен**: `integrated_c31.patch` → **62 теста / 77 прогонов** (`INTEGRATED_C31.md`); `integrated_full.patch` 59/74 — pre-C31 historical. **Combined D-01+D-02 fix A + recovery** (historical pre-C31; `scr1/bpd_docs/proposals/{COMBINED.md,RECOVERY.md}`, worktree `/home/toast/pvo_combined`, `/home/toast/pvo_rec`, не применён): 55-set без recovery L2 55/55, imem 330/330, dmem 330/330, core 69/69, coverage 704/962/85.7401/138/120, adjusted 85.44%, X 64/64; потеряно 3 бина; **с recovery** (`bpu_steer_rvc_misfetch` + special `bpu_overlap_rvi_imemwait0`): **56 тестов/71 прогон**, L2 56/56, imem 336/336, core 71/71, coverage **707/962**, score 85.8847, **138/117**, adjusted 85.80%, без новых waivers; тест легален и PASS на baseline/combined; 58-set (+3 SMC) 58/58, imem 348/348, core 72/72, X 64/64, coverage 704/962; в минимальном 56/71 варианте X4 63/66, dmem 336/354, matrix/codecov 56 отдельно не перезапускались (исторические); full integrated — ниже; formal combined covers 17/17, mut 2/2/7/7; **M5 fixed-RTL PASS: `lfsr` 52091→51598, `mix` 26560→26049, `stress` 356361→352611; P01–P05 −20.32→−20.67%, +stress −23.98→−24.60%, IPC 0.775/0.825, MPKI/accuracy неизменны; `performance.md` §4a, при принятии заменить §4/claims**; `bpu_smc_rvc_p1` не интегрировать. **Full integrated package на C31-baseline** (`proposals/integrated_c31.patch`, `INTEGRATED_C31.md`) проверен end-to-end: 62 теста/77 прогонов/67 hex, L2 62/62, imem 372/372, dmem 372/372, core 77/77, X 69/69 (+L1 130/0), matrix 52/52 (CFG-13 30/30), CG-09 13/13 (31/34), codecov 118/118, 707/962/85.8847/138/117/85.80%, formal PASSED; **pre-C31 historical** `integrated_full.patch`/`INTEGRATED.md`: 59 тестов/74 прогона/64 hex, L2 59/59, imem 354/354, dmem 354/354, ISA 56/56, core 74/74, X 66/66 (+L1 130/0), matrix 52/52 (CFG-13 27/27), CG-09 13/13 (31/34), codecov 115/115, formal PASSED, 707/962/85.8847/138/117/85.80%, M5 fixed-RTL PASS (`lfsr` 51598, `mix` 26049, `stress` 352611; P01–P05 −20.67%, +stress −24.60%). **Full integrated package на C31-baseline (`proposals/integrated_c31.patch`, `INTEGRATED_C31.md`) проверен end-to-end:** 62 теста/77 прогонов/67 hex, L2 62/62, imem 372/372, dmem 372/372, ISA 56/56, core 77/77, X 69/69 (+L1 130/0), matrix 52/52 (CFG-01/02/09/12 62/62, CFG-13 30/30), CG-09 13/13 (31/34), codecov 118/118 (BPU 95.45/95.24/92.86/50.16, IFU 94.57/93.79/90.35/74.73, EXU 91.21/88.00/82.11/76.83, scope 93.39/91.99/87.12/64.99), coverage 707/962/85.8847/138/117/85.80%, optional `-a` 78/78 → 710/962/86.0599/CG-10 44/136/114/86.17%, formal PASSED; pre-C31 full 59/74 — historical |
-| `OI-10` | M2 exit metric ambiguity: plan §12.1 says ≥95% for CG-01..07/09/11..13 without specifying xcrg `Coverage Score` (CP/cross average) vs explicit bin coverage; under approved waivers. Needs lead/owner decision and plan clarification (change order if needed) | Verification lead / owner | Open (decision); current evidence reports both metrics (**707/962 bins = 73.49%**; adjusted **707/824 = 85.80%** with **138 proposed waivers / 117 remaining**; xcrg Score **85.8847**; CG-04 66/67 = 98.5% при 7 waivers, CG-06 96/97 = 99.0% при 25 waivers; CG-02/03 100%; CG-09 config-matrix merged 31/34 with 3 structural proposed waivers; CG-10 41/136 (`-a` 44/136; off-union 59/136 = `-a` 73 on + 8 off, off-only 25/136, default 72 on + 8 off = 57/136); A-035/A-028 закрыты, I-side wait TB fix; циклы 4–5/6 — 7 directed-тестов (69-прогон cycle-6); C31-baseline — 72-прогон (`6382ef0`)) |
-| `OI-08` | Coverage implementation tooling: native SFC where available; procedural bin counters otherwise | Verification | Open |
-| `OI-09` | RAS flush/restore improvement candidate for a future release (flush or snapshot/restore on EXU redirect) | Design owner | Candidate (future release) |
-
+| `OI-05` | Formal properties/miters (BHT, BTB, IBTB, RAS, steer classes, arbiter, IFU/EXU) to be implemented | Verification | Partial (M4); re-run 2026-12-25 on `f9eeb05`: leaf 59 covers, mut 4/4; EXU d4/d5 covers 32/32, mut 7/7; IFU d8 covers 17/17 depth 10, mut 2/2; PASSED bounded/small-config; FV-001..006/013 unbounded на малых конфигурациях; FV-014 extended; **FV-016 coherent learning + limitation (не закрыт, owner decision)**; **owner 2026-12-21 requires stronger:** default sizes (BHT 1024/BTB 256/IBTB 64), снять FV-016 limitation (EXU target compare), 4-state (FV-012); FV-014 unbounded/GSHARE, assumptions A-env-1..7/A-exu-1..5 open — §4.4 report, `formal/REPORT.md` |
+| `OI-06` | SVA suite (BPU-A-001..036) to be implemented | Verification | Implemented — **37 IDs** (BPU-A-001..036 + new **BPU-A-037** for D-01; A-012 updated), 0 failures; A-037 suppressed=1455/steer=30112, fails=0 (77 coverage logs); A-016 hits=1; A-028 exercised; A-035 closed |
+| `OI-07` | Final memory image compare and end-of-test memory compare to be implemented | Verification | Implemented (fixed RTL: full-trap L2 **62/62 + 56/56** memory images identical; historical 58/58, 53/53) |
+| `OI-11` | **D-01: baseline RTL BPU/IFU early safe-class BTB steer не подавлялся при входе в fetch-word с high half (`entered_high=1`) под I-side wait states** | Verification + design owner | **Fixed / Closed (verified) 2026-12-22/25** — RTL fix `7c15546` (`1 defect early`: `entered_high` under `SCR1_BP_BTB`, redirect/handshake branch `pc_new_i2[1] & ~imem_handshake_done`, `btb_steerable` gated by `~entered_high_ff`; 1 file, +29/−22), merged `b91cee9` (RTL == `bpd@7781aa6`); contract change (`safe`/`rvc_low` only when `~entered_high`; RM/A-012/A-037/FV-007/FV-014) approved 2026-12-22, integrated `f9eeb05`. Evidence clean regression 2026-12-25 (`proposals/FIXINT.md`): imem **372/372** (6×62, `bpu_overlap_rvi` 6/6), L2 62/62, core 77/77 → 707/962 (+0 бинов), A-037 fails=0, X 69/69, formal IFU BMC d8 PASS covers 17/17 mut 2/2; recovery `bpu_steer_rvc_misfetch` + special `bpu_overlap_rvi_imemwait0`. History (pre-fix `bpd@8b25359`): imem 345/348 (`bpu_overlap_rvi` 3/6), proposal `d01fix` (53-set, coverage −3 бина); `proposals/D01_FIX.md` historical, report §5.1 |
+| `OI-12` | Остаточные coverage-бины: прототип интегрирован (цикл 6) | Verification | **Integrated** (cycle 6, `e08ca8d`): `bpu_straddle_pair`, `bpu_misfetch_q4`; current fixed-RTL baseline 62 теста/77 прогонов: **707/962 = 73.49%**, Score 85.8847, **138 proposed / 117 remaining**, adjusted 85.80%, +0 бинов vs C31-baseline; recovery restored 3 bins lost by D-01 contract fix; `-a`: 78/78 → 710/962 (73.80%), 86.0599, CG-10 44/136, remaining 114, 86.17%; **3 remaining candidates** (`rvc×p1×rviun_straddle`, `steer_misfetch×halfword`, `imem×yes`) — not proposed; SMC prototype `bpu_smc_rvc_p1` not integrated; waivers not approved (owner: separate revised/minimized list) |
+| `OI-13` | **D-02: stale BTB target after SMC + `fence.i`** (SMC-модификация кода) | Verification + design owner | **Fixed / Closed (verified) 2026-12-22/25** — RTL fix `7781aa6` (`2 flush table`: `btb_flush_i`, `valid_q <= '0` with priority over write; EXU `exu2ifu_fencei_o = exu_queue_vd & exu_queue.fencei_req`; IFU/top connections; 4 files, +31/−5), merged `b91cee9` (RTL == `bpd@7781aa6`); contract change (BTB flush on `fence.i`) approved 2026-12-22, integrated `f9eeb05` with mandatory UVM model `btb_flush`, formal updates, 3 SMC regressions `bpu_smc_btb*` 3/3 PASS and recovery `bpu_steer_rvc_misfetch`. Evidence clean regression 2026-12-25 (`proposals/FIXINT.md`): L2 62/62, imem 372/372, core 77/77 → 707/962, X 69/69, formal bounded PASSED. **Open (M4):** FV-016 corrupt/non-SMC target limitation (EXU target compare variant B not implemented). History: CFG-01/06/15-03/15-21/15-22 FAIL pre-fix; `proposals/D02_FIX.md` historical, report §5.1 |
+| `OI-10` | M2 exit metric ambiguity: plan §12.1 says ≥95% for CG-01..07/09/11..13 without specifying xcrg `Coverage Score` (CP/cross average) vs explicit bin coverage; under approved waivers | Verification lead / owner | Open (decision); current evidence reports both metrics on fixed RTL: **707/962 bins = 73.49%** (77 прогонов), adjusted **707/824 = 85.80%** with **138 proposed / 117 remaining**, xcrg Score **85.8847**; `-a` 78/78: 710/962 = 73.80%, 86.0599, CG-10 44/136, 114 remaining, adjusted 86.17%; CG-10 30.1% default (M5) |
+| `OI-08` | Coverage implementation tooling: native SFC where available; procedural bin counters otherwise; **owner 2026-12-21: interim code-coverage tool xsim 2023.2 `--cc_type sbct`; FSM/MC-DC tool later (deferred, not waiver)** | Verification | Open — xsim code-coverage flow not yet implemented/run; Verilator 5.055 numbers (118/118, BPU toggle 50.16, IFU 74.73, EXU 76.83, scope 64.99; targets §5.3 not met) provisional |
+| `OI-09` | RAS flush/restore on EXU redirect / `fence.i` | Design owner + verification | Candidate (future release) + **owner 2026-12-21: RAS flush on `fence.i` required to check (open work, not waived)** |
+| `OI-14` | **C31/OI-03 follow-up** (vectored `mtvec` DUT test, `mtime` model, other IPIC inputs, NMI/debug/WFI/late-reset with pending IRQ, deterministic timing) | Verification + design owner | **Open** (owner 2026-12-21) |
+| `OI-15` | **Backend** (synthesis, STA/timing, area, power) | Design owner + verification | **Open — required for sign-off** (owner 2026-12-21); not yet performed |
+| `OI-16` | **Code-coverage closure**: interim xsim flow (`--cc_type sbct`), directed/random tests to close toggle/IFU/EXU, FSM/MC-DC later tool, separate revised/minimized exclusion list | Verification + design owner | **Open** (owner 2026-12-21); FSM/MC-DC deferred, not waived; Verilator provisional; 118/118 tests; targets §5.3 not met |
+| `OI-17` | **Waiver/exclusion list**: 138 proposed functional waivers, 117 remaining, 3 remaining candidates (`rvc×p1×rviun_straddle`, `steer_misfetch×halfword`, `imem×yes`); code-coverage exclusions and CFG-12 queue-2 waiver | Verification lead + design owner | **Open** — separate revised/minimized list required (owner 2026-12-21); not approved |
+| `OI-18` | **Final release sign-off**: clean-tree regression at release commit (after C31 follow-up, RAS flush, formal stronger, backend, xsim/coverage, waivers), report review, document baseline hash | Verification lead + owner | **Open** — M7 NOT READY FOR SIGN-OFF |
 Dependencies: xsim 2023.2 environment; SymbiYosys/Z3; microbenchmark images; clean checkout of the
 baseline commit; design owner for specification decisions.
 

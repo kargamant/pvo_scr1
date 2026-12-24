@@ -1,6 +1,16 @@
 # D-01/OI-11 — проверенный proposal фикса (safe-class BTB steer при `entered_high`)
 
-**Статус:** подтверждённый дефект baseline RTL (S2, OPEN); proposal **не применён**; RTL main не
+> **Status: Fixed/Closed (verified).** RTL commit `7c15546` **`1 defect early`** in branch
+> `bpd` (D-01/OI-11: IFU high-half early BTB steer suppression for safe/rvc_low,
+> `entered_high` for any BTB configuration, same-cycle redirect-handshake correction; 1 file
+> +29/−22); contract changes approved by owner 2026-12-22; merged into the verification
+> baseline by `b91cee9`, verification collateral in `f9eeb05`. Clean regression on `f9eeb05`
+> **PASS** — see [`FIXINT.md`](FIXINT.md) (62 tests / 77 runs, 707/962, 85.8847, 138/117,
+> 85.80%; imem 372/372; core 77/77; X 69/69; matrix 52/52; codecov 118/118; formal PASSED).
+> **The proposal evidence below is historical** (validated on pre-fix baselines); the defect
+> is no longer open and the package is applied/integrated.
+
+**Historical status (at proposal time, pre-fix):** подтверждённый дефект baseline RTL (S2, OPEN); proposal **не применён**; RTL main не
 изменён. Патч: `d01fix.patch` (RTL `d01fix_rtl_only.patch` + optional `d01fix_optional.patch`).
 Worktree-источник: `/home/toast/pvo_d01fix` (HEAD `c1f4793`, detached).
 
@@ -43,7 +53,7 @@ FAIL; cycle-trace; core xsim `+IMEM_STALL=55555555` FAIL; 36 SVA не ловят
   `steer_misfetch×p2`, CG-08 `q0|h1`); восстановление — special `bpu_overlap_rvi
   IMEM_STALL=00000000` (+1) и directed-тест/2 waiver по 2 contract-бина; см. `COMBINED.md`,
   `RECOVERY.md`.
-- M5 fixed-RTL PASS: `lfsr` 52091→51598 (−0.946%, IPC 0.823→0.831), `mix` 26560→26049 (−1.924%, IPC 0.736→0.750), `stress` 356361→352611 (−1.052%, IPC 0.849→0.858); P01–P05 agg 228984→227980 (−20.32→−20.67%), +stress 585345→580591 (−23.98→−24.60%), MPKI/accuracy неизменны; `performance.md` §4a добавлен, при принятии заменить §4/claims.
+- M5 fixed-RTL PASS: `lfsr` 52091→51598 (−0.946%, IPC 0.823→0.831), `mix` 26560→26049 (−1.924%, IPC 0.736→0.750), `stress` 356361→352611 (−1.052%, IPC 0.849→0.858); P01–P05 agg 228984→227980 (−20.32→−20.67%), +stress 585345→580591 (−23.98→−24.60%), MPKI/accuracy неизменны; `performance.md` §4a добавлен; на текущем baseline fixed-RTL числа приняты (§4a; `config_matrix.md` §3.2; `FIXINT.md`).
 
 ## Ограничения/не проверено
 

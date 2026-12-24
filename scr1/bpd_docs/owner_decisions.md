@@ -31,7 +31,7 @@
    xsim flow, прогнать baseline, добавить тесты, пересмотреть/сократить список исключений.
 3. **Q15:** трассы для replay в репозиторий, необходимость отдельного файла исключений/рисков.
 
-## Текущий статус (после решений 2026-12-21)
+## Статус на 2026-12-21 (исторический; актуальный — запись 2026-12-25 ниже)
 
 - Верификация приостановлена (goal paused); активные работы — разбор дефектов 1–3.
 - Baseline (не изменён): C31+B10, 58 core-тестов / 72 прогона, 707/962, 85.8847, 138 proposed
@@ -67,3 +67,64 @@
   `INTEGRATED_REPORT.md`, `RECOVERY_REPORT.md`, `C31_REPORT.md`, `b10int.patch`, `mut.patch`).
   Остались только `/home/toast/pvo_verif_bpd` (рабочая ветка верификации) и
   `/home/toast/pvo_scr1` (рабочий репозиторий владельца).
+
+## 2026-12-25 — применение фиксов в `bpd`, интеграция collateral и чистая регрессия
+
+- **Применено/интегрировано:** RTL-фиксы закоммичены в `bpd` (`7c15546` **`1 defect early`**,
+  D-01/OI-11; `7781aa6` **`2 flush table`**, D-02/OI-13) — как разрешено owner 2026-12-22;
+  контрактные изменения утверждены owner 2026-12-22 (safe/rvc_low steer только при
+  `~entered_high`, A-037; BTB flush на `fence.i`). Верификационная ветка обновлена:
+  `b91cee9` — merge `bpd` (RTL == `bpd@7781aa6`; `git diff origin/bpd..HEAD -- scr1/src` пуст),
+  `f9eeb05` — collateral (модель `btb_flush`, A-037/A-012, формальные harness'ы,
+  `bpu_smc_btb`, `bpu_smc_btb_cond`, `bpu_smc_btb_rvclo`, `bpu_steer_rvc_misfetch`,
+  special `bpu_overlap_rvi_imemwait0`, скрипты). Документы обновлены: `verification_report.md`,
+  `verification_plan.md`, `verification_checklist.md`, `performance.md`, этот журнал; добавлен
+  durable-отчёт [`proposals/FIXINT.md`](proposals/FIXINT.md). Независимые документы пакета
+  (`code_coverage.md`, `config_matrix.md`, `x4_xcheck.md`, `isa_tests.md`, `formal/REPORT.md`,
+  `proposals/{README,INTEGRATED_C31,D01_FIX,D02_FIX}.md`) правятся отдельным агентом и не
+  затрагивались.
+- **Чистая регрессия на `f9eeb05` (2026-12-25; логи `/tmp/fixint_logs/*` — ephemeral, durable
+  сводка в `proposals/FIXINT.md`):** все выполненные гейты **PASS**:
+  L1 **9/9** (8 существующих + `bp_trace_replay`: 622 цикла, outputs 5927/0, scoreboard 8068/0,
+  tables 1348 entries/2604+2604/0; capture PASS; negative control FAIL rc=1 `out_err=1`);
+  L2 **62/62** (50 рукописных + 12 random); ISA **56/56**; dmem **372/372** (6×62);
+  imem **372/372** (6×62; D-01 устранён, `bpu_overlap_rvi` 6/6); X-sweep L1 **130/0** + core
+  **69/69** (58 plain + 11 special; 61 non-stress; `xfail=0`, SVA0); config matrix **52/52**
+  (`failures=0`, `micro_bad=0`, `repeat_match=yes`, 206 s; CFG-01/02/09/12 62/62, CFG-13 30/30,
+  CFG-15 37×6/6); CG-09 **13/13 PASS**, merged **31/34** (3 structural proposed, не одобрены);
+  core coverage **77/77 PASS**, **707/962 = 73.49%**, Score **85.8847**, **138 proposed/117
+  remaining**, adjusted **85.80%**, +0 бинов vs C31-baseline; optional `-a` **78/78**, 68 hex,
+  **710/962 = 73.80%**, Score **86.0599**, CG-10 **44/136**, remaining 114, adjusted 86.17%;
+  code coverage (Verilator 5.055, provisional) **118/118** (62 BPU + 56 ISA; BPU 95.45/95.24/
+  92.86/50.16, IFU 94.57/93.79/90.35/74.73, EXU 91.21/88.00/82.11/76.83, scope 93.39/91.99/
+  87.12/64.99; +1 line/+1 branch/+6 expr/+28 toggle vs C31-baseline; uncovered sha `abdb8455…`/
+  `7d5f6ef2…`); formal **PASSED** bounded/small-config (leaf 59 covers, mut 4/4; EXU BMC d4/d5
+  covers 32/32, mut 7/7; IFU BMC d8 covers 17/17 depth 10, mut 2/2); M5 fixed-RTL подтверждён
+  CFG-01 row (`lfsr` 51598, `mix` 26049, `stress` 352611; P01–P05 −20.67%, +stress −24.60%;
+  A-037 suppressed=1455/steer=30112, fails=0 в 77 coverage-логах).
+- **Текущие статусы после регрессии:**
+  - **D-01/OI-11 — Fixed/Closed (verified)**; **D-02/OI-13 — Fixed/Closed (verified)**.
+  - **C31/OI-03** — интегрирован/закрыт P2, но **owner требует доработку** (open follow-up:
+    векторный `mtvec` DUT test, модель `mtime`, прочие входы IPIC, NMI/debug/WFI/late-reset с
+    pending IRQ, детерминированность timing).
+  - **RAS flush на `fence.i`** — **требует проверки** (open; A-05/OI-09 сохранён).
+  - **B10/TP-063/F-026** — Integrated/Verified P2; **TP-064** — Implemented/Verified (RM-01
+    mutation controls); **RM-02/bpsim dropped (final)**; **TP-071/F-026 profile counters,
+    P06/P07/P09 — out-of-scope** (owner 2026-12-21).
+  - **M2 OPEN** (138 proposed/117 remaining; waivers не утверждены; owner требует отдельный
+    пересмотренный/минимизированный список).
+  - **M3 PARTIAL** (функциональные фиксы verified; closure не полон из-за C31 follow-up и
+    RAS flush; formal 4-state — M4).
+  - **M4 OPEN** (owner требует сильнее: штатные размеры, снять FV-016 limitation, 4-state).
+  - **M5 MET** (in-scope, fixed RTL baseline).
+  - **M6 PARTIAL** (Verilator provisional; interim xsim `--cc_type sbct` flow не прогнан; FSM/MC-DC
+    отложены до инструмента — deferred, не waiver; waivers/exclusions не утверждены; тесты
+    добить).
+  - **M7 OPEN / NOT READY FOR SIGN-OFF** (backend synthesis/STA/area/power не выполнялся;
+    финальная clean-tree регрессия на release commit, review и sign-off после оставшихся работ).
+- **Q5/Q10** уже записаны (2026-12-21): bpsim не нужна; код-покрытие — interim xsim
+  (`--cc_type sbct`), инструмент для FSM/MC-DC позже (deferred, не waiver).
+- **Не делалось в этом обновлении:** backend (синтез/STA/площадь/энергопотребление) не запускался;
+  xsim code-coverage flow не реализовывался; новые тесты на закрытие покрытия не добавлялись;
+  C31 follow-up и RAS flush check не выполнялись; финальный sign-off не выполнялся.
+  (RTL-фиксы и collateral уже закоммичены: `bpd` `7c15546`/`7781aa6`, merge `b91cee9`, collateral `f9eeb05`; это doc-обновление.)

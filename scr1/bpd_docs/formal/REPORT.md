@@ -1,14 +1,33 @@
 # Отчёт: формальная верификация BPU (M4, BPU-FV-001..016)
 
-> **C31-baseline note (2026-12-20):** baseline formal **не перезапускался** — RTL `scr1/src/**`
-> не изменён (C31 меняет только ISS/TB и добавляет 3 теста `bpu_irq_soft/ext/timer`; data commit
-> `6382ef0`), поэтому формальные результаты ниже **не затронуты (RTL identical)**; C31/OI-03
-> интегрирован (baseline 58 тестов / 72 прогона), IRQ-сценарии F-019 проверяются симуляционно
-> (ISS lock-step / core UVM / X4), формальный IRQ-нюанс (retire + `take_irq`) остаётся bounded.
-> **Full integrated package on C31-baseline** (`integrated_c31.patch`, fixed RTL D-01+D-02 fix A):
-> formal **re-run PASSED** — leaf 59 covers/4-4, EXU BMC d4 32/32 + 7/7, IFU BMC d8 17/17 + 2/2
-> (`INTEGRATED_C31.md` §3.8). Исторические числа fix A / combined / full integrated — pre-C31
-> baseline 55 тестов (pre-C31 full 59/74 historical).
+> **Fixed-RTL re-run on `f9eeb05` (current, 2026-12-24):** baseline is the **fixed RTL**
+> (`bpd` `7c15546` D-01/OI-11 + `7781aa6` D-02/OI-13, merged `b91cee9`; verification
+> collateral `f9eeb05`). Formal re-run **PASSED**: leaf **59 covers, mutations 4/4**
+> (BHT 11 + BTB 10 + IBTB 8 + RAS 2/4/8 10 each; BMC+induction; 4/4); EXU **BMC depth 4,
+> covers 32/32, mutations 7/7**; IFU **BMC depth 8, covers 17/17 depth 10, mutations 2/2**
+> (logs `/tmp/fixint_logs/formal_leaf.log`, `formal_exu.log`, `formal_ifu.log`;
+> `repo_head=f9eeb05…` in provenance; clean regression: [`FIXINT.md`](../proposals/FIXINT.md)).
+> **FV-016 limitation remains:** the SMC + `fence.i`
+> path is closed by D-02 fix A (`btb_flush_i` on `FENCE.I`), but EXU still does not
+> transfer/compare BTB target for direct jump/branch, so the **corrupt / non-SMC**
+> target-mismatch limitation remains (BPU-A-025/F-016 not closed).
+> **Owner requires stronger proofs** (default sizes BHT1024/BTB256/IBTB64, removal of the
+> FV-016 limitation, 4-state X checks) — **M4 is OPEN; "accepted as-is" is NOT claimed.**
+> Historical C31-baseline package validation (leaf 59/4-4, EXU d4 32/32 + 7/7, IFU d8
+> 17/17 + 2/2) is now integrated and revalidated on `f9eeb05`; pre-C31 full 59/74 is
+> historical.
+
+> **Historical C31-baseline note (2026-12-20):** baseline formal **не перезапускался** —
+> RTL `scr1/src/**` не изменён (C31 меняет только ISS/TB и добавляет 3 теста
+> `bpu_irq_soft/ext/timer`; data commit `6382ef0`), поэтому формальные результаты ниже
+> **не затронуты (RTL identical)**; C31/OI-03 интегрирован (baseline 58 тестов / 72
+> прогона), IRQ-сценарии F-019 проверяются симуляционно (ISS lock-step / core UVM / X4),
+> формальный IRQ-нюанс (retire + `take_irq`) остаётся bounded.
+> **Historical validation record — full integrated package on C31-baseline**
+> (`0e5f86b` + `integrated_c31.patch`, fixed RTL D-01+D-02 fix A; now applied/integrated on
+> `f9eeb05`): formal re-run PASSED — leaf 59 covers/4-4, EXU BMC d4 32/32 + 7/7, IFU BMC
+> d8 17/17 + 2/2 (`INTEGRATED_C31.md` §3.8). Исторические числа fix A / combined / full
+> integrated — pre-C31 baseline 55 тестов (pre-C31 full 59/74 historical).
 
 **Статус:** частичное закрытие M4 (без overclaim). Доказаны (unbounded) листовые свойства
 BHT, BTB, IBTB, RAS на малых конфигурациях; RAS дополнительно доказан unbounded на
@@ -21,8 +40,15 @@ priority над steer commit; cover-прогон depth 10 занял 497.9 с, `
 straddle-commit cover достигается на поздних шагах — в предыдущем проходе на шаге 9). **FV-010** — отдельный EXU-harness (`fv_exu.sv`, `run_exu_formal.sh`) на реальном
 `scr1_pipe_exu.sv` + `scr1_pipe_idu.sv` + IALU/LSU + малых BTB/IBTB: **bounded BMC PASS**
 depth 4/5, covers 32/32 на depth 5, 7/7 мутаций; k-induction/unbounded **не доказан**.
+**M4 — OPEN (owner 2026-12-21):** требуется больше, чем bounded/малые конфигурации —
+доказательства штатных размеров (BHT 1024 / BTB 256 / IBTB 64), снятие ограничения
+FV-016 (EXU target compare), 4-state X-проверки (FV-012); «accepted as-is» не
+заявляется. Текущий re-run на fixed RTL `f9eeb05` — см. верхний блок; FV-016 limitation
+(SMC-путь закрыт D-02 fix A; corrupt/non-SMC остаётся) не снят.
 
-**Новое в этом проходе (HEAD `20dada3`, sha256 RTL не изменились):**
+**Исторический проход (HEAD `20dada3`, pre-fixed RTL; на момент прохода D-01/D-02 не
+были применены — теперь Fixed/Closed: `7c15546`/`7781aa6`, merge `b91cee9`, collateral
+`f9eeb05`; см. верхний блок):**
 - **FV-014 расширено (bounded PASS; не закрыто полностью):** в `fv_ifu.sv` добавлены явные
   свойства SAFE-class commit (main steer flag + `ends_on_word`, несовместность с
   rvclo/straddle), one-hot класс-флаги в очереди, разбиение `bp_steer_hit` на
@@ -52,13 +78,21 @@ depth 4/5, covers 32/32 на depth 5, 7/7 мутаций; k-induction/unbounded 
   Root cause: BTB не флашится на `fence.i`, EXU target compare отсутствует (см. §5b
   наблюдение). **FV-016 limitation достижим на легальной программе**; owner decision:
   flush/invalidate BTB на `fence.i` или EXU target compare (последнее закрывает limitation);
-  RTL не исправлялся; отчёт `scr1/bpd_docs/proposals/SMC_FINDINGS.md`; SMC-прототип `bpu_smc_rvc_p1` не интегрирован.
-  **Проверенный proposal фикса A** (`scr1/bpd_docs/proposals/D02_FIX.md`, не применён): `btb_flush_i` +
+  на момент прохода RTL не исправлялся (теперь D-02 fix A исправлен в `7781aa6`, merged
+  `b91cee9`, collateral `f9eeb05`); отчёт
+  `scr1/bpd_docs/proposals/SMC_FINDINGS.md`; SMC-прототип `bpu_smc_rvc_p1` не интегрирован.
+  **Проверенный proposal фикса A** (`scr1/bpd_docs/proposals/D02_FIX.md`; на момент прохода
+  не применён; **теперь применён/интегрирован**: `7781aa6`, `b91cee9`, `f9eeb05`): `btb_flush_i` +
   `exu2ifu_fencei_o = exu_queue_vd & exu_queue.fencei_req`; SMC diagnostics 3/3 PASS на
   CFG-01/02/06/15-03/15-21/15-22; formal leaf/EXU/IFU PASSED (covers 17/17, mut 2/2/7/7; flush
   tied 0 в harness); L2 55/55, core 69/69, coverage 707/962, X 61/61 (pre-C31; на C31-baseline fix A не перезапускался). **FV-016 limitation
   corrupt/non-SMC остаётся** (вариант B/EXU target compare не реализован); на fix A
-  `bpu_smc_rvc_p1` hit=0/+0 бинов — не интегрировать; owner decision A/B/waiver. **Combined D-01+D-02 fix A + recovery** (scr1/bpd_docs/proposals/{COMBINED.md,RECOVERY.md}, не применён): leaf 59 covers/4/4, EXU d4/d5 covers 32/32 + 7/7, IFU BMC d8 + covers 17/17 + mut 2/2 (обновлённые D-01 FV-007/014 + D-02 flush tied 0); FV-016 corrupt/non-SMC limitation остаётся; 55-set без recovery 704/962 (138/120), imem 330/330; с `bpu_steer_rvc_misfetch` + special `q0|h1` — 56 тестов/71 прогон, 707/962/85.8847/138/117/85.80%, imem 336/336, core 71/71; 58-set (+3 SMC) 72/72, imem 348/348, coverage 704/962; в минимальном 56/71 варианте X4 63/66, dmem 336/354, matrix/codecov 56 отдельно не перезапускались (исторические); full integrated 59/74: L2 59/59, imem 354/354, dmem 354/354, ISA 56/56, core 74/74, X 66/66 (+L1 130/0), matrix 52/52 (CFG-13 27/27), CG-09 13/13 (31/34), codecov 115/115, 707/962/85.8847/138/117/85.80% (`INTEGRATED.md`); M5 fixed-RTL PASS: `lfsr` 52091→51598, `mix` 26560→26049, `stress` 356361→352611; P01–P05 agg −20.32→−20.67%, +stress −23.98→−24.60%, IPC 0.775/0.825, MPKI/accuracy неизменны; `performance.md` §4a, при принятии заменить §4/claims.
+  `bpu_smc_rvc_p1` hit=0/+0 бинов — не интегрировать; owner decision A/B/waiver.
+  **D-02 fix A теперь закрывает SMC+`fence.i` путь; corrupt/non-SMC limitation остаётся
+  (вариант B/EXU target compare не реализован; owner 2026-12-21 требует снятия
+  ограничения — M4 OPEN).** **Combined D-01+D-02 fix A + recovery**
+  (scr1/bpd_docs/proposals/{COMBINED.md,RECOVERY.md}; на момент прохода не применён;
+  **теперь интегрирован в `f9eeb05`**): leaf 59 covers/4/4, EXU d4/d5 covers 32/32 + 7/7, IFU BMC d8 + covers 17/17 + mut 2/2 (обновлённые D-01 FV-007/014 + D-02 flush tied 0); FV-016 corrupt/non-SMC limitation остаётся; 55-set без recovery 704/962 (138/120), imem 330/330; с `bpu_steer_rvc_misfetch` + special `q0|h1` — 56 тестов/71 прогон, 707/962/85.8847/138/117/85.80%, imem 336/336, core 71/71; 58-set (+3 SMC) 72/72, imem 348/348, coverage 704/962; в минимальном 56/71 варианте X4 63/66, dmem 336/354, matrix/codecov 56 отдельно не перезапускались (исторические); full integrated 59/74: L2 59/59, imem 354/354, dmem 354/354, ISA 56/56, core 74/74, X 66/66 (+L1 130/0), matrix 52/52 (CFG-13 27/27), CG-09 13/13 (31/34), codecov 115/115, 707/962/85.8847/138/117/85.80% (`INTEGRATED.md`); M5 fixed-RTL PASS: `lfsr` 52091→51598, `mix` 26560→26049, `stress` 356361→352611; P01–P05 agg −20.32→−20.67%, +stress −23.98→−24.60%, IPC 0.775/0.825, MPKI/accuracy неизменны; `performance.md` §4a, при принятии заменить §4/claims.
 - **Регрессии** (HEAD `20dada3`): leaf `./run_formal.sh` — PASSED (unbounded
   BMC+induction BHT16/BTB8/IBTB8/RAS2/4/8, 39/39 covers, 4/4 мутаций); EXU
   `DEPTH=5 ./run_exu_formal.sh` — PASSED bounded (BMC depth 5 160.3 с, covers 32/32
@@ -68,22 +102,47 @@ depth 4/5, covers 32/32 на depth 5, 7/7 мутаций; k-induction/unbounded 
   параллельной нагрузкой; в одиночном прогоне ожидаемо быстрее).
 
 Не закрыто / открыто: дефолтные размеры BHT1024/BTB256/IBTB64; unbounded/k-induction для
-IFU/EXU; 4-state X; формальная временная сшивка FV-009 EXU↔IFU; FV-016 limitation/owner
-decision (BPU-A-025) — эмпирически подтверждён D-02 (SMC + `fence.i`); FV-018/FV-019 полностью (только EXU-часть); утверждение A-env-1..7 /
-A-exu-1..5 ревью; обновление таблицы Приложения C. M4 sign-off не готов — см. «Остатки до
-M4».
+IFU/EXU; 4-state X (FV-012); формальная временная сшивка FV-009 EXU↔IFU;
+**FV-016 limitation (BPU-A-025): SMC + `fence.i` путь закрыт D-02 fix A (`7781aa6`,
+flush) но corrupt/non-SMC target-mismatch остаётся** (EXU target compare не реализован);
+FV-018/FV-019 полностью (только EXU-часть); утверждение A-env-1..7 / A-exu-1..5 ревью;
+обновление таблицы Приложения C. **M4 — OPEN** (owner 2026-12-21 требует сильнее;
+текущий re-run на `f9eeb05` PASS, но «accepted as-is» не заявляется) — см. «Остатки до M4».
 
 ## 1. База, инструменты, границы
 
-- Worktree: `<repo-root>/pvo_verif_bpd`, ветка `verif_bpd`, RTL baseline `bpd@8b25359`
-  (same RTL as `8749fb1`; `scr1/src/**` не изменялся; sha256 проверены и совпадают).
-  Во время работы другие агенты двигали HEAD ветки (доки/скрипты/тесты вне `scr1/src`),
-  поэтому `repo_head` в [`RESULTS.log`](./RESULTS.log), [`RESULTS_extra.log`](./RESULTS_extra.log)
-  и [`RESULTS_exu.log`](./RESULTS_exu.log) — HEAD на момент каждого прогона; доказательства
-  относятся к перечисленным ниже sha256 RTL-файлов. **Все три лога в этом проходе
-  перезапущены на HEAD `20dada3a38bf1e472dc9210b41555ddb6d9335b1`** (ветка ушла вперёд от
-  `a5a8128`/`484eee4` из-за параллельных агентов; `scr1/src/**` не менялся, sha256
-  сверены и совпадают; sha256 RTL — в шапке каждого лога).
+- **Current re-run (fixed RTL `f9eeb05`, 2026-12-24):** RTL `bpd` `7c15546`/`7781aa6`,
+  merge `b91cee9`, verification collateral `f9eeb05`; `repo_head=f9eeb05…` в provenance
+  логов `/tmp/fixint_logs/formal_leaf.log`, `formal_exu.log`, `formal_ifu.log`.
+- **Historical (pre-fix baseline):** Worktree `<repo-root>/pvo_verif_bpd`, ветка `verif_bpd`,
+  RTL baseline `bpd@8b25359` (same RTL as `8749fb1`); sha256 проверены и совпадают;
+  логи `RESULTS.log`/`RESULTS_extra.log`/`RESULTS_exu.log` в этом каталоге относятся к
+  проходу `20dada3`. Во время работы другие агенты двигали HEAD ветки (доки/скрипты/тесты
+  вне `scr1/src`), поэтому `repo_head` в этих логах — HEAD на момент каждого прогона;
+  доказательства относятся к перечисленным ниже sha256 RTL-файлов.
+
+sha256 RTL текущего fixed-RTL baseline `f9eeb05`:
+
+```
+260ee8dc7d1e4d4191e77923dbadf3bd425bffbd4b1e313e9b33a8bb22009dbf  scr1/src/core/pipeline/scr1_pipe_bht.sv
+ea880faae202bae4a9b4200b1121ccccad6f6ac7c7c42ee91c995ebbd1334e85  scr1/src/core/pipeline/scr1_pipe_btb.sv
+82c7e36a7ee0f5cfbfc5027d89d2391f88b6c3c89a017f6f1fa8dcd0f113995e  scr1/src/core/pipeline/scr1_pipe_ibtb.sv
+52f973edcc42a6baf9b85d1936cafb8535a1742ad13c3b8ce32a6e9b09fd6dae  scr1/src/core/pipeline/scr1_pipe_ras.sv
+314deea7ea963cd5a9be0f2063a72d4c45a2273587afcdb583980a732c3d8737  scr1/src/core/pipeline/scr1_pipe_ifu.sv
+7ff1a0cf30ffd11096172dd79486f3ea1b053dfa76114b56695a7b6b64795ed8  scr1/src/core/pipeline/scr1_pipe_exu.sv
+70b0d5afc2ef9ac0810169b1e5da68c97885a14a6c533af477912a383a42dc42  scr1/src/core/pipeline/scr1_pipe_top.sv
+```
+
+Historical pre-fix sha256 (bpd `8b25359`; BTB/IFU/EXU changed by D-02/D-01; BHT/IBTB/RAS
+unchanged):
+
+```
+260ee8dc7d1e4d4191e77923dbadf3bd425bffbd4b1e313e9b33a8bb22009dbf  scr1/src/core/pipeline/scr1_pipe_bht.sv
+839a2b90d3995b1f4293fb29dd21380e9b024fe3bb3288cb06241bbaf380732b  scr1/src/core/pipeline/scr1_pipe_btb.sv
+82c7e36a7ee0f5cfbfc5027d89d2391f88b6c3c89a017f6f1fa8dcd0f113995e  scr1/src/core/pipeline/scr1_pipe_ibtb.sv
+52f973edcc42a6baf9b85d1936cafb8535a1742ad13c3b8ce32a6e9b09fd6dae  scr1/src/core/pipeline/scr1_pipe_ras.sv
+```
+
 - Инструменты (проверены реальным запуском):
   - `yosys` 0.71 (YoWASP/WASI wrapper `/home/toast/.local/bin/yosys`)
   - `z3` 5.4.1 (единственный установленный SMT-солвер: `boolector`, `bitwuzla`, `yices`,
@@ -96,14 +155,6 @@ M4».
   harness в `/tmp/bpu_formal.*` (или `/tmp/bpu_formal_ifu.*`) и запускают yosys оттуда.
   Оригинальные `scr1/src/**` только читаются.
 
-sha256 RTL baseline:
-
-```
-260ee8dc7d1e4d4191e77923dbadf3bd425bffbd4b1e313e9b33a8bb22009dbf  scr1/src/core/pipeline/scr1_pipe_bht.sv
-839a2b90d3995b1f4293fb29dd21380e9b024fe3bb3288cb06241bbaf380732b  scr1/src/core/pipeline/scr1_pipe_btb.sv
-82c7e36a7ee0f5cfbfc5027d89d2391f88b6c3c89a017f6f1fa8dcd0f113995e  scr1/src/core/pipeline/scr1_pipe_ibtb.sv
-52f973edcc42a6baf9b85d1936cafb8535a1742ad13c3b8ce32a6e9b09fd6dae  scr1/src/core/pipeline/scr1_pipe_ras.sv
-```
 
 ## 2. Запуск
 
@@ -212,7 +263,7 @@ BMC base + `yosys-smtbmc -i -t 2` (k-induction, `Temporal induction successful`)
 | BPU-FV-012 | Reset очищает valid state; 4-state X-free | BHT: [`fv_bht.sv`](./fv_bht.sv):150–158; BTB: [`fv_btb.sv`](./fv_btb.sv):214–220; IBTB: [`fv_ibtb.sv`](./fv_ibtb.sv):141–147; RAS: [`fv_ras.sv`](./fv_ras.sv):139–146; IFU: [`fv_ifu.sv`](./fv_ifu.sv) reset-блок; EXU: [`fv_exu.sv`](./fv_exu.sv) reset-блок | **PARTIAL / PROVEN для листовых (2-state reset)**: BHT/BTB/IBTB/RAS — reset очищает valid (BHT также счётчики; RAS весь стек); `hit`/`valid_o`=0. IFU reset-часть (head_pc, очередь/указатели, straddle pend) — **BOUNDED PASS до depth 10** (target config). EXU reset-часть (pc=RST_VECTOR, queue_vd=0, training=0, BTB/IBTB valid=0) — **BOUNDED PASS** depth 4/5. 4-state X — **не проверялось здесь** | только нач. reset + `rst_d` (+ A-env-1..7 для IFU; + A-exu-1..5 для EXU) | 11/10/8/10; IFU 17/17; EXU 32/32 | 4-state X-проверки — симуляция (BPU-A-001..004, не перезапускалась). Данные BTB/IBTB не сбрасываются (валидность стробирует), что соответствует RTL |
 | BPU-FV-013 | IBTB hit/tag/target/update = независимой модели; нет false hit при index/tag alias | [`fv_ibtb.sv`](./fv_ibtb.sv) строки 101–138 (модель 47–67) | **PROVEN unbounded**: BMC depth 4 (2.7 с) + induction (8.6 с), `P_SIZE=8` | только нач. reset | 8/8 (hit, alias miss, alias после train, aligned/odd halfword, reset) | BMC base depth 4; дефолт `64` не завершён; данные невалидных записей don't-care |
 | BPU-FV-014 | Steer-классы safe/rvc_low/straddle: arm/apply, приоритеты, commit/squash | [`fv_ifu.sv`](./fv_ifu.sv): блок FV-014 + временной блок | **BOUNDED PASS до depth 10**, target config (A-env-1..7): было — rvclo/straddle gating, arm/apply/pend, FIFO class flags, rvclo +2, straddle squash; **стало (+ расширение)**: SAFE-class commit (main flag + ends-on-word, несовместность с rvclo/straddle), one-hot класс-флаги в очереди, `bp_steer_hit` = commit/misfetch partition, исчерпывающий выбор класса commit, SAFE advance (RVI +2 / RVC +1), RVCLO +2, STRADDLE +3 (flush wins), misfetch-redirect на `bp_seq_pc` без EXU redirect, приоритет EXU redirect над steer commit | A-env-1..7 | 17/17 (depth 10; +SAFE commit, RVCLO commit +2, STRADDLE commit +3, EXU>commit) | Не unbounded; GSHARE и дефолтные размеры не проверялись; IFU-мутации 2/2 (rvclo_nosteer, safe_ends_position) |
-| BPU-FV-016 | Direct-BTB target coherence (обучение) и target-mismatch limitation | [`fv_exu.sv`](./fv_exu.sv): assert-блоки FV-010/FV-016 + stored-entry; [`run_exu_formal.sh`](./run_exu_formal.sh) | **BOUNDED coherent learning + LIMITATION (НЕ закрыт)**, depth 5: `btb_upd_target == probe_jb_new_pc == (PC+imm)&~1` для direct jump/branch; stored BTB target == разрешённая цель; direct taken jump `bp_mispredict == 0`; coherent BTB hit: direct jump без mispredict, branch — direction-only. **Ограничение (BPU-A-025/F-016):** при corrupt/mismatch BTB target EXU не выставляет target-mismatch mispredict/redirect (witness-cover достигнут); для branch mispredict = direction-only `!predicted_taken` | A-exu-1..5 (§5b) | 32/32 (depth 5; вкл. coherent direct-jump training, coherent BTB hit, target-mismatch witness); мутации `btb_target_direct`, `direct_mispredict` CAUGHT | **Не закрыт**: design limitation/owner decision/waiver BPU-A-025/F-016; **D-02/OI-13 эмпирически подтверждает достижимость limitation через SMC + `fence.i`** (stale BTB target; CFG-02 PASS, CFG-01/06/15-03/15-21/15-22 FAIL; `scr1/bpd_docs/proposals/SMC_FINDINGS.md`); bounded, не unbounded; mismatch-witness в harness достижим благодаря произвольному потоку IDU |
+| BPU-FV-016 | Direct-BTB target coherence (обучение) и target-mismatch limitation | [`fv_exu.sv`](./fv_exu.sv): assert-блоки FV-010/FV-016 + stored-entry; [`run_exu_formal.sh`](./run_exu_formal.sh) | **BOUNDED coherent learning + LIMITATION (НЕ закрыт)**, depth 5: `btb_upd_target == probe_jb_new_pc == (PC+imm)&~1` для direct jump/branch; stored BTB target == разрешённая цель; direct taken jump `bp_mispredict == 0`; coherent BTB hit: direct jump без mispredict, branch — direction-only. **Ограничение (BPU-A-025/F-016):** при corrupt/mismatch BTB target EXU не выставляет target-mismatch mispredict/redirect (witness-cover достигнут); для branch mispredict = direction-only `!predicted_taken` | A-exu-1..5 (§5b) | 32/32 (depth 5; вкл. coherent direct-jump training, coherent BTB hit, target-mismatch witness); мутации `btb_target_direct`, `direct_mispredict` CAUGHT | **Не закрыт (M4 OPEN)**: design limitation BPU-A-025/F-016; **D-02 fix A (`7781aa6`, `btb_flush_i` на `FENCE.I`, merged `b91cee9`, collateral `f9eeb05`) закрывает SMC+`fence.i` путь** (SMC diagnostics 3/3 PASS; `bpu_smc_btb*`), **corrupt/non-SMC** mismatch остаётся (вариант B/EXU target compare не реализован; owner требует снятия ограничения). Current re-run на `f9eeb05`: EXU BMC depth 4 PASS, covers 32/32, mut 7/7. Historical: D-02/OI-13 эмпирически подтверждал достижимость limitation через SMC + `fence.i` (stale BTB target; CFG-02 PASS, CFG-01/06/15-03/15-21/15-22 FAIL; `scr1/bpd_docs/proposals/SMC_FINDINGS.md`); bounded, не unbounded; mismatch-witness в harness достижим благодаря произвольному потоку IDU |
 
 Итог: FV-001..006, FV-013 — PROVEN unbounded (на указанных конфигурациях; RAS — 2/4/8),
 FV-012 — PROVEN для reset-состояния листовых блоков + bounded IFU reset + bounded EXU reset;
@@ -360,12 +411,15 @@ FV-018/F-019 формально закрыты только в EXU-части (�
 **Не сделано / остаётся:** unbounded/k-induction для IFU и EXU (k-induction не индуктивен);
 FV-010 и EXU-сторона FV-009/F-018/F-019 **выполнены bounded** (depth 4/5, covers 32/32,
 7/7 мутаций — см. §5b); временная сшивка liveness EXU↔IFU не формализована; **FV-016**:
-когерентное обучение и limitation зафиксированы bounded, но target-mismatch direct-BTB не
-обнаруживается — требуется owner decision/waiver (BPU-A-025/F-016), FV-016 не закрыт;
-F-019 IRQ/retire-нюанс — открытое наблюдение; **FV-014**: safe-class/priorities расширены
-bounded (covers 17/17, IFU-мутации 2/2), но unbounded/GSHARE/default sizes открыты;
-default sizes BHT1024/BTB256/IBTB64 не доказаны; 4-state X-checks не выполнялись; F18
-formal не завершён (только наблюдение по контрпримеру).
+когерентное обучение и limitation зафиксированы bounded; D-02 fix A (`7781aa6`) закрывает
+SMC+`fence.i` путь, но target-mismatch corrupt/non-SMC direct-BTB не обнаруживается —
+требуется снятие ограничения (EXU target compare, BPU-A-025/F-016); FV-016 не закрыт,
+M4 OPEN; F-019 IRQ/retire-нюанс — открытое наблюдение; **FV-014**: safe-class/priorities
+расширены bounded (covers 17/17, IFU-мутации 2/2), но unbounded/GSHARE/default sizes
+открыты; default sizes BHT1024/BTB256/IBTB64 не доказаны; 4-state X-checks не
+выполнялись; F18 formal не завершён (только наблюдение по контрпримеру). Текущий re-run
+на fixed RTL `f9eeb05` PASSED (leaf 59/4-4, EXU d4 c32/32+7/7, IFU d8 c17/17+2/2) — те же
+bounded/small-config ограничения; см. верхний блок.
 
 ## 5b. EXU training harness — FV-010, FV-016 (и EXU-сторона FV-009/F-018/F-019)
 
@@ -464,6 +518,12 @@ include — мёртвый код (нигде не вызываются), пер
     владельца (waiver/архитектурное требование). Мутации `btb_target_direct` (искажение
     target для direct jump) и `direct_mispredict` (ложный mispredict на direct jump)
     **CAUGHT**.
+  - *Update (fixed RTL `f9eeb05`, 2026-12-24):* D-02 fix A (`7781aa6`: `btb_flush_i` on
+    `FENCE.I`, EXU `exu2ifu_fencei_o`) **closes the SMC + `fence.i` path** that reached the
+    limitation in the historical run (SMC diagnostics 3/3 PASS; `bpu_smc_btb*`); the
+    **corrupt / non-SMC** target-mismatch limitation remains (no EXU BTB-target compare;
+    variant B not implemented). Re-run on `f9eeb05` PASSED (EXU BMC d4, covers 32/32,
+    mut 7/7); **FV-016 is not closed; M4 OPEN**; owner requires removal of the limitation.
 - **Trap/exception/IRQ (F-019, EXU-часть):** при `exu_exc_req`/`take_exc` training
   подавлен (следствие реального контракта IDU: `exc_req -> !branch_req && !jump_req` и
   A-exu-4/A-exu-5); cover «exceptioning retired instruction без training» достигнут.
@@ -536,10 +596,11 @@ BTB/IBTB `P_SIZE=8`; дефолтные размеры BHT 1024 / BTB 256 / IBTB
 4-state X не проверялся; RVM-датапас (MUL/DIV) и LSU присутствуют в модели, но их
 функциональная корректность не является целью; A-exu-1..5 не утверждены ревью; **FV-016
 не закрыт** — доказано лишь bounded coherent learning, а design limitation (EXU не
-обнаруживает corrupt/mismatch direct-BTB target) зафиксирована и требует owner
-decision/waiver BPU-A-025/F-016; FV-018 (полная recovery/архитектурная эквивалентность),
-FV-019 (IRQ, traps в ядре) закрыты только в EXU-части; FV-009 остаётся bounded и без
-формальной временной сшивки EXU↔IFU.
+обнаруживает corrupt/mismatch direct-BTB target) зафиксирована; D-02 fix A (`7781aa6`)
+закрывает SMC+`fence.i` путь, corrupt/non-SMC остаётся, owner (2026-12-21) требует снятия
+ограничения (EXU target compare, BPU-A-025/F-016), **M4 OPEN**; FV-018 (полная
+recovery/архитектурная эквивалентность), FV-019 (IRQ, traps в ядре) закрыты только в
+EXU-части; FV-009 остаётся bounded и без формальной временной сшивки EXU↔IFU.
 
 ## 6. Дефолтные конфигурации, таймауты и триаж RAS `P_DEPTH=2`
 
@@ -618,7 +679,17 @@ counterexample, ≤5 с; детали в [`RESULTS_exu.log`](./RESULTS_exu.log) 
 
 ## 8. Остатки до M4 sign-off
 
-- [ ] **Depth-8 контрпример (до A-env-7) закрыт как artifact:** несогласованное обучение
+**M4 — OPEN.** Текущий re-run на fixed RTL `f9eeb05` **PASSED** (leaf 59 covers / 4/4 mut;
+EXU BMC d4, covers 32/32, 7/7 mut; IFU BMC d8, covers 17/17, 2/2 mut; bounded/small
+configs, см. верхний блок), но перечисленные ниже остатки не закрыты; owner (2026-12-21)
+требует сильнее и **«accepted as-is» не принимает**. D-02 fix A закрывает SMC+`fence.i`
+путь; FV-016 corrupt/non-SMC limitation остаётся; дефолтные размеры, unbounded и 4-state
+X не доказаны.
+
+- [ ] **Дефолтные размеры** `BHT 1024`, `BTB 256`, `IBTB 64` — не доказаны (только
+      small-config: BHT16/BTB8/IBTB8/RAS2/4/8; EXU BTB/IBTB P_SIZE=8); это первое
+      требование owner.
+- [x] **Depth-8 контрпример (до A-env-7) закрыт как artifact:** несогласованное обучение
       BTB/IBTB (PC `0x74` target `0x40004` при фактической цели JAL `0x68E`; обучение для
       невыбранного PC `0x40004`). Закрыт A-env-7; после него depth 8 PASS. Отдельно:
       формально не проверена F18-конфигурация (`SCR1_NO_DEC_STAGE` определён) — наблюдение
@@ -635,8 +706,9 @@ counterexample, ≤5 с; детали в [`RESULTS_exu.log`](./RESULTS_exu.log) 
       IFU-мутации 2/2); остаток — unbounded/k-induction, GSHARE, дефолтные размеры,
       независимая модель классов и мутации на straddle/приоритеты. **FV-016:** когерентное
       обучение и limitation зафиксированы bounded (см. §5b); target mismatch direct BTB не
-      обнаруживается EXU — требуется owner decision/waiver (BPU-A-025/F-016), FV-016 не
-      закрыт. FV-018/F-019 — только EXU-часть.
+      обнаруживается EXU — D-02 fix A закрывает SMC+`fence.i` путь, но corrupt/non-SMC
+      target-mismatch остаётся; owner требует снятия ограничения (EXU target compare,
+      BPU-A-025/F-016) — **FV-016 не закрыт, M4 OPEN**. FV-018/F-019 — только EXU-часть.
 - [ ] FV-010: BHT-таблица 1024 в EXU harness не инстанцирована (выходы EXU + leaf FV-001/002
       на `P_SIZE=16`); BTB/IBTB `P_SIZE=8`; дефолтная формула IBTB `PC[6:1]/PC[31:7]`
       следует из RTL-параметра, но формально на 64 записях не доказана; 4-state X нет.

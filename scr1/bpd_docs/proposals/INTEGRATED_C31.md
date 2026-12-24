@@ -1,10 +1,23 @@
 # INT2 — полный интегрированный owner-пакет на C31-baseline (62 теста / 77 прогонов)
 
-**Worktree:** `/home/toast/pvo_int2` (detached HEAD `0e5f86b` = C31-integrated baseline 58 тестов/72 прогона).
-**Дата:** 2026-12-20. **Коммитов/push нет**; main RTL `scr1/src/**` не менялся (изменения RTL
-существуют только как proposal в этом worktree); другие worktree (`pvo_verif_bpd` и т.п.) не тронуты.
-**Артефакты:** этот отчёт и `integrated_c31.patch` (оба untracked); 8 новых тестов untracked в
-рабочем дереве; логи `/tmp/int2_*`.
+> **APPLIED/INTEGRATED on the verification baseline (2026-12-24):** the package is now
+> integrated — RTL in `bpd` `7c15546` (`1 defect early`, D-01/OI-11) and `7781aa6`
+> (`2 flush table`, D-02/OI-13), merged by `b91cee9`; verification collateral (model,
+> assertions, formal, scripts, 4 new tests + special `bpu_overlap_rvi_imemwait0`) in
+> `f9eeb05`. Clean regression on `f9eeb05` **PASS** — see [`FIXINT.md`](FIXINT.md):
+> 62 tests / 77 core runs (67 unique hex), **707/962 = 73.49%**, score **85.8847**,
+> **138/117**, adjusted **85.80%**; L2 62/62, imem 372/372, dmem 372/372, ISA 56/56, core
+> 77/77, X 69/69 (+L1 130/0), matrix 52/52 (CFG-13 30/30), CG-09 13/13 → 31/34, codecov
+> 118/118 (Verilator provisional), formal PASSED; optional `-a` **78/78 → 710/962 = 73.80%,
+> 86.0599, CG-10 44/136, 114 remaining, 86.17%**. **The `-a` / off-union runs were not
+> re-executed in the clean `f9eeb05` run** (only the default 77-run set was); this file and
+> `integrated_c31.patch` are retained as the **historical validation record** for the
+> C31-baseline `0e5f86b` package. The verdict/status fields below describe that historical
+> validation run, not a new proposal.
+
+**Historical validation worktree:** `/home/toast/pvo_int2` (detached HEAD `0e5f86b` = C31-integrated baseline 58 тестов/72 прогона).
+**Историческая валидация:** `0e5f86b` + `integrated_c31.patch`; на момент валидации коммитов/push не было и RTL существовал только как proposal (сейчас пакет применён/интегрирован — см. верхний блок). **Дата:** 2026-12-20.
+**Артефакты:** этот отчёт и `integrated_c31.patch` (historical validation artifacts); 8 новых тестов тогда были untracked в рабочем дереве, теперь в `f9eeb05`.
 
 ---
 

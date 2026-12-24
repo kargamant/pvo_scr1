@@ -4,8 +4,8 @@
 |---|---|
 | **Scope** | 56 self-checking RISC-V ISA pretests (`rv32ui` / `rv32mi` / `rv32um` / `rv32uc`) |
 | **Plan refs** | §4.3 T-C26, §12.1 M3; BPU-F-019/024 (L2 architectural equivalence) |
-| **Result** | **56/56 PASS, 0 mismatches, 0 failed memory compares** (re-confirmed on the C31 baseline, 2026-12-20: 31 s, 14 592 instr, 68 trap, 56/56 memory; data commit `6382ef0`; RTL identical; log `/tmp/c31int_isa_run.log`); BPU L2 regression **41/41 PASS** на момент `484eee4` (28 старых + 13 directed); на 48-наборе — **48/48** (L2 full-trap + memory, `0e6c52c`/`914889b`); 53-тестовый набор — 53/53 (`2a91266`; M6/C29 re-run `0d7c20a` — 53/53); **текущий 58-тестовый набор — 58/58** (L2 full-trap + memory, включая 3 C31 IRQ-теста `bpu_irq_soft/ext/timer`; dmem 348/348, imem 345/348 — D-01 `bpu_overlap_rvi` 3/6; cycle 6 — 55/55 на data commit `e08ca8d`) |
-| **Verified build** | ISS/scripts committed in `02f6327`; ISA 56/56 and BPU 41/41 verified at `484eee4`; C31-baseline re-run 2026-12-20 (`89154fe` + `c31.patch`: ISS IRQ model + 3 tests; RTL baseline unchanged — `scr1/src/**` untouched) |
+| **Result** | **56/56 PASS, 0 mismatches, 0 failed memory compares** on the **fixed-RTL baseline `f9eeb05`** (clean run 2026-12-24: **14 592 instructions, 68 trap records, 56/56 memory images**; same 56 ISA tests and identical counts as before; log `/tmp/fixint_logs/isa.log`; BPU L2 on the same tree **62/62**, imem **372/372**, dmem **372/372**). Historical: C31-baseline 58-test/72-run re-run (2026-12-20, data commit `6382ef0`, log `/tmp/c31int_isa_run.log`): 56/56, 31 s, 14 592 instr, 68 trap, 56/56 memory; 48-test set — 48/48 (`0e6c52c`/`914889b`); 53-test set — 53/53 (`2a91266`; M6/C29 re-run `0d7c20a`); 58-test set — 58/58 (including the 3 C31 IRQ tests `bpu_irq_soft/ext/timer`; cycle 6 — 55/55 on data commit `e08ca8d`) |
+| **Verified build** | Current: fixed RTL `f9eeb05` (`bpd` `7c15546`/`7781aa6`, merge `b91cee9`; verification collateral `f9eeb05`), clean run 2026-12-24. Historical: ISS/scripts committed in `02f6327`; ISA 56/56 and BPU 41/41 verified at `484eee4`; C31-baseline re-run 2026-12-20 (`89154fe` + `c31.patch`: ISS IRQ model + 3 tests; RTL baseline unchanged) |
 | **Toolchain** | `riscv-none-elf-gcc` 15.2.0 (xpack), riscv-tests at `5f8a4918c6482e65c67a2b7decd5c2af3e3fe0e5` |
 
 ## 1. What was added
@@ -57,9 +57,10 @@ Defaults and environment:
 - `run_isa.sh` runs `.hex` images from `scr1/build/isa_tests` (auto-builds that directory if empty). It reuses
   `$BUILD/iss_main` and recompiles it if the ISS sources are newer.
 - Evidence binding (same as `run_l2.sh`): the build commit in `$BUILD/verification_commit.txt` must equal the
-  worktree HEAD. `ALLOW_COMMIT_MISMATCH=1` bypasses it for docs-only commits; the final run above used a fresh
-  `build_l2.sh` build at `63d875c`, so no override was needed. The verification edits themselves are uncommitted
-  working-tree changes (no commits were made in this task).
+  worktree HEAD. `ALLOW_COMMIT_MISMATCH=1` bypasses it for docs-only commits; the historical final run used a fresh
+  `build_l2.sh` build at `63d875c` (the current fixed-RTL clean run uses a fresh build at `f9eeb05`, log
+  `/tmp/fixint_logs/isa.log`, no override needed). The verification edits themselves were initially uncommitted
+  working-tree changes (no commits were made in that task).
 
 ## 3. ISS model added for the ISA tests
 
@@ -129,10 +130,13 @@ stores are immediately visible to the ISS fetch, so the self-modifying `fence_i`
   compare, so handler-side checks (`mcause`, `mepc`, `mtval`) and the trap-vector path are also compared instruction
   by instruction.
 
-## 5. Results (final run, build commit `63d875c`)
+## 5. Results (final run, build commit `63d875c`; revalidated on fixed RTL `f9eeb05`)
 
 Command: `./scr1/sim/bpu_l2/run_isa.sh` — **56 passed, 0 failed**, 14,592 instructions compared, 0 mismatches,
-56/56 memory images identical (262,144 words each). Totals by trap activity: `ma_addr` 10 trap records
+56/56 memory images identical (262,144 words each). **Revalidated clean on the fixed-RTL baseline `f9eeb05`
+(2026-12-24, log `/tmp/fixint_logs/isa.log`): 56/56 PASS, 14,592 instructions, 68 trap records, 56/56 memory
+images — identical totals.** Per-test numbers in the tables below are from the original `63d875c` run and are
+unchanged by the revalidation. Totals by trap activity: `ma_addr` 10 trap records
 (9 misaligned load/store traps + final pass `ecall`); `illegal`, `sbreak`, `shamt` 2 each (exception + final pass
 `ecall`); every other test 1 (final pass `ecall`).
 
@@ -214,9 +218,13 @@ Command: `./scr1/sim/bpu_l2/run_isa.sh` — **56 passed, 0 failed**, 14,592 inst
 
 ### BPU L2 regression
 
-Command: `./scr1/sim/bpu_l2/run_l2.sh` — **41 passed, 0 failed** (full-trap; 41/41 memory images identical,
-including `bpu_trap` and three misaligned tests; each trap test has 1 trap record with full handler stream).
-No BPU test or expectation was changed.
+Current fixed-RTL baseline (`f9eeb05`, 62 BPU tests): `./scr1/sim/bpu_l2/run_l2.sh` — **62/62 PASS**
+(full-trap + 1 MiB memory; log `/tmp/fixint_logs/l2.log`), including the 4 new fixed-RTL tests
+(`bpu_smc_btb`, `bpu_smc_btb_cond`, `bpu_smc_btb_rvclo`, `bpu_steer_rvc_misfetch`); I-side wait sweep
+372/372 and D-side sweep 372/372. Historical: the original run was **41 passed, 0 failed** (full-trap;
+41/41 memory images identical, including `bpu_trap` and three misaligned tests; each trap test has 1 trap
+record with full handler stream); 48-test set 48/48, 53-test set 53/53, 58-test set 58/58 (imem 345/348
+then because D-01 was open). No BPU test or expectation was changed.
 
 ## 6. Negative controls ("teeth") executed on the final logs
 
@@ -276,7 +284,8 @@ These are properties of the standard 56-test set under this RV32IMC configuratio
 
 ## 8. Remaining work
 
-1. Lead/owner to review and commit the verification changes above (not committed here by instruction).
+1. Lead/owner to review and commit the verification changes above (historical: not committed at the time of
+   the original task; the fixed-RTL verification collateral is now committed in `f9eeb05`).
 2. Optional: extend the standard set or add directed tests for CSR illegal/privilege accesses (`csrrw cycle`,
    `sstatus` from U, `medeleg`/unimplemented CSRs), RVC-disabled misaligned fetch, and `mcycle`/`minstret` writes to
    close the coverage gaps listed in §7.

@@ -1,6 +1,19 @@
 # D-02/OI-13 — проверенный proposal фикса A (flush/invalidate BTB на `fence.i`)
 
-**Статус:** подтверждённый дефект baseline RTL (S2; S1 если SMC — продуктовое требование; OPEN);
+> **Status: Fixed/Closed (verified).** RTL commit `7781aa6` **`2 flush table`** in branch
+> `bpd` (D-02/OI-13: BTB invalidate on `FENCE.I`; `exu2ifu_fencei_o`; flush priority over
+> same-cycle training write; 4 files +31/−5); contract approved by owner 2026-12-22; merged
+> into the verification baseline by `b91cee9`, verification collateral in `f9eeb05`. Clean
+> regression on `f9eeb05` **PASS** — see [`FIXINT.md`](FIXINT.md) (62 tests / 77 runs,
+> 707/962, 85.8847, 138/117, 85.80%; L2 62/62, imem 372/372, dmem 372/372, ISA 56/56, core
+> 77/77, X 69/69, matrix 52/52, CG-09 31/34, codecov 118/118, formal PASSED; SMC regressions
+> `bpu_smc_btb`, `bpu_smc_btb_cond`, `bpu_smc_btb_rvclo` PASS). **Scope note:** D-02 flushes
+> BTB only — RAS is **not** flushed by `fence.i`; RAS flush on `fence.i` remains a separate
+> owner-required check (2026-12-21), not part of this fix. **The proposal evidence below is
+> historical** (validated on pre-fix baselines); the defect is no longer open and the package
+> is applied/integrated.
+
+**Historical status (at proposal time, pre-fix):** подтверждённый дефект baseline RTL (S2; S1 если SMC — продуктовое требование; OPEN);
 proposal **не применён**; RTL main не изменён. Патч: `d02fix.patch` (RTL
 `d02fix_rtl_only.patch` + optional `d02fix_optional.patch`); диагностические тесты —
 `smc_diag/bpu_smc_btb*.S/.ld`; worktree-источник `/home/toast/pvo_d02fix` (HEAD `6698925`,

@@ -1,0 +1,171 @@
+# FIXINT — clean regression on the fixed-RTL verification baseline (`f9eeb05`)
+
+| | |
+|---|---|
+| **Document** | `SCR1-BPU-FIXINT-001` — durable report of the clean regression after applying D-01/D-02 fixes and integrating the verification collateral |
+| **Date** | 2026-12-25 |
+| **Repository / tree** | `/home/toast/pvo_verif_bpd`, detached **HEAD `f9eeb05`** (`f9eeb05acfff304e94d6cccbb5ebc3783857d540`) |
+| **Design (RTL) baseline** | `bpd@8b25359` + fixed-RTL commits **`7c15546`** (`1 defect early`) and **`7781aa6`** (`2 flush table`); merged into the verification branch by **`b91cee9`**. `git diff origin/bpd..HEAD -- scr1/src` is empty: RTL in `f9eeb05` **is** `bpd@7781aa6` |
+| **Approval** | Project owner, 2026-12-22: RTL fixes committed to branch `bpd`; contract changes (steerability gating / BTB flush on `fence.i`) approved |
+| **Logs** | `/tmp/fixint_logs/*`, `/tmp/fixint_*`, `/tmp/x4_fixint`, `/tmp/fixint_cg09`, `/tmp/fixint_cfg` — **ephemeral `/tmp` artifacts; this tracked report is the durable record**. Raw logs may disappear; key numbers are reproduced here and in [`verification_report.md`](../verification_report.md) |
+| **Status** | Clean regression **all executed gates PASS** on `f9eeb05`; D-01/OI-11 and D-02/OI-13 **Fixed / Closed (verified)**. Release is **NOT READY FOR SIGN-OFF** (M2 waiver approval, C31 follow-up, RAS flush check, stronger formal, backend, xsim/FSM-MC-DC coverage closure, final clean-tree release regression and owner sign-off remain open — see §6) |
+
+> **Scope note.** This report records one clean regression run of the fixed-RTL baseline
+> (`b91cee9` + collateral `f9eeb05`) executed 2026-12-25. It is **not** a sign-off and does not
+> replace the final clean-tree regression on the release commit. It does not change the
+> owner decisions of 2026-12-21 (scope, required follow-up work) or the waiver status.
+
+---
+
+## 1. Commits
+
+| Commit | Kind | Content | Diff |
+|---|---|---|---|
+| `7c15546` | RTL fix — **`1 defect early`** | **D-01/OI-11:** IFU high-half early BTB steer suppression for safe / `rvc_low`; `entered_high` generated for any BTB (not only under RVCLO); redirect/handshake same-cycle handling (`pc_new_i2[1] & ~imem_handshake_done`); `btb_steerable = (safe \| rvclo) & ~entered_high_ff` (BTB on) | 1 file (`scr1_pipe_ifu.sv`), +29/−22 |
+| `7781aa6` | RTL fix — **`2 flush table`** | **D-02/OI-13:** BTB flush/invalidate on `fence.i`; EXU→IFU `exu2ifu_fencei` signal; flush has priority over a same-cycle training write (`btb_wr_en = btb_upd_vd_i & ~btb_flush_i`); `scr1_pipe_{btb,exu,ifu,top}.sv` | 4 files, +31/−5 |
+| `b91cee9` | Merge into verification branch | Merge branch `bpd` into verification baseline: fixed RTL (`1 defect early`, `2 flush table`); RTL == `bpd@7781aa6` | merge; RTL diff 60+/27− vs `8b25359` |
+| `f9eeb05` | Collateral integration | Fixed-RTL verification collateral (RTL unchanged): reference model `btb_flush` (`bp_ref_pkg`, `bp_pred_pkg`), assertions (**BPU-A-037**, updated A-012), formal harnesses (`fv_btb/exu/ifu`), scripts (`run_x4.sh`, `run_cov.sh`), 4 new tests (`bpu_smc_btb`, `bpu_smc_btb_cond`, `bpu_smc_btb_rvclo`, `bpu_steer_rvc_misfetch`), special `bpu_overlap_rvi_imemwait0` | 19 files, +508/−16 |
+| `66c068d` | Owner record | Owner approval 2026-12-22 of RTL fixes to `bpd` and cleanup | docs |
+
+Contract changes approved by owner 2026-12-22 and implemented in the collateral:
+`safe`/`rvc_low` BTB steer only when `~entered_high` (RM-01, A-012, new A-037, FV-007/FV-014);
+BTB invalidation on `fence.i` in the RM-01 model (mandatory with SMC tests).
+
+History: `bpd@8b25359` is the pre-fix design baseline; `proposals/d01fix*.patch`,
+`proposals/d02fix*.patch`, `proposals/combined*.patch`, `INTEGRATED_C31.md`, `D01_FIX.md`,
+`D02_FIX.md`, `COMBINED.md`, `RECOVERY.md` remain as proposal/validation history (not applied
+proposals any more). `origin/bpd` is at `7781aa6`.
+
+---
+
+## 2. Clean regression — executed gates (all PASS)
+
+Environment: Verilator 5.055, xsim 2023.2 (core UVM / X-sweep / CG-09), Yosys 0.71 + z3 5.4.1
+(formal); RTL from `f9eeb05` (= `bpd@7781aa6`). Test set: **62 BPU tests** (50 hand-written +
+12 random) + **56 ISA**; core UVM: **77 runs** (55 plain + 22 special; **67 unique hex** = 61
+non-stress + 6 benchmark); optional `-a`: **78 runs**, 68 unique hex.
+
+| Gate | Result | Evidence (log) |
+|---|---|---|
+| L1 leaf/replay | **9/9 PASS**: 8 existing L1 tests (`bp_smoke`, `bp_loop/pattern/callret/alias/reset_directed`, `bp_random_test`, `bp_stress_test`) + `bp_trace_replay` | `/tmp/fixint_logs/l1_*.log`, `replay_callret.log`, `capture_callret.log`, `rc.txt` |
+| Trace replay detail | `bpu_callret_kinds`: 622 cycles; outputs **5927 checks / 0 mismatches**; DUT-vs-RM-01 scoreboard **8068 / 0**; tables **1348 entries, 2604+2604 / 0**; capture PASS on `f9eeb05`; negative control `+BP_TRACE_MUTATE=output` **FAIL rc=1, `out_err=1`** | `replay_callret.log`, `capture_callret.log`, `replay_neg_output.log` |
+| L2 BPU | **62/62 PASS** (50 hand-written + 12 random), full-trap + memory (1 MiB) | `l2.log` (`L2 summary: 62 passed, 0 failed`), `build_bpu.log` |
+| ISA | **56/56 PASS**, full-trap + memory | `isa.log` (`ISA summary: 56 passed, 0 failed`) |
+| dmem wait-state sweep | **372/372 PASS** (6 patterns × 62) | `dmem.log` |
+| imem wait-state sweep | **372/372 PASS** (6 patterns × 62; D-01 gone, `bpu_overlap_rvi` and all new tests pass all 6) | `imem.log` |
+| Core UVM coverage run | **77/77 PASS**; 0 UVM_ERROR/FATAL/SVA/mismatches; **707/962 = 73.49%**, Score **85.8847**, **138 proposed / 117 remaining**, adjusted **707/824 = 85.80%**, **+0 bins** vs C31-baseline 72-run | `cov77.log`, `/tmp/fixint_cov_work/` |
+| Optional `-a` (adds `wl_stress`) | **78/78 PASS**, 68 hex; **710/962 = 73.80%**, Score **86.0599**, CG-10 **44/136**, remaining **114**, adjusted **86.17%** | `cov78.log`, `/tmp/fixint_cov_work_a/` |
+| X-sweep (4-state, C29/CFG-14) | L1 **130/0**; core **69/69 PASS** (58 plain + 11 special; 61 non-stress tests), `xfail=0`, SVA failures 0; injection active, 0 X/SVA/UVM/ISS errors | `x4.log`, `/tmp/x4_fixint/summary.txt` |
+| Config matrix | **52/52** build+smoke PASS, `failures=0`, `micro_bad=0`, `repeat_match=yes`, **206 s**; CFG-01/02/09/12 **62/62**, CFG-13 **30/30**, CFG-15 **37×6/6** | `cfg.log`, `/tmp/fixint_cfg/` |
+| CG-09 (`cg_config`) | **13/13 PASS**, merged **31/34**, `failures=0` (3 structural cross bins remain proposed waivers, not approved) | `cg09.log`, `/tmp/fixint_cg09/` |
+| Code coverage (Verilator 5.055, provisional) | **118/118** L2 PASS (62 BPU + 56 ISA); see §3 | `codecov.log`, `/tmp/fixint_codecov/` |
+| Formal (bounded / small-config) | leaf **PASSED** (59 covers = BHT 11 + BTB 10 + IBTB 8 + RAS 2/4/8 10 each; mutations 4/4); EXU BMC d4/d5 covers **32/32**, mutations **7/7**; IFU BMC d8 covers **17/17** depth 10, mutations **2/2**) | `formal_leaf.log`, `formal_exu.log`, `formal_ifu.log`, `rc_c.txt` |
+| M5 fixed-RTL | No re-run required (RTL identical to the measured fixed RTL); CFG-01 microbenchmark row confirmed the fixed-RTL numbers — see §4 | `cfg.log` |
+
+All exit codes: `rc.txt` (L1), `rc_b.txt` (X4, CFG, CG09, CODECOV), `rc_c.txt` (formal leaf/EXU/IFU) = 0.
+
+### 3. Code coverage (Verilator 5.055 — provisional)
+
+Source `codecov.log` / `/tmp/fixint_codecov/work/`: 118/118 databases merged.
+
+| Scope | Line | Branch | Expr | Toggle |
+|---|---|---|---|---|
+| BPU predictor | 95.45% (42/44) | 95.24% (40/42) | 92.86% (52/56) | **50.16%** (2175/4336) |
+| IFU | 94.57% | 93.79% | 90.35% | 74.73% |
+| EXU | 91.21% | 88.00% | 82.11% | 76.83% |
+| **BPU+IFU+EXU (scope §5.3)** | 93.39% (212/227) | 91.99% (264/287) | 87.12% (595/683) | **64.99%** (6643/10222) |
+
+Versus the C31-baseline (Verilator, 58-test set): **+1 line, +1 branch, +6 expr, +28 toggle**
+(D-02/EXU flush path and model/formal collateral); IFU/EXU/scope totals above.
+`uncovered.txt` sha256 `abdb8455…`; `uncovered_toggle.txt` sha256 `7d5f6ef2…`.
+**§5.3 targets are NOT met** (toggle BPU 50.16%, IFU 74.73%, EXU 76.83%, scope 64.99%).
+**FSM and MC/DC were not measured** (Verilator 5.055 cannot; the owner-approved interim tool
+is xsim 2023.2 `--cc_type sbct`, to be implemented/run; the FSM/MC-DC-capable tool is deferred,
+not waived).
+
+---
+
+## 4. M5 fixed-RTL numbers confirmed by CFG-01 (`cfg.log`)
+
+| Workload | Cycles off (CFG-02) | Cycles on fixed RTL | Δcycles |
+|---|---:|---:|---:|
+| loops | 44 250 | 30 374 | −31.36% |
+| pattern | 32 480 | 23 536 | −27.54% |
+| callret | 44 764 | 36 915 | −17.53% |
+| sort | 73 889 | 59 508 | −19.46% |
+| lfsr | 61 152 | 51 598 | −15.62% |
+| mix | 30 842 | 26 049 | −15.54% |
+| stress | 482 604 | 352 611 | −26.94% |
+| **P01–P05 aggregate** | 287 377 | **227 980** | **−20.67%** |
+| **+ stress** | 769 981 | **580 591** | **−24.60%** |
+
+MPKI 61.8 / 61.9, dir accuracy 77.3% / 77.7% unchanged. Full detail: [`performance.md`](../performance.md) §4.
+`run_perf.sh` itself was not re-run (RTL is byte-identical to the already measured fixed RTL);
+the config-matrix CFG-01 row reproduced the same fixed-RTL cycles.
+
+---
+
+## 5. What was NOT checked in this run
+
+- **xsim code-coverage flow** (`--cc_type sbct`, `xcrg`) — owner interim decision 2026-12-21;
+  not implemented/run yet. Verilator numbers above are **provisional**. FSM/MC-DC not measured.
+- **Coverage closure tests** — 117 remaining bins not closed; 138 proposed waivers not
+  approved; separate revised/minimized waiver list not prepared; CG-09 3 structural proposed
+  waivers not approved; CG-12 queue-2 waiver pending.
+- **C31/OI-03 follow-up (owner-required 2026-12-21, open)** — vectored `mtvec` DUT test,
+  `mtime` model, additional IPIC inputs/lines, NMI/debug/WFI/late-reset with pending IRQ,
+  deterministic IRQ timing.
+- **RAS flush on `fence.i`** (owner-required 2026-12-21: check) — not implemented/verified.
+- **Stronger formal (owner-required 2026-12-21)** — default sizes (BHT 1024/BTB 256/IBTB 64)
+  not proven (z3 timeouts on small configs only), FV-016 limitation not removed, 4-state
+  formal (FV-012) not done, unbounded/k-induction for IFU/EXU not established, FV-014
+  unbounded/GSHARE not addressed, assumptions A-env/A-exu not approved. Current formal is
+  2-state and bounded/small-config; FV-001..006/013 unbounded only on small configs.
+- **Backend** — synthesis, timing (STA), area, power were **not run** (owner-required for
+  sign-off).
+- **P06/P07/P09, TP-071/F-026 profile counters** — out of scope by owner 2026-12-21 (P09 only
+  partial micro sweep via config matrix); `bpsim`/RM-02 dropped (final); Embench/CoreMark
+  claims not reproduced.
+- **Final clean-tree release regression** on a release commit, report review, document
+  baseline hash and owner sign-off — pending; **sign-off is not recommended yet**.
+- Config matrix covers build+smoke+directed, not full ISA on every one of the 52 configs;
+  CFG-16 (F18) excluded; `-a`/off-union CG-10 sweep not re-run (historical 59/136).
+
+---
+
+## 6. Status after this regression
+
+- **D-01/OI-11 — Fixed / Closed (verified)** (`7c15546`, merged `b91cee9`; collateral
+  `f9eeb05`: A-037, model contract, imem 372/372, L2 62/62, core 77/77).
+- **D-02/OI-13 — Fixed / Closed (verified)** (`7781aa6`, merged `b91cee9`; collateral
+  `f9eeb05`: model `btb_flush`, formal, `bpu_smc_btb*` 3/3, 62/62, 77/77, imem 372/372).
+- **C31/OI-03** — integrated/closed P2, but owner requires follow-up work (open, see §5).
+- **B10/TP-063/F-026** — Integrated / Verified P2; **TP-064** Implemented / Verified
+  (RM-01 mutation controls); RM-02 dropped; TP-071 profile counters out of scope.
+- **M2 OPEN** (707/962; 138 proposed/117 remaining; waivers not approved; minimized list
+  required). **M3 PARTIAL** (D-01/D-02 fixed/verified; C31 follow-up and RAS flush check
+  open; formal 4-state under M4). **M4 OPEN** (owner requires stronger formal).
+  **M5 MET** (fixed-RTL in-scope baseline). **M6 PARTIAL** (Verilator provisional;
+  xsim interim flow and tests pending; FSM/MC-DC deferred; waivers/exclusions not approved).
+  **M7 OPEN / NOT READY FOR SIGN-OFF** (backend and the above items pending, plus final
+  clean-tree regression at the release commit).
+
+---
+
+## 7. Reproduce / evidence index
+
+- Logs: `/tmp/fixint_logs/` — `l1_*.log`, `replay_callret.log`, `replay_neg_output.log`,
+  `capture_callret.log`, `l2.log`, `isa.log`, `dmem.log`, `imem.log`, `cov77.log`,
+  `cov78.log`, `x4.log`, `cfg.log`, `cg09.log`, `codecov.log`, `formal_leaf.log`,
+  `formal_exu.log`, `formal_ifu.log`, `rc*.txt`.
+- Work dirs: `/tmp/fixint_bpu` (62 BPU hex), `/tmp/fixint_isa` (56 ISA hex), `/tmp/fixint_l2`,
+  `/tmp/fixint_bp`, `/tmp/fixint_core`, `/tmp/fixint_cov_work`,
+  `/tmp/fixint_cov_work_a`, `/tmp/fixint_cfg`, `/tmp/fixint_cg09`, `/tmp/fixint_codecov`,
+  `/tmp/fixint_a.sh`, `/tmp/fixint_b.sh`, `/tmp/fixint_c.sh`, `/tmp/fixint_{a,b,c}_run.log`.
+- Durable documentation: [`verification_report.md`](../verification_report.md),
+  [`verification_plan.md`](../verification_plan.md),
+  [`verification_checklist.md`](../verification_checklist.md),
+  [`performance.md`](../performance.md), [`owner_decisions.md`](../owner_decisions.md),
+  [`formal/REPORT.md`](../formal/REPORT.md).
+- RTL source of record: `scr1/src/core/pipeline/scr1_pipe_{ifu,btb,exu,top}.sv` at `f9eeb05`
+  (= `bpd@7781aa6`).
