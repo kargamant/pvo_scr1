@@ -60,9 +60,9 @@ non-stress + 6 benchmark); optional `-a`: **78 runs**, 68 unique hex.
 | CG-09 (`cg_config`) | **13/13 PASS**, merged **31/34**, `failures=0` (3 structural cross bins remain proposed waivers, not approved) | `cg09.log`, `/tmp/fixint_cg09/` |
 | Code coverage (Verilator 5.055, provisional) | **118/118** L2 PASS (62 BPU + 56 ISA); see §3 | `codecov.log`, `/tmp/fixint_codecov/` |
 | Formal (bounded / small-config) | leaf **PASSED** (59 covers = BHT 11 + BTB 10 + IBTB 8 + RAS 2/4/8 10 each; mutations 4/4); EXU BMC d4/d5 covers **32/32**, mutations **7/7**; IFU BMC d8 covers **17/17** depth 10, mutations **2/2**) | `formal_leaf.log`, `formal_exu.log`, `formal_ifu.log`, `rc_c.txt` |
-| M5 fixed-RTL | No re-run required (RTL identical to the measured fixed RTL); CFG-01 microbenchmark row confirmed the fixed-RTL numbers — see §4 | `cfg.log` |
+| M5 fixed-RTL | No re-run required (RTL identical to the measured fixed RTL); CFG-01 microbenchmark row confirmed the fixed-RTL cycles/aggregates — see §4; MPKI/dir-accuracy values are from `performance.md` §4 and were not re-measured in this regression | `cfg.log` |
 
-All exit codes: `rc.txt` (L1), `rc_b.txt` (X4, CFG, CG09, CODECOV), `rc_c.txt` (formal leaf/EXU/IFU) = 0.
+All executed gate exit codes are 0 (`rc.txt` L1; `rc_b.txt` core build/capture/COV77/COV78/X4/CFG/CG09/CODECOV; `rc_c.txt` formal leaf/EXU/IFU). **Archive note:** `rc_b.txt` contains `REPLAY_RC=2` / `NEG_RC=2` from the first orchestration pass — the L1 replay/negative were started before the L1 build had written `verification_commit.txt`, and `run.sh` returns 2 on a build/HEAD mismatch. They were re-run after the build completed: `replay_callret.log` PASS rc=0 (outputs 5927/0, scoreboard 8068/0, tables 2604+2604/0) and `replay_neg_output.log` FAIL rc=1 (`out_err=1`); reviewer-33 independently reproduced rc=0 / rc=1.
 
 ### 3. Code coverage (Verilator 5.055 — provisional)
 
@@ -99,7 +99,7 @@ not waived).
 | **P01–P05 aggregate** | 287 377 | **227 980** | **−20.67%** |
 | **+ stress** | 769 981 | **580 591** | **−24.60%** |
 
-MPKI 61.8 / 61.9, dir accuracy 77.3% / 77.7% unchanged. Full detail: [`performance.md`](../performance.md) §4.
+MPKI 61.8 / 61.9 and dir accuracy 77.3% / 77.7% are unchanged from the measured fixed-RTL run in [`performance.md`](../performance.md) §4; they were not re-measured in this clean regression (CFG-01 confirms cycles/instret).
 `run_perf.sh` itself was not re-run (RTL is byte-identical to the already measured fixed RTL);
 the config-matrix CFG-01 row reproduced the same fixed-RTL cycles.
 

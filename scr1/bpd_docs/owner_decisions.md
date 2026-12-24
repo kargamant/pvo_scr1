@@ -55,7 +55,7 @@
   safe/rvc_low при входе в слово со второй половины; `entered_high` для любого BTB;
   поправка на handshake в `entered_high_next`; 1 файл, +29/−22);
   `7781aa6` = **`2 flush table`** (D-02/OI-13: flush/invalidate BTB на `fence.i`; 4 файла,
-  +31/−5). RTL в `bpd` побайтно совпадает с проверенным `integrated_c31.patch`
+  +31/−5). RTL-файлы в `bpd`/`f9eeb05` совпадают с RTL проверенного пакета (combined; diff `8b25359..bpd` +60/−27, tree `f9eeb05`==`bpd`); сам патч на старую базу не переприменялся
   (`scr1_pipe_{ifu,btb,exu,top}.sv`), автор/коммиттер `mihasik258 <miha.kuritsin@gmail.com>`,
   без co-author; `origin/bpd` обновлён (`8b25359..7781aa6`). Контрактные изменения
   (high-half entry / steerability; flush on `fence.i`) утверждены 2026-12-22.
@@ -66,7 +66,9 @@
   сохранены в `scr1/bpd_docs/proposals/` (добавлены `C31INT_REPORT.md`, `c31int.patch`,
   `INTEGRATED_REPORT.md`, `RECOVERY_REPORT.md`, `C31_REPORT.md`, `b10int.patch`, `mut.patch`).
   Остались только `/home/toast/pvo_verif_bpd` (рабочая ветка верификации) и
-  `/home/toast/pvo_scr1` (рабочий репозиторий владельца).
+  `/home/toast/pvo_scr1` (рабочий репозиторий владельца, не трогается; остаётся на старом
+  `verif_bpd@ee03f65`); плюс предсуществующий `/home/toast/pvo_scr1/repo/asic_scr1_wt`
+  (не BPU). Временные review-worktree (например, `pvo_review33`) создаются и удаляются по ходу ревью.
 
 ## 2026-12-25 — применение фиксов в `bpd`, интеграция collateral и чистая регрессия
 
