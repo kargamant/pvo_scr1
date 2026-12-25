@@ -276,3 +276,28 @@ run_cov.sh (TESTS_DIR=/tmp/xsimcov_bpu, --no-build, -n bpu_safe): rc=0; COV RUN 
 - Verilator provisional-числа (118/118) не пересчитывались и не заменяются xsim; оба набора следует хранить раздельно с явными определениями.
 - В этой задаче не выполнялись commit/push, новые worktree и изменения RTL/тестов.
 
+
+
+## 7. Robustness hardening (post-reviewer-34, 2026-12-25)
+
+- **`--no-build` portability guard:** `xelab` bakes `--cc_dir` into `xsim.dir`; reusing a
+  snapshot copied to a different `OUT` would silently write coverage to the old path and
+  merge the untouched seed. The script now requires `$OUT/build_info.txt` and
+  `cc_dir == $OUT/xsim_cc`; otherwise it exits 2 with a rebuild hint. Verified: copying
+  `/tmp/xsimcov_work` to `/tmp/f2_stale` and running `--no-build` → rc=2
+  (`build_info.txt cc_dir=/tmp/xsimcov_work/xsim_cc != /tmp/f2_stale/xsim_cc`).
+- **Per-test DB freshness:** before the run the seed `xsim.CCInfo` md5 is recorded; after the
+  run the DB md5 must differ from the seed (and file must exist), otherwise the test is
+  marked FAIL with an explicit message. (A genuine test always changes coverage data; this
+  catches stale-snapshot/`cc_dir` mismatches.)
+- **Report parser guard:** files not under `src/`/`tb/`/`sim/` and not
+  `xlnx_uvm_package.sv` are classified `UNMAPPED` (no longer silently folded into
+  `UVM_LIB`); a separate `UNMAPPED` group is reported; the parser exits **3** if any
+  `UNMAPPED` file exists or if all statement/branch counts are zero. Verified: running the
+  parser with a wrong `--scr1` on the 2-test report → exit 3 with
+  `43 file(s) could not be mapped … UNMAPPED`.
+- **Normal-flow re-check after hardening:** 2-test smoke (`bpu_alias_deep`, `bpu_alias_mix`)
+  re-built and re-run → rc=0; ALL 4199/6247, branch 1337/2898, condition 183/607, toggle
+  bits 7371/101370, xcrg dashboard toggle 21.99 — identical to the pre-hardening smoke.
+  `xsimcov.patch` remains the historical pre-hardening patch; the current scripts are in
+  `scr1/sim/run_xsim_codecov.sh` and `scr1/sim/xsim_codecov_report.py`.

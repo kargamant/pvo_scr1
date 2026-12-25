@@ -112,8 +112,7 @@ baseline). **Статус:** обзор/предложение для lead+owner
 
 - **Owner-решения (2026-12-21):** TP-071/F-026 profile counters — out-of-scope; P06
   (CoreMark)/P07 (Embench)/P09 (full config sweep) — out-of-scope; P09 — partial micro
-  sweep в M6; D-01/OI-11 и D-02/OI-13 — Fixed/Closed; RAS flush на `fence.i` — требуется
-  проверить (open); C31/OI-03 — доработка (open); waivers — отдельный пересмотренный/
+  sweep в M6; D-01/OI-11 и D-02/OI-13 — Fixed/Closed; RAS flush на `fence.i` — проверено 2026-12-25: архитектурной ошибки нет (stale RAS prediction исправляется EXU; RTL не менялся); C31/OI-03 — доработка (open); waivers — отдельный пересмотренный/
   минимизированный список; код-покрытие — interim xsim, FSM/MC-DC deferred (не waiver)
   ([`owner_decisions.md`](../owner_decisions.md), [`verification_report.md`](../verification_report.md)).
 - **Источники:**
@@ -501,7 +500,7 @@ Full-962 (с CG-10) — **88.93%** при CG-09 merged и `-a` (или 86.28% в
   (P06/P07/P09 out-of-scope) + `-a` + 1 structural IPC; это отдельный документ, не
   95 waivers.
 - **Кодовое покрытие (§5.3):** не входит в 138; xsim interim flow (`--cc_type sbct`)
-  ещё не прогнан, FSM/MC-DC deferred (не waiver). Для toggle (BPU 50.16, IFU 74.73,
+  реализован и прогнан 2026-12-25 (77/77, `-a` 78/78; `proposals/XSIM_COV.md`); FSM/MC-DC deferred (не waiver); тесты на закрытие пробелов ещё не добавлялись. Для toggle (BPU 50.16, IFU 74.73,
   EXU 76.83, scope 64.99) «добить тесты» реалистично только новыми
   stimulus/instruction-mix; новых code-coverage exclusions в этой работе не
   предлагается.

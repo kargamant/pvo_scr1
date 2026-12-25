@@ -44,7 +44,7 @@ baseline are logged in `owner_decisions.md`.
 **Owner decisions (2026-12-21/22, logged in [`owner_decisions.md`](owner_decisions.md)) that govern
 the current status:** D-01/D-02 RTL fixes committed to `bpd` and contract changes approved
 2026-12-22; **C31/OI-03 follow-up required** (vectored `mtvec`, `mtime` model, other IPIC inputs,
-NMI/debug/WFI/late-reset with pending IRQ, deterministic timing); **RAS flush on `fence.i` —
+NMI/debug/WFI/late-reset with pending IRQ, deterministic timing); **RAS check on `fence.i` —
 checked 2026-12-25: architectural correctness verified (stale RAS mispredict corrected by EXU;
 `ras_miss=2`; no RTL change; test `bpu_ras_fencei` proposed; optional blanket flush not adopted;
 `proposals/RAS_CHECK.md`)**; **formal — stronger required** (default sizes, remove FV-016 limitation,
@@ -448,7 +448,7 @@ the integration level.
 implemented and verified on the fixed-RTL baseline (`f9eeb05` == `bpd@7781aa6`); D-01/OI-11
 (safe/rvc_low steer gated by `~entered_high`; A-037) and D-02/OI-13 (BTB flush on `fence.i`) are
 **Fixed/Closed (verified)**. Open coverage/formal gaps remain for M2/M4/M6 (see §12, report
-[`verification_report.md`](verification_report.md) §7); C31 IRQ follow-up, RAS flush check and
+[`verification_report.md`](verification_report.md) §7); C31 IRQ follow-up, RAS check completed 2026-12-25 and
 backend are owner-required open work. F-026: trace/replay verified; optional profile counters
 (TP-071) out of scope.
 
@@ -659,7 +659,8 @@ create a result.
 | `sim/bpu_l2` scripts + `l2_compare.py` + `mem_compare.py` | L2 strict lock-step, trap-tail, memory-image compare | Implemented (M2/M3) |
 | `gen_bpu_random.py` | Random program generator | Available |
 | `run_l2_sweep.sh` | Data wait-state sweep (6 patterns × programs) | Implemented (M3) |
-| `run_xsim_full.sh` | xsim/full-regression wrapper | Pending (M6/M7); code-coverage interim xsim (`--cc_type sbct`) flow not yet implemented/run |
+| `run_xsim_codecov.sh`, `xsim_codecov_report.py` | xsim 2023.2 code-coverage flow (`--cc_type sbct`, `xcrg` merge/report) | **Implemented 2026-12-25:** default 77/77, `-a` 78/78; SCOPE 94.36/91.86/93.33/6.35%; FSM/MC-DC not measured (tool later, deferred); see `proposals/XSIM_COV.md` |
+| `run_xsim_full.sh` | xsim/full-regression wrapper | Pending (M6/M7); code-coverage flow = `run_xsim_codecov.sh` above |
 | `run_perf.sh`, `perf_metrics.py` | M5 microbenchmarks P01–P05 + BPU-off P08 | Implemented (M5 in-scope, fixed-RTL numbers confirmed via CFG-01 row in clean regression 2026-12-25: P01–P05 −20.67%, +stress −24.60%; `performance.md` §4); CG-10 41/136 default 77, `-a` 44/136; P06/P07/P09 out-of-scope (owner 2026-12-21); historical pre-fix numbers `performance.md` §4a |
 | `run_cfg.sh`, `run_cfg_cg09.sh` | Config matrix 52 configs + CG-09 core UVM merge | Implemented (M6): **fixed-RTL clean regression 2026-12-25: 52/52 configs PASS on the current 62-test set**, `failures=0`, `micro_bad=0`, `repeat_match=yes`, **206 s**; CFG-01/02/09/12 **62/62**, CFG-13 **30/30**, CFG-15 37×6/6; CG-09 **13/13 PASS, config-matrix merged 31/34** (3 structural proposed waivers). Historical: C31-baseline 58/72 (`6382ef0`: 52/52, 58/58, 28/28, 208 s), 53-test `0d7c20a` |
 | `run_codecov.sh`, `codecov_report.py` | Verilator code coverage (line/branch/expr/toggle), provisional | Implemented (M6): **fixed-RTL clean regression 2026-12-25: 118/118 L2** (62 BPU + 56 ISA; provisional): BPU 95.45/95.24/92.86/**50.16**, IFU 94.57/93.79/90.35/74.73, EXU 91.21/88.00/82.11/76.83, scope 93.39/91.99/87.12/64.99; vs C31-baseline +1 line/+1 branch/+6 expr/+28 toggle; targets §5.3 **not met**; FSM/MC-DC not measured; waiver/exclusion list not approved. **Owner 2026-12-21: interim xsim 2023.2 `--cc_type sbct`** (flow not yet run); FSM/MC-DC tool later (deferred, not waiver). Historical: 114/114 (58 BPU, C31-baseline), 109/109 (53 BPU), 111/111 (`e08ca8d`) |
@@ -948,7 +949,7 @@ implement a P1 feature without a coverage bin and a test.
 code coverage **118/118** L2 (62 BPU + 56 ISA) with Verilator 5.055 **provisional** — BPU line
 95.45 / branch 95.24 / expr 92.86 / toggle **50.16**; IFU 94.57/93.79/90.35/74.73; EXU
 91.21/88.00/82.11/76.83; scope 93.39/91.99/87.12/64.99; **targets above are NOT met**.
-**Owner 2026-12-21:** interim tool is xsim 2023.2 (`--cc_type sbct`; flow not yet run); FSM and
+**Owner 2026-12-21:** interim tool is xsim 2023.2 (`--cc_type sbct`); **flow implemented and run 2026-12-25 (77/77, `-a` 78/78; `proposals/XSIM_COV.md`)**; tests to close gaps not yet added; FSM and
 MC/DC are deferred until the later tool, **not waived**; coverage is to be closed with tests
 (mapped testpoints/checkers only); exclusions are a separate revised/minimized list requiring
 approval.
@@ -1290,10 +1291,10 @@ M1 MET; **M2 OPEN** (707/962 = 73.49%, 77 прогонов, 138 proposed/117 rem
 `-a` 78/78 → 710/962/86.0599/CG-10 44/136/114/86.17%; waivers не одобрены; owner — отдельный
 пересмотренный/минимизированный список); **M3 PARTIAL** (D-01/D-02 fixed/verified; L2 62/62,
 ISA 56/56, dmem/imem 372/372, X 69/69, core 77/77, B10 verified, TP-064 verified; open:
-C31/OI-03 follow-up, RAS flush check; formal 4-state); **M4 OPEN** (bounded/small-config PASSED;
+C31/OI-03 follow-up; RAS check completed 2026-12-25; formal 4-state); **M4 OPEN** (bounded/small-config PASSED;
 owner требует сильнее: default sizes, FV-016 limitation, 4-state); **M5 MET (in-scope)** (fixed
 RTL −20.67% / −24.60%); **M6 PARTIAL** (matrix 52/52, CG-09 31/34, codecov 118/118 provisional;
-targets §5.3 не met; xsim interim flow not run; FSM/MC-DC deferred; exclusions not approved);
+targets §5.3 не met; xsim interim flow implemented/run 2026-12-25 (77/77, `-a` 78/78); FSM/MC-DC deferred; exclusions not approved (review 118/11/9 prepared; tests T-1..T-4 pending));
 **M7 OPEN / NOT READY FOR SIGN-OFF** (backend required but not performed; final clean-tree
 regression at release commit, review and sign-off pending).
 
@@ -1328,7 +1329,7 @@ regression at release commit, review and sign-off pending).
 - [ ] Functional coverage 100% or approved waivers: **OPEN** (138 proposed/117 remaining; separate
       revised/minimized list not approved; 3 remaining candidates).
 - [ ] Code coverage targets §5.3 / FSM / MC-DC: **OPEN** (targets not met; Verilator provisional;
-      interim xsim `--cc_type sbct` flow not run; FSM/MC-DC deferred, not waived).
+      interim xsim `--cc_type sbct` flow implemented/run 2026-12-25 (77/77, `-a` 78/78); FSM/MC-DC deferred, not waived).
 - [ ] Formal: **OPEN** (owner requires default sizes, removal of FV-016 limitation, 4-state;
       FV-014 unbounded/GSHARE; assumptions).
 - [ ] C31/OI-03 follow-up (vectored `mtvec`, `mtime` model, other IPIC inputs, NMI/debug/WFI/
@@ -1339,7 +1340,7 @@ regression at release commit, review and sign-off pending).
       sign-off: **PENDING**.
 - [x] B10/TP-063/F-026 Integrated/Verified; TP-064 Implemented/Verified (RM-01 mutation controls);
       RM-02 `bpsim` dropped (final); TP-071 profile counters, P06/P07/P09 out of scope (owner);
-      A-02/F18 excluded; A-05/OI-09 recorded + RAS flush open item.
+      A-02/F18 excluded; A-05/OI-09 recorded + RAS check completed 2026-12-25 (no architectural error; test proposal).
 
 
 ### 12.3 Waiver process
@@ -1362,7 +1363,7 @@ them; the 138 proposed / 117 remaining are not approved. D-01/D-02 were fixed, n
 | BPU-RISK-02 | Commit-stream comparison misses memory/CSR side effects | L | H | Final memory image compare; ISS memory model; directed store/trap tests; formal non-interference properties |
 | BPU-RISK-03 | Block stimulus unrepresentative of real pipeline timing | M | M | Pipeline-emulating driver, wrong-path window/latency; trace-driven replay from core simulation (DVCon-style) |
 | BPU-RISK-04 | RVC/straddle/IBTB/steer-class corners hard to hit | M | H | Directed list (TP-047..TP-050, TP-073..TP-080), generator with alignment/encoding/steer-class constraints, dedicated bins (CG-04/13), formal on alignment/steer rules |
-| BPU-RISK-05 | RAS desync on wrong-path fetch (no flush input) | H | M | Accepted limitation for this release (no RTL change); verification proves architectural correctness under arbitrary wrong-path/redirect in directed/random and core lock-step tests and characterizes the return-prediction quality impact (TP-036). **Owner 2026-12-21: RAS flush on `fence.i` is required to check (open work, not waived)**; a flush/restore improvement is a candidate for a future release (`OI-09`); policy of record in A-05 |
+| BPU-RISK-05 | RAS desync on wrong-path fetch (no flush input) | H | M | Accepted limitation for this release (no RTL change); verification proves architectural correctness under arbitrary wrong-path/redirect in directed/ran; **RAS check 2026-12-25 (`proposals/RAS_CHECK.md`): `fence.i` stale RAS prediction corrected by EXU (`ras_hit`, `ras_miss=2`); no architectural error; test proposal**dom and core lock-step tests and characterizes the return-prediction quality impact (TP-036). **Owner 2026-12-21: RAS flush on `fence.i` is required to check (open work, not waived)**; a flush/restore improvement is a candidate for a future release (`OI-09`); policy of record in A-05 |
 | BPU-RISK-06 | Corner "mispredict + trap in the same cycle" | L | H | SVA/formal on redirect priority; directed trap tests; random programs with traps |
 | BPU-RISK-07 | Benchmark-based performance evidence unavailable | H | L | Out of scope for this release: performance gate uses microbenchmarks and `bpu_stress` against the no-BPU baseline; published benchmark claims are reference only (`OI-01`, A-10) |
 | BPU-RISK-08 | Simulator limitations (xsim 2023.2 target; SVA/coverage support may differ; Verilator is 2-state) | M | M | SVA/coverage in standard constructs; where a tool limitation blocks a construct, use a formal property + procedural equivalent and record it. **Owner 2026-12-21:** interim code coverage via xsim 2023.2 `--cc_type sbct`; FSM/MC-DC tool later (deferred, not waiver); Verilator numbers provisional |
@@ -1395,13 +1396,13 @@ them; the 138 proposed / 117 remaining are not approved. D-01/D-02 were fixed, n
 | `OI-12` | Остаточные coverage-бины: прототип интегрирован (цикл 6) | Verification | **Integrated** (cycle 6, `e08ca8d`): `bpu_straddle_pair`, `bpu_misfetch_q4`; current fixed-RTL baseline 62 теста/77 прогонов: **707/962 = 73.49%**, Score 85.8847, **138 proposed / 117 remaining**, adjusted 85.80%, +0 бинов vs C31-baseline; recovery restored 3 bins lost by D-01 contract fix; `-a`: 78/78 → 710/962 (73.80%), 86.0599, CG-10 44/136, remaining 114, 86.17%; **3 remaining candidates** (`rvc×p1×rviun_straddle`, `steer_misfetch×halfword`, `imem×yes`) — not proposed; SMC prototype `bpu_smc_rvc_p1` not integrated; waivers not approved (owner: separate revised/minimized list) |
 | `OI-13` | **D-02: stale BTB target after SMC + `fence.i`** (SMC-модификация кода) | Verification + design owner | **Fixed / Closed (verified) 2026-12-22/25** — RTL fix `7781aa6` (`2 flush table`: `btb_flush_i`, `valid_q <= '0` with priority over write; EXU `exu2ifu_fencei_o = exu_queue_vd & exu_queue.fencei_req`; IFU/top connections; 4 files, +31/−5), merged `b91cee9` (RTL == `bpd@7781aa6`); contract change (BTB flush on `fence.i`) approved 2026-12-22, integrated `f9eeb05` with mandatory UVM model `btb_flush`, formal updates, 3 SMC regressions `bpu_smc_btb*` 3/3 PASS and recovery `bpu_steer_rvc_misfetch`. Evidence clean regression 2026-12-25 (`proposals/FIXINT.md`): L2 62/62, imem 372/372, core 77/77 → 707/962, X 69/69, formal bounded PASSED. **Open (M4):** FV-016 corrupt/non-SMC target limitation (EXU target compare variant B not implemented). History: CFG-01/06/15-03/15-21/15-22 FAIL pre-fix; `proposals/D02_FIX.md` historical, report §5.1 |
 | `OI-10` | M2 exit metric ambiguity: plan §12.1 says ≥95% for CG-01..07/09/11..13 without specifying xcrg `Coverage Score` (CP/cross average) vs explicit bin coverage; under approved waivers | Verification lead / owner | Open (decision); current evidence reports both metrics on fixed RTL: **707/962 bins = 73.49%** (77 прогонов), adjusted **707/824 = 85.80%** with **138 proposed / 117 remaining**, xcrg Score **85.8847**; `-a` 78/78: 710/962 = 73.80%, 86.0599, CG-10 44/136, 114 remaining, adjusted 86.17%; CG-10 30.1% default (M5) |
-| `OI-08` | Coverage implementation tooling: native SFC where available; procedural bin counters otherwise; **owner 2026-12-21: interim code-coverage tool xsim 2023.2 `--cc_type sbct`; FSM/MC-DC tool later (deferred, not waiver)** | Verification | Open — xsim code-coverage flow not yet implemented/run; Verilator 5.055 numbers (118/118, BPU toggle 50.16, IFU 74.73, EXU 76.83, scope 64.99; targets §5.3 not met) provisional |
+| `OI-08` | Coverage implementation tooling: native SFC where available; procedural bin counters otherwise; **owner 2026-12-21: interim code-coverage tool xsim 2023.2 `--cc_type sbct`; FSM/MC-DC tool later (deferred, not waiver)** | Verification | **xsim flow implemented/run 2026-12-25 (77/77, `-a` 78/78; `proposals/XSIM_COV.md`); FSM/MC-DC deferred; tests to close gaps pending** — xsim code-coverage flow not yet implemented/run; Verilator 5.055 numbers (118/118, BPU toggle 50.16, IFU 74.73, EXU 76.83, scope 64.99; targets §5.3 not met) provisional |
 | `OI-09` | RAS flush/restore on EXU redirect / `fence.i` | Design owner + verification | **Checked 2026-12-25:** architectural correctness verified; stale RAS prediction corrected by EXU (`ras_hit`, `ras_miss=2`); no RTL change for correctness; test `bpu_ras_fencei` proposal; optional blanket flush tested not adopted; flush/restore remains future-release quality item |
 | `OI-14` | **C31/OI-03 follow-up** (vectored `mtvec` DUT test, `mtime` model, other IPIC inputs, NMI/debug/WFI/late-reset with pending IRQ, deterministic timing) | Verification + design owner | **Open** (owner 2026-12-21) |
 | `OI-15` | **Backend** (synthesis, STA/timing, area, power) | Design owner + verification | **Open — required for sign-off** (owner 2026-12-21); not yet performed |
 | `OI-16` | **Code-coverage closure**: interim xsim flow (`--cc_type sbct`), directed/random tests to close toggle/IFU/EXU, FSM/MC-DC later tool, separate revised/minimized exclusion list | Verification + design owner | **Open** (owner 2026-12-21); FSM/MC-DC deferred, not waived; Verilator provisional; 118/118 tests; targets §5.3 not met |
 | `OI-17` | **Waiver/exclusion list**: 138 proposed functional waivers, 117 remaining, 3 remaining candidates (`rvc×p1×rviun_straddle`, `steer_misfetch×halfword`, `imem×yes`); code-coverage exclusions and CFG-12 queue-2 waiver | Verification lead + design owner | **Open** — separate revised/minimized list required (owner 2026-12-21); not approved |
-| `OI-18` | **Final release sign-off**: clean-tree regression at release commit (after C31 follow-up, RAS flush, formal stronger, backend, xsim/coverage, waivers), report review, document baseline hash | Verification lead + owner | **Open** — M7 NOT READY FOR SIGN-OFF |
+| `OI-18` | **Final release sign-off**: clean-tree regression at release commit (after C31 follow-up, formal stronger, backend, coverage-closing tests, waivers; RAS check done 2026-12-25, xsim flow done 2026-12-25), report review, document baseline hash | Verification lead + owner | **Open** — M7 NOT READY FOR SIGN-OFF |
 Dependencies: xsim 2023.2 environment; SymbiYosys/Z3; microbenchmark images; clean checkout of the
 baseline commit; design owner for specification decisions.
 

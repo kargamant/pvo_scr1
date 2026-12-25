@@ -1,7 +1,7 @@
 # RAS flush на `fence.i` — проверка (Q6, owner 2026-12-21)
 
 **Worktree:** `/home/toast/pvo_ras` (HEAD `f4f4864`, detached; RTL `scr1/src/**` не изменялся).
-**Артефакты:** этот отчёт, `ras.patch` (только новый directed-тест), логи в `/tmp/ras_*`.
+**Артефакты:** этот отчёт, `proposals/ras_fencei_test.patch` (только новый directed-тест), логи в `/tmp/ras_*`.
 **Краткий вывод:** архитектурной ошибки нет. `fence.i` RAS не сбрасывает (`ras_flush_i = 1'b0`,
 `scr1/src/core/pipeline/scr1_pipe_ifu.sv:1313`), поэтому устаревшие записи RAS после `fence.i`/SMC
 сохраняются и реально используются как предсказанная цель возврата. Но EXU сравнивает
@@ -309,7 +309,7 @@ RPC-трасса (`RPC <pc>`, только архитектурно retired):
 - Не проверялся отдельно wrong-path push/pop RAS после mispredicted taken ветви (A-05); это
   соседний сценарий, уже покрытый `bpu_wrong_path_ras`; наш тест покрывает stale-запись от
   нестандартного/SMC-изменённого потока + `fence.i`.
-- RTL `scr1/src/**` не изменялся; `ras.patch` содержит только новый тест.
+- RTL `scr1/src/**` не изменялся; `proposals/ras_fencei_test.patch` содержит только новый тест.
 
 ---
 
@@ -317,9 +317,9 @@ RPC-трасса (`RPC <pc>`, только архитектурно retired):
 
 Изменения в worktree (не закоммичены):
 - новый: `scr1/sim/tests/bpu/bpu_ras_fencei.S`
-- `ras.patch` — diff от `f4f4864` (только этот файл; apply-check на чистом индексе `f4f4864`
+- `proposals/ras_fencei_test.patch` — diff от `f4f4864` (только этот файл; apply-check на чистом индексе `f4f4864`
   выполнен).
-- `RAS_REPORT.md` — этот отчёт (в `ras.patch` не включён).
+- `proposals/RAS_CHECK.md` — этот отчёт (в `proposals/ras_fencei_test.patch` не включён).
 
 Команды (PATH: verilator-install, xpack riscv-none-elf, `~/.local/bin`):
 ```

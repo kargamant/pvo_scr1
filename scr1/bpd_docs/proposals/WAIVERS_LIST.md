@@ -167,7 +167,7 @@ xcrg Score 85.8847): все перечисленные бины имеют **Hit
   performance-limitation waiver candidate (S3), **не** coverage waiver; в 138 не входит.
   Решение owner/lead отдельно (report §5.5).
 - **FSM/MC-DC code coverage**: deferred до появления инструмента (owner 2026-12-21), не
-  waiver; xsim interim flow (`--cc_type sbct`) ещё не прогнан.
+  waiver; xsim interim flow (`--cc_type sbct`) реализован и прогнан 2026-12-25 (77/77, `-a` 78/78; `proposals/XSIM_COV.md`).
 - **CG-09 default-run 19 remaining**: ограничение одной all-on сборки; закрываются
   config-matrix merged (13 сборок), не waiver.
 

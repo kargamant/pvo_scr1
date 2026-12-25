@@ -122,6 +122,12 @@ if [ "$NOBUILD" = 0 ]; then
 else
   [ -d "$OUT/xsim.dir" ] || { echo "run_xsim_codecov: no snapshot in $OUT (drop --no-build)" >&2; exit 2; }
   [ -f "$OUT/xsim_cc_seed/xsim.codeCov/tb/xsim.CCInfo" ] || { echo "run_xsim_codecov: no coverage seed in $OUT/xsim_cc_seed (rebuild)" >&2; exit 2; }
+  [ -f "$OUT/build_info.txt" ] || { echo "run_xsim_codecov: --no-build requires $OUT/build_info.txt (rebuild)" >&2; exit 2; }
+  bi_cc_dir=$(sed -n 's/^cc_dir=//p' "$OUT/build_info.txt" | head -1)
+  if [ "$bi_cc_dir" != "$OUT/xsim_cc" ]; then
+    echo "run_xsim_codecov: --no-build reuse is not portable: build_info.txt cc_dir=$bi_cc_dir != $OUT/xsim_cc (xelab bakes cc_dir into the snapshot; rebuild in this OUT)" >&2
+    exit 2
+  fi
   echo "reusing build in $OUT"
 fi
 build_commit=$(cat "$OUT/verification_commit.txt" 2>/dev/null || echo unknown)
@@ -242,6 +248,7 @@ for e in $names; do
   # by deleting before each run and copying immediately after the run.
   rm -rf "$OUT/xsim_cc/xsim.codeCov" "$OUT/xsim.covdb"
   cp -a "$OUT/xsim_cc_seed/xsim.codeCov" "$OUT/xsim_cc/xsim.codeCov"
+  seed_md5=$(md5sum "$OUT/xsim_cc_seed/xsim.codeCov/tb/xsim.CCInfo" 2>/dev/null | awk '{print $1}')
   cp "$hex" "$OUT/prog.hex"
   local_args=()
   has_test=0
@@ -268,6 +275,11 @@ for e in $names; do
   grep -Eq '^UVM_ERROR *: *[1-9]' "$log" && bad=1
   grep -Eq '^UVM_FATAL *: *[1-9]' "$log" && bad=1
   [ -f "$OUT/xsim_cc/xsim.codeCov/tb/xsim.CCInfo" ] || bad=1
+  run_md5=$(md5sum "$OUT/xsim_cc/xsim.codeCov/tb/xsim.CCInfo" 2>/dev/null | awk '{print $1}')
+  if [ -z "$run_md5" ] || [ "$run_md5" = "$seed_md5" ]; then
+    bad=1
+    echo "CODECOV RUN: $label coverage DB was not updated (seed md5 $seed_md5, run md5 ${run_md5:-none}); snapshot/cc_dir mismatch?" >&2
+  fi
   if [ "$bad" != 0 ]; then
     echo "CODECOV RUN FAIL $label rc=$rc ($( [ -f "$OUT/xsim_cc/xsim.codeCov/tb/xsim.CCInfo" ] && echo 'db present' || echo 'no db'))"
     fail=$((fail+1)); failed="$failed $label"

@@ -36,8 +36,7 @@
 > `xelab --cc_type sbct` (statement, branch, condition, toggle) + `xcrg` report; a tool
 > supporting **FSM and MC/DC will arrive later** (FSM/MC-DC deferred, not waived; interim
 > condition coverage is not a substitute). Numbers below are the **provisional Verilator 5.055**
-> measurements (line/branch/expr/toggle; no MC/DC; FSM experimental/internal error), kept until
-> the xsim flow is implemented/run when verification resumes; they are not waiver-accepted and
+> measurements (line/branch/expr/toggle; no MC/DC; FSM experimental/internal error), kept as separate provisional/auxiliary numbers; the xsim flow is implemented/run (2026-12-25: default 77/77, `-a` 78/78; SCOPE 94.36/91.86/93.33/6.35%); these Verilator numbers are not waiver-accepted and
 > not final M6 closure. Coverage gaps must be closed with **additional tests**, and exceptions
 > minimized and reviewed as a **separate list** (`owner_decisions.md`). Coverage-closing test
 > plan: bit-toggle patterns for wide address/target/data buses and tables; uncovered
@@ -431,7 +430,7 @@ fully toggled by the SMC tests. These reset/tied points are unchanged in both th
      coverage (CG) is separate.
    * **The current numbers are provisional Verilator 5.055 measurements**; the agreed
      interim tool is **xsim 2023.2** (`xelab --cc_type sbct` + `xcrg`, statement/
-     branch/condition/toggle only) and the xsim flow has not been run yet.
+     branch/condition/toggle only); **xsim flow implemented and run 2026-12-25** (`proposals/XSIM_COV.md`: default 77/77, `-a` 78/78; SCOPE 94.36/91.86/93.33/6.35%; FSM/MC-DC not measured).
 3. **To close M6 code coverage** (recommended, in order):
    * implement/run the interim **xsim 2023.2** code-coverage flow (`xelab --cc_type
      sbct` + `xcrg`) on the 62-test core suite and record its statement/branch/

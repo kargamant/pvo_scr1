@@ -194,7 +194,9 @@ def classify(rel):
         return "RTL_OTHER"
     if rel.startswith("tb/") or rel.startswith("sim/"):
         return "TB"
-    return "UVM_LIB"
+    if "xlnx_uvm_package" in rel or "/xilinx/" in rel or "/Vivado/" in rel:
+        return "UVM_LIB"
+    return "UNMAPPED"
 
 
 def pct(covered, total):
@@ -257,6 +259,7 @@ def main():
     groups["RTL_OTHER"] = [r for r in rows if r["group"] == "RTL_OTHER"]
     groups["TB"] = [r for r in rows if r["group"] == "TB"]
     groups["UVM_LIB"] = [r for r in rows if r["group"] == "UVM_LIB"]
+    groups["UNMAPPED"] = [r for r in rows if r["group"] == "UNMAPPED"]
 
     summary = OrderedDict()
     for name, sel in groups.items():
@@ -415,6 +418,20 @@ def main():
     print("wrote: %s" % files_csv)
     print("wrote: %s" % json_path)
     print("wrote: %s" % md_path)
+    # Guard against silently mis-mapped/empty reports (e.g. snapshot reused from a
+    # different OUT directory: paths in files.html do not match this --scr1 and
+    # every file would otherwise look like an unmapped library with zero counts).
+    errors = []
+    if summary["UNMAPPED"]["files"] > 0:
+        errors.append("%d file(s) could not be mapped to src/ or tb/ under %s (UNMAPPED); "
+                      "check that the snapshot/cc_dir matches this build (rebuild without --no-build)"
+                      % (summary["UNMAPPED"]["files"], scr1))
+    if rows and summary["ALL"]["stmt_total"] == 0 and summary["ALL"]["branch_total"] == 0:
+        errors.append("all parsed coverage counts are zero (%d files); report is unusable" % len(rows))
+    if errors:
+        for e in errors:
+            print("xsim_codecov_report: ERROR: %s" % e, file=sys.stderr)
+        sys.exit(3)
 
 
 if __name__ == "__main__":
