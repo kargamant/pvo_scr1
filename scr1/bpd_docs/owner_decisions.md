@@ -130,3 +130,41 @@
   xsim code-coverage flow не реализовывался; новые тесты на закрытие покрытия не добавлялись;
   C31 follow-up и RAS flush check не выполнялись; финальный sign-off не выполнялся.
   (RTL-фиксы и collateral уже закоммичены: `bpd` `7c15546`/`7781aa6`, merge `b91cee9`, collateral `f9eeb05`; это doc-обновление.)
+
+
+## 2026-12-25 (2) — RAS check, xsim coverage flow, waiver review
+
+- **Q6 RAS flush на `fence.i` — проверено (closed as verified architectural-correctness check):**
+  `proposals/RAS_CHECK.md`. `fence.i` RAS не сбрасывает (`ras_flush_i=0`), stale-вершина
+  используется как предсказание, но EXU сравнивает `ras_hit` и делает redirect на фактическую
+  цель; профиль: `ras_miss=2`, архитектурных ошибок 0 (L2 87 instr/0 mismatches, memory identical;
+  core 88 instr/0 mismatches, SVA0; poison-адреса не исполняются). RTL-фикс для корректности
+  **не требуется**; optional blanket `ras_flush` проверен в копии RTL (L2 63/63, total mispredict
+  не меняется, ras_miss→0/indirect+2) — **не принят**. Directed test `bpu_ras_fencei` —
+  proposal (`proposals/ras_fencei_test.patch`): 63/63 L2 incl new test; в baseline пока не
+  добавлен (baseline 62 теста).
+- **Q9 waiver/exclusion review — отдельный пересмотренный список подготовлен (не утверждён):**
+  `proposals/WAIVERS_REVIEW.md`, `WAIVERS_LIST.md` (138 бинов, 37 групп), `REMAINING_117.md`.
+  0 устаревших/уже покрытых из 138; **118 keep / 11 reclassify / 9 drop→test**; рекомендация —
+  **129 исключений (−9)** или **131** с 2 structural-кандидатами; tests T-1..T-4 не запускались.
+  Находки: IBTB не флашится на `fence.i` → CG-13 `other×hit`/`hit×btb_wins` достижимы легальным
+  SMC+fence.i (функционально безопасно; нужен тест `bpu_smc_ibtb_other` или flush IBTB);
+  CG-07 `x_bht_n_btb_n` config-scoped (BHT16/BTB256); CG-11 `early×trained` rationale неверен;
+  CG-04 4 бина — модельные артефакты; CG-09 3 бина — invalid-config (reclassify); CG-10 95 —
+  вне M2 (24 P06/P07 + 65 P09/CFG + 3 stress + 2 delta + 1 IPC structural). Текущие
+  **138 proposed / 117 remaining остаются не утверждены**; тесты T-1..T-4 — open.
+- **Q10 interim xsim code coverage — flow реализован и прогнан:** `scr1/sim/run_xsim_codecov.sh`
+  + `xsim_codecov_report.py`; `proposals/XSIM_COV.md` (xsimcov.patch historical). Default
+  **77/77 PASS**, `-a` **78/78 PASS**; xsim SCOPE statement **94.36%**, branch **91.86%**,
+  condition **93.33%**, toggle bits **6.35%** (xcrg per-file avg 34.29%) — определения xsim
+  отличаются от Verilator (toggle включает биты массивов; condition ≠ MC/DC; в `scr1_pipe_ras.sv`
+  xsim не инструментирует условия); BPU 92.86/94.74/100/2.77, IFU 95.80/93.44/97.96/47.44,
+  EXU 93.33/88.78/71.43/51.29; RTL 66.52/55.86/45.20/14.07. **FSM/MC-DC не измеряются**
+  (инструмент позже, deferred, не waiver); §5.3 targets не met; тесты на закрытие пробелов ещё
+  не добавлены; Verilator 118/118 остаются отдельными provisional числами.
+- **Статусы после этих работ:** D-01/D-02 Fixed/Closed (verified); RAS check completed (no RTL
+  change); xsim flow done; waiver review done (pending owner approval); **M2 OPEN**; **M3 PARTIAL**
+  (C31 follow-up still open; RAS check closed), **M4 OPEN** (stronger formal required),
+  **M5 MET**, **M6 PARTIAL** (xsim done; FSM/MC-DC deferred; tests/waivers open), **M7 OPEN /
+  NOT READY** (backend + final regression/sign-off). Открыто: C31 follow-up, formal stronger,
+  waivers approval/minimized list + T-1..T-4, tests to close coverage, backend, final sign-off.

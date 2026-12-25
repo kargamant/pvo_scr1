@@ -47,14 +47,13 @@
 - [x] **D-02/OI-13 — Fixed / Closed (verified) 2026-12-22/25** (`7781aa6` `2 flush table`, merged `b91cee9`; RTL == `bpd@7781aa6`): BTB flush/invalidate on `fence.i` (`btb_flush_i`, priority over same-cycle write; EXU→IFU `exu2ifu_fencei`; 4 files +31/−5); contract change approved 2026-12-22; mandatory UVM model `btb_flush`, formal updates, SMC regressions `bpu_smc_btb*` 3/3 PASS. Evidence: L2 62/62, imem 372/372, core 77/77, X 69/69, formal PASSED bounded; `proposals/FIXINT.md` §1/§2. **Open (M4):** FV-016 corrupt/non-SMC target limitation (EXU target compare variant B not implemented). History: pre-fix CFG-01/06/15-03/15-21/15-22 FAIL; proposal `d02fix.patch` — §5.1
 - [x] **A-028 hold-ветка** — exercised (I-side wait; `req_no_ack>0`: `bpu_safe` 473, `bpu_ras` 136/124, burst 14604; fails=0; свойство допускает next-cycle redirect/stop) — §4.2.2
 - [ ] **4-state X формально не доказан** (formal 2-state; FV-012) — §4.2.2, §4.4; **owner требует сильнее**
-- [ ] **RAS flush на `fence.i`** — owner 2026-12-21: **требуется проверить** (open; принятое ограничение A-05/OI-09 `ras_flush=0` сохранено; не waiver)
+- [x] **RAS flush на `fence.i` — проверено 2026-12-25** (`proposals/RAS_CHECK.md`): архитектурной ошибки нет; stale RAS prediction после `fence.i` исправляется EXU (`ras_hit`, `ras_miss=2`; L2 87 instr/0 mismatches, core 88/0, poison не исполняется); `ras_flush=0` (A-05/OI-09) сохранён; RTL не менялся; directed test `bpu_ras_fencei` — proposal (`ras_fencei_test.patch`), в baseline пока не добавлен; optional blanket flush не принят
 - [ ] **TP-071/F-026 profile counters** — out-of-scope (owner 2026-12-21; не open-item, scope note)
 
 **Итог M3: PARTIAL.** D-01/OI-11 и D-02/OI-13 **Fixed/Closed (verified)**; функциональное ядро
 (62/62 L2, 56/56 ISA, dmem/imem 372/372, X 69/69, 77/77 core), C29/CFG-14, A-028/A-035/A-037,
 C31 интегрирован/закрыт P2, B10/TP-063/F-026 интегрирован/verified, TP-064 verified, RM-02
-dropped (scope). **Остаются:** C31/OI-03 follow-up (owner-required), RAS flush check (owner),
-формальный 4-state (M4). **M3 closure не полон до закрытия C31 follow-up и RAS flush check.**
+dropped (scope). **RAS check выполнен 2026-12-25 (архитектурных ошибок нет; M3-пункт закрыт).** **Остаются:** C31/OI-03 follow-up (owner-required), формальный 4-state (M4). M3 closure не полон из-за C31 follow-up (и M4 formal).
 
 ## M4 — Formal closure (OPEN)
 
@@ -94,15 +93,15 @@ compare), 4-state; unbounded/FV-014/GSHARE и assumptions остаются — M
 - [x] Code coverage flow: **118/118 L2 PASS** (**62 BPU + 56 ISA**, fixed RTL, Verilator 5.055 provisional): BPU line 95.45 / branch 95.24 / expr 92.86 / toggle **50.16**; IFU 94.57/93.79/90.35/74.73; EXU 91.21/88.00/82.11/76.83; scope 93.39/91.99/87.12/64.99; vs C31-baseline **+1 line/+1 branch/+6 expr/+28 toggle**; `uncovered.txt` sha256 `abdb8455…`, `uncovered_toggle.txt` `7d5f6ef2…` — §4.6.3; [`code_coverage.md`](code_coverage.md); `/tmp/fixint_logs/codecov.log`
 - [ ] **CG-09 31/34** config-matrix merged (13/13 PASS, `failures=0`; 3 structural cross bin — proposed waivers, **не одобрены**; default-run 12/34) — §4.6.2, §5.3; `/tmp/fixint_logs/cg09.log`
 - [ ] **Code-coverage targets §5.3**: BPU toggle **50.16%** < 90%; IFU 74.73% toggle; EXU expr 82.11/toggle 76.83; scope expr 87.12/toggle 64.99 — **не met** — §4.6.3
-- [ ] **FSM/MC-DC не измерены**; **interim xsim 2023.2 (`--cc_type sbct`) flow не реализован/не прогнан**; owner 2026-12-21: FSM/MC-DC tool later (deferred, не waiver); покрытие добивается тестами — §4.6.3
-- [ ] **Waiver/exclusion-файл не утверждён**; кандидаты перечислены; owner 2026-12-21: отдельный пересмотренный/минимизированный список — §5.3, §4.6.3
+- [x] **Interim xsim 2023.2 (`--cc_type sbct`) code-coverage flow реализован и прогнан 2026-12-25** (`scr1/sim/run_xsim_codecov.sh`, `proposals/XSIM_COV.md`): default 77/77, `-a` 78/78; SCOPE statement 94.36 / branch 91.86 / condition 93.33 / toggle bits 6.35% (BPU 92.86/94.74/100/2.77; IFU 95.80/93.44/97.96/47.44; EXU 93.33/88.78/71.43/51.29); определения xsim отличаются от Verilator; §5.3 targets не met.
+- [ ] **FSM/MC-DC не измерены** (инструмент позже, deferred, не waiver); тесты на закрытие пробелов (toggle/condition/FSM/MC-DC) ещё не добавлены.
+- [ ] **Waiver/exclusion-файл не утверждён**; **отдельный пересмотренный список подготовлен 2026-12-25** (`proposals/WAIVERS_REVIEW.md`, `WAIVERS_LIST.md`, `REMAINING_117.md`: 0 устаревших; 118 keep / 11 reclassify / 9 drop→test; рекомендация 129 (−9) или 131; тесты T-1..T-4 не запускались; текущие 138/117 остаются не утверждены) — §5.3, §4.6.3
 - [x] **CFG-14** (4-state xsim) выполнен: `run_x4.sh` all-on **69/69**, X-монитор, 58 plain + 11 special (61 non-stress tests), `xfail=0`, SVA0; формальный 4-state open — §4.6.1, [`x4_xcheck.md`](x4_xcheck.md); **CFG-15** — 6 directed ×37
 - [ ] **P09 full** — out-of-scope (owner 2026-12-21; micro sweep в matrix) — §4.5
 
-**Итог M6: PARTIAL** (owner 2026-12-21: interim xsim; FSM/MC-DC tool позже — deferred; добить
-тесты; исключения пересмотреть/минимизировать). Fixed RTL: matrix 52/52 (62/62; CFG-13 30/30),
+**Итог M6: PARTIAL** (2026-12-25: xsim flow implemented/run; FSM/MC-DC tool позже — deferred; добить тесты; waiver review подготовлен, не утверждён). Fixed RTL: matrix 52/52 (62/62; CFG-13 30/30),
 CG-09 13/13 → 31/34, codecov 118/118 (provisional), X-sweep 69/69. Code-coverage targets не
-закрыты; waivers/exclusions не утверждены; xsim flow не прогнан.
+закрыты; waivers/exclusions не утверждены; xsim flow прогнан (77/77, `-a` 78/78), тесты на закрытие пробелов ещё не добавлялись.
 
 ## M7 — Release sign-off (OPEN)
 

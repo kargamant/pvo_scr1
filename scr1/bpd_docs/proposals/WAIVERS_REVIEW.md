@@ -115,7 +115,7 @@ baseline). **Статус:** обзор/предложение для lead+owner
   sweep в M6; D-01/OI-11 и D-02/OI-13 — Fixed/Closed; RAS flush на `fence.i` — требуется
   проверить (open); C31/OI-03 — доработка (open); waivers — отдельный пересмотренный/
   минимизированный список; код-покрытие — interim xsim, FSM/MC-DC deferred (не waiver)
-  ([`owner_decisions.md`](scr1/bpd_docs/owner_decisions.md), [`verification_report.md`](scr1/bpd_docs/verification_report.md)).
+  ([`owner_decisions.md`](../owner_decisions.md), [`verification_report.md`](../verification_report.md)).
 - **Источники:**
   - clean report: `/tmp/fixint_cov_work/report/xcrg_func_cov_report.txt`,
     `/tmp/fixint_cov_work/report/cov_summary.txt`, `/tmp/fixint_cov_work/tests.list`
@@ -527,31 +527,31 @@ Full-962 (с CG-10) — **88.93%** при CG-09 merged и `-a` (или 86.28% в
 
 ## 9. Ссылки на источники
 
-- [`scr1/bpd_docs/verification_report.md`](scr1/bpd_docs/verification_report.md) —
+- [`scr1/bpd_docs/verification_report.md`](../verification_report.md) —
   §4.2.1 (таблица CG/waivers), §4.2.2 SVA, §4.6.2 CG-09, §5.1 D-01/D-02, §5.3
   code coverage, §5.5 waivers.
-- [`scr1/tb/uvm/bp/docs/tb/bp_coverage.md`](scr1/tb/uvm/bp/docs/tb/bp_coverage.md) —
+- [`scr1/tb/uvm/bp/docs/tb/bp_coverage.md`](../../tb/uvm/bp/docs/tb/bp_coverage.md) —
   «Proposed waivers» (строки ~333–377), «Remaining» (~378–392), CG-09 config-matrix
   (~500–545), ограничения (~575–596).
-- [`scr1/tb/uvm/bp/bp_cov_pkg.sv`](scr1/tb/uvm/bp/bp_cov_pkg.sv) — CG-01..13,
+- [`scr1/tb/uvm/bp/bp_cov_pkg.sv`](../../tb/uvm/bp/bp_cov_pkg.sv) — CG-01..13,
   sampling (CG-04 stall/outcome: 865–879, 1085–1117; CG-13: 1060–1082; CG-07:
   1205–1225; CG-11: 602–609, 730–735).
-- [`scr1/bpd_docs/performance.md`](scr1/bpd_docs/performance.md) §5 (CG-10);
-  [`scr1/bpd_docs/config_matrix.md`](scr1/bpd_docs/config_matrix.md) §3.5/§3.6;
-  [`scr1/bpd_docs/owner_decisions.md`](scr1/bpd_docs/owner_decisions.md) (Q8/Q9/Q10,
-  2026-12-21); [`scr1/bpd_docs/verification_plan.md`](scr1/bpd_docs/verification_plan.md)
+- [`scr1/bpd_docs/performance.md`](../performance.md) §5 (CG-10);
+  [`scr1/bpd_docs/config_matrix.md`](../config_matrix.md) §3.5/§3.6;
+  [`scr1/bpd_docs/owner_decisions.md`](../owner_decisions.md) (Q8/Q9/Q10,
+  2026-12-21); [`scr1/bpd_docs/verification_plan.md`](../verification_plan.md)
   §CG-08/§12.1.
-- [`scr1/bpd_docs/proposals/FIXINT.md`](scr1/bpd_docs/proposals/FIXINT.md),
-  [`D02_FIX.md`](scr1/bpd_docs/proposals/D02_FIX.md) (60–61), [`SMC_FINDINGS.md`](scr1/bpd_docs/proposals/SMC_FINDINGS.md)
-  (41–50), [`COMBINED.md`](scr1/bpd_docs/proposals/COMBINED.md) (75), `RECOVERY*.md`.
-- RTL: [`scr1/src/core/pipeline/scr1_pipe_ifu.sv`](scr1/src/core/pipeline/scr1_pipe_ifu.sv)
+- [`scr1/bpd_docs/proposals/FIXINT.md`](FIXINT.md),
+  [`D02_FIX.md`](D02_FIX.md) (60–61), [`SMC_FINDINGS.md`](SMC_FINDINGS.md)
+  (41–50), [`COMBINED.md`](COMBINED.md) (75), `RECOVERY*.md`.
+- RTL: [`scr1/src/core/pipeline/scr1_pipe_ifu.sv`](../../src/core/pipeline/scr1_pipe_ifu.sv)
   (489, 657, 775–781, 899–915, 1032, 1067–1090, 1120–1150, 1246–1263, 1305–1313),
-  [`scr1_pipe_btb.sv`](scr1/src/core/pipeline/scr1_pipe_btb.sv) (50–100),
-  [`scr1_pipe_exu.sv`](scr1/src/core/pipeline/scr1_pipe_exu.sv) (829–850, 940–960),
-  [`scr1_pipe_ibtb.sv`](scr1/src/core/pipeline/scr1_pipe_ibtb.sv) (44–70),
-  [`scr1_pipe_ras.sv`](scr1/src/core/pipeline/scr1_pipe_ras.sv),
-  [`scr1_arch_description.svh`](scr1/src/includes/scr1_arch_description.svh) (70–85,
-  159–197, 217), [`link.ld`](scr1/sim/tests/common/link.ld) (24–27).
+  [`scr1_pipe_btb.sv`](../../src/core/pipeline/scr1_pipe_btb.sv) (50–100),
+  [`scr1_pipe_exu.sv`](../../src/core/pipeline/scr1_pipe_exu.sv) (829–850, 940–960),
+  [`scr1_pipe_ibtb.sv`](../../src/core/pipeline/scr1_pipe_ibtb.sv) (44–70),
+  [`scr1_pipe_ras.sv`](../../src/core/pipeline/scr1_pipe_ras.sv),
+  [`scr1_arch_description.svh`](../../src/includes/scr1_arch_description.svh) (70–85,
+  159–197, 217), [`link.ld`](../../sim/tests/common/link.ld) (24–27).
 - Clean report: `/tmp/fixint_cov_work/report/xcrg_func_cov_report.txt`,
   `/tmp/fixint_cov_work/report/cov_summary.txt`, `/tmp/fixint_cov_work/tests.list`;
   HTML: `/tmp/waiv_xcrg/html/grp*.html`.

@@ -41,15 +41,14 @@
 >
 > **Owner-required open items (2026-12-21):** **C31/OI-03 доработка** (векторный `mtvec`,
 > модель `mtime`, прочие входы IPIC, NMI/debug/WFI/late-reset с ожидающим IRQ,
-> детерминированность timing); **RAS flush на `fence.i`** — проверить; **формальные —
+> детерминированность timing); **RAS flush на `fence.i`** — **проверено 2026-12-25**: архитектурной ошибки нет (stale RAS prediction исправляется EXU по `ras_hit`; `ras_miss=2`; RTL не менялся; directed test `bpu_ras_fencei` — proposal; optional blanket flush не принят; [`proposals/RAS_CHECK.md`](proposals/RAS_CHECK.md)); **формальные —
 > сильнее** (штатные размеры, снять FV-016 limitation, 4-state); **backend** (синтез/timing/
 > area/power) — нужен; **waivers** — отдельный пересмотренный/минимизированный список
-> (138 proposed / 117 remaining не утверждены); **код-покрытие** — interim **xsim**
-> (`--cc_type sbct`), инструмент для FSM/MC-DC позже (deferred, не waiver), тесты добить;
+> **подготовлен** (`proposals/WAIVERS_REVIEW.md`, `WAIVERS_LIST.md`, `REMAINING_117.md`: 0 устаревших; 118 keep / 11 reclassify / 9 drop→test; рекомендация 129 (−9) или 131; **не утверждены**, текущие 138/117 остаются; тесты T-1..T-4 не запускались); **код-покрытие** — interim **xsim** (`--cc_type sbct`) **flow реализован и прогнан 2026-12-25** (default 77/77, `-a` 78/78; SCOPE 94.36/91.86/93.33/6.35% toggle bits; [`proposals/XSIM_COV.md`](proposals/XSIM_COV.md)); FSM/MC-DC не измеряются — инструмент позже (deferred, не waiver); тесты на закрытие пробелов ещё не добавлены;
 > TP-071/F-026 profile counters, P06/P07/P09 — out-of-scope; `bpsim` dropped (final).
 >
 > **Итог:** функциональные фиксы D-01/D-02 verified, M5 MET (in-scope); **M3 PARTIAL**
-> (C31 follow-up, RAS flush; formal 4-state — M4), **M2 OPEN**, **M4 OPEN**, **M6 PARTIAL**,
+> (C31 follow-up; RAS check completed; formal 4-state — M4), **M2 OPEN**, **M4 OPEN**, **M6 PARTIAL**,
 > **M7 OPEN**; final clean-tree release regression, review и sign-off не выполнялись.
 > Отчёт **не является sign-off**.
 
@@ -356,7 +355,7 @@ hits/fails по ID — [`assertions.md`](../tb/uvm/bp/docs/assertions.md).
 - **Мутации SVA:** 3 ручные мутации RTL в `/tmp` (BHT saturation, rvclo squash, BTB training
   scope) пойманы; скрипты не архивированы.
 
-### 4.3 M3 — core-level functional verification (PARTIAL: D-01/D-02 fixed/verified; C31 follow-up, RAS flush)
+### 4.3 M3 — core-level functional verification (PARTIAL: D-01/D-02 fixed/verified; C31 follow-up; RAS check completed)
 
 **Актуально (fixed RTL `b91cee9`+`f9eeb05`, 2026-12-25; [`proposals/FIXINT.md`](proposals/FIXINT.md)):**
 D-01/OI-11 и D-02/OI-13 **Fixed/Closed (verified)** (`7c15546`/`7781aa6`; RTL == `bpd@7781aa6`).
@@ -367,7 +366,9 @@ L1 130/0; core UVM **77/77** → 707/962/85.8847/138/117/85.80% (+0 бинов);
 78/78 → 710/962/86.0599/CG-10 44/136/114/86.17%. C31/OI-03 интегрирован/закрыт P2, **owner
 требует доработку** (векторный `mtvec`, модель `mtime`, прочие входы IPIC, NMI/debug/WFI/
 late-reset с pending IRQ, детерминированность timing) — **open follow-up**; **RAS flush на
-`fence.i`** — owner требует проверить (open). Ниже — историческая секция C31-baseline 58/72
+`fence.i`** — **проверено 2026-12-25** (`proposals/RAS_CHECK.md`): архитектурной ошибки нет,
+stale RAS prediction исправляется EXU (`ras_hit`, `ras_miss=2`), RTL не менялся; directed test
+`bpu_ras_fencei` (proposal); optional blanket flush не принят. Ниже — историческая секция C31-baseline 58/72
 (pre-fix, D-01/D-02 open):
 
 
@@ -403,10 +404,10 @@ X-check, X-монитор `xfail=0`, агрегаты §4.6.1; формальн�
 (baseline 58 тестов/72 прогона; §5.1). **B10/TP-063/F-026 интегрирован/verified** (baseline commit `8544964`; validation worktree `/home/toast/pvo_b10int` at `53720a1` historical; baseline: L1 9/9,
 capture/replay PASS, core 72/72 → 707/962/85.8847/138/117/+0 бинов, X 64/64; full package
 62/77 — `proposals/B10INT.md`); **TP-064 implemented/verified (RM-01 mutation controls); RM-02 offline (`bpsim`) dropped by user — scope note; TP-071/F-026 profile counters остаются open**,
-формальный 4-state X (FV-012), RAS flush — принятое
-ограничение A-05/OI-09 (`ras_flush=0`, wrong-path push/pop не откатываются; архитектурная
-корректность подтверждена, качество возвратов характеризуется; flush/restore — future
-release).
+формальный 4-state X (FV-012), RAS — A-05/OI-09 (`ras_flush=0`); **RAS check 2026-12-25:**
+`fence.i` RAS не сбрасывает, stale-вершина используется как предсказание, EXU сравнивает
+`ras_hit` и исправляет redirect; архитектурная корректность подтверждена (`proposals/RAS_CHECK.md`),
+flush/restore — future release (optional blanket flush tested, not adopted).
 **Подтверждённый дефект baseline D-01/OI-11 (триаж выполнен; см. §5.1):** полный
 6×58 I-side sweep даёт **345/348** — `bpu_overlap_rvi` падает на 3 из 6 imem-паттернов
 (`55555555`, `AAAAAAAA`, `00000000`), 57/58 тестов проходят все 6 (342/342); новые
@@ -750,7 +751,7 @@ design-owner fix/decision; §5.1). dmem sweep 6×58 = **348/348** (включа�
 ([`proposals/FIXINT.md`](proposals/FIXINT.md)). CO-01 owner sign-off **approved 2026-12-21**
 (plan Rev. 1.1 + CO-01 + RU copy); RTL fixes + contract changes approved **2026-12-22**;
 D-01/OI-11 и D-02/OI-13 **Fixed/Closed (verified)**; A-02/F18 recorded; OI-03 (C31) интегрирован/
-закрыт P2, **owner требует доработку**; OI-09 (RAS flush) — **owner требует проверить**;
+закрыт P2, **owner требует доработку**; OI-09 (RAS flush) — **проверено 2026-12-25:** архитектурной ошибки нет (stale RAS mispredict исправляется EXU; RTL не менялся; test proposal);
 exit criteria §7.2 не выполнены (M2/M4/M6 открыты; M3 follow-up; backend не выполнялся);
 **sign-off не рекомендуется** до §7.4.
 
@@ -989,7 +990,10 @@ pipe_top), `scr1/bpd_docs/proposals/d02fix.patch` (RTL + формальные ha
   IFU комбинационно сбрасывает очередь/`entered_high`/steer, `imem_addr_next=inc_pc`; следующий
   цикл fetch читает уже пустой `valid_q` → stale target не срабатывает. Flush имеет приоритет
   над записью BTB. IFU-очередь/steer FIFO не перепроектировались; I-BTB/RAS на `fence.i` не
-  сбрасываются (I-BTB target проверяется в EXU, RAS не входит в D-02). SMC без `fence.i` —
+  сбрасываются (I-BTB target проверяется в EXU, RAS не входит в D-02). **RAS check 2026-12-25:**
+  stale RAS prediction после `fence.i` исправляется EXU (`ras_hit`, `ras_miss=2`; L2/core 0 mismatches);
+  I-BTB не флашится, но `ibtb_predict_vd` гейтится `ibtb_is_ind`; CG-13 2 бина достижимы SMC+fence.i
+  (см. `proposals/WAIVERS_REVIEW.md`). SMC без `fence.i` —
   вне контракта. **Вариант B (EXU target compare) не реализовывался:** FV-016/BPU-A-025
   limitation для corrupt/non-SMC BTB target остаётся открытой; фикс A закрывает только
   архитектурно легальный путь SMC+`fence.i`.
@@ -1326,6 +1330,20 @@ trace v1 не наблюдается). **TP-064 implemented/verified (RM-01 muta
 - **CFG-12** performance limitation — waiver candidate, не одобрен.
 - **A-05/OI-09** (RAS flush) — принятое ограничение, зафиксировано планом; RTL не меняется.
 - **F18/A-02/OI-02** — записано, конфигурация исключена.
+
+#### Interim xsim code coverage (2026-12-25)
+
+`scr1/sim/run_xsim_codecov.sh` + `xsim_codecov_report.py`; durable [`proposals/XSIM_COV.md`](proposals/XSIM_COV.md).
+Vivado xsim 2023.2 `--cc_type sbct`: default **77/77 PASS**, `-a` **78/78 PASS**; xsim SCOPE
+(statement/branch/condition/toggle bits) = **94.36 / 91.86 / 93.33 / 6.35%** (BPU
+92.86/94.74/100/2.77; IFU 95.80/93.44/97.96/47.44; EXU 93.33/88.78/71.43/51.29; RTL 32 файла
+66.52/55.86/45.20/14.07). Определения xsim отличаются от Verilator (toggle включает биты
+массивов; condition — не MC/DC; `scr1_pipe_ras.sv` xsim-условия не инструментирует), поэтому
+числа хранятся раздельно; **§5.3 targets не met**; **FSM/MC-DC не измеряются** (инструмент
+позже, deferred, не waiver); тесты на закрытие пробелов ещё не добавлялись; Verilator 118/118 —
+отдельные provisional числа. Waiver review — [`proposals/WAIVERS_REVIEW.md`](proposals/WAIVERS_REVIEW.md)
+(138: 118 keep/11 reclassify/9 drop→test; recommended 129/131; **не утверждено**; 138/117
+остаются; tests T-1..T-4 pending).
 
 ### 5.4 Known limitations и открытые пункты
 

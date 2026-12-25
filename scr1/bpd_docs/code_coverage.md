@@ -1,5 +1,19 @@
 # M6: Code Coverage (Verilator 5.055)
 
+> **Interim xsim 2023.2 code coverage (2026-12-25):** flow implemented and executed:
+> `scr1/sim/run_xsim_codecov.sh` + `xsim_codecov_report.py` (`xelab --cc_type sbct`; `xcrg`
+> merge/report); durable [`proposals/XSIM_COV.md`](proposals/XSIM_COV.md). Default **77/77 PASS**,
+> `-a` **78/78 PASS**. xsim SCOPE (BPU+IFU+EXU) **statement 94.36% / branch 91.86% / condition
+> 93.33% / toggle bits 6.35%** (xcrg per-file avg 34.29%); BPU 92.86/94.74/100/2.77; IFU
+> 95.80/93.44/97.96/47.44; EXU 93.33/88.78/71.43/51.29; RTL 32 files 66.52/55.86/45.20/14.07.
+> xsim definitions differ from Verilator (toggle includes array bits; condition ≠ MC/DC;
+> `scr1_pipe_ras.sv` conditions not instrumented); keep both sets separately. **FSM/MC-DC not
+> measured** (tool later, deferred, not waived); §5.3 targets not met; coverage-closing tests
+> not yet added; Verilator numbers below remain **provisional** (separate definition/flow).
+> Waiver review: [`proposals/WAIVERS_REVIEW.md`](proposals/WAIVERS_REVIEW.md) (138: 118 keep /
+> 11 reclassify / 9 drop→test; recommended 129/131; **not approved**; tests T-1..T-4 pending).
+
+
 > **Fixed-RTL baseline `f9eeb05` (current, 2026-12-24):** the baseline is now the **fixed RTL**
 > (`bpd` `7c15546` D-01/OI-11 + `7781aa6` D-02/OI-13, merged by `b91cee9`; verification
 > collateral in `f9eeb05`). Clean coverage re-run: **118/118 L2 PASS** (62 BPU + 56 ISA);
