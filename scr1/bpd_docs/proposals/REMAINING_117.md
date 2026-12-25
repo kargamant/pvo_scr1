@@ -192,16 +192,17 @@ CG-09 19) — не тестовые пробелы, а scope/конфигура�
 
 | ID | Тест/прогон | Закрывает | Ожидаемый эффект | Статус |
 |---|---|---|---|---|
-| T-1 | `bpu_smc_ibtb_other` (новый directed): обучить IBTB косвенным `jalr` в X; `sw` прямой taken jump/branch в X + `fence.i`; выполнить X | CG-13 `other×hit`, `hit×btb_wins` (2) | 2 бина; −2 waiver | **требует теста/запуска**; зависит от решения «флашить ли IBTB на fence.i» |
-| T-2 | Config BHT16/BTB256 + directed alias-тест (сайты с общим BHT-индексом, но разными BTB-индексами) | CG-07 `n2×n1`, `n3_4×n1/n2`, `n5plus×n1/n2/n3` (6) | 6 бинов; −6 waiver | **требует сборки/теста**; config-scoped |
-| T-3 | Custom no-crt тест: первая инструкция на reset vector `0x200` — `call`; `+MID_RESET_AT_CYCLE` в окно между head-consume и retire | CG-11 `early×trained` (1) | 1 бин; −1 waiver | **требует тест-инфраструктуры/запуска** |
-| T-4 | Directed `imem×yes`: длинная EXU-операция (DIV/load+`+DMEM_STALL`) удерживает очередь до `q_ocpd_h=8`, затем redirect + `+IMEM_STALL` | CG-08 `imem×yes` (1) | 1 бин remaining | **требует теста/запуска** |
+| T-1 | `bpu_smc_ibtb_other` (новый directed): обучить IBTB косвенным `jalr` в X; `sw` прямой taken jump/branch в X + `fence.i`; выполнить X | CG-13 `other×hit`, `hit×btb_wins` (2) | 2 бина; −2 waiver | **2026-12-25: реализован/провалидирован (`WTESTS.md`, тест PASS; closes 2 bins, 64-test run 709/962); в baseline не интегрирован**; зависит от решения «флашить ли IBTB на fence.i» (тест или flush) |
+| T-2 | Config BHT16/BTB256 + directed alias-тест (сайты с общим BHT-индексом, но разными BTB-индексами) | CG-07 `n2×n1`, `n3_4×n1/n2`, `n5plus×n1/n2/n3` (6) | 6 бинов; −6 waiver | **план (config-scoped); не реализован** (2026-12-25) |
+| T-3 | Custom no-crt тест: первая инструкция на reset vector `0x200` — `call`; `+MID_RESET_AT_CYCLE` в окно между head-consume и retire | CG-11 `early×trained` (1) | 1 бин; −1 waiver | **2026-12-25: тест `bpu_ras_early_trained` PASS, но бин недостижим** (reset/model edge timing; W-33 waiver с исправленным rationale; в baseline не интегрирован) |
+| T-4 | Directed `imem×yes`: длинная EXU-операция (DIV/load+`+DMEM_STALL`) удерживает очередь до `q_ocpd_h=8`, затем redirect + `+IMEM_STALL` | CG-08 `imem×yes` (1) | 1 бин remaining | **2026-12-25: структурно недостижим** (`imem_wait`→`~ack`, `ack=~req_fifo_full`; q=8 redirect пуст → ack=1; `imem_wait=1`→q≤7; N-3 waiver rationale) |
 | T-5 | `-a` (`wl_stress`) в default-регламенте | CG-10 `cp_workload.stress`, `stress×lt_m10`, `stress×<mpki>` (3) | +3 бина, 710/962, 44/136, 86.0599, remaining 114 | готовый прогон, не перезапускался в clean 77 (логи `/tmp/fixint_cov_work_a` — historical/ожидаемо) |
 | T-6 | Ничего (CG-09 merged) | CG-09 default-run 19 | 31/34 merged | уже выполнено (13 сборок) |
 
-> T-1..T-4 **не выполнялись** в этой работе (RTL/тесты не менялись, новых тестов не
-> добавляли). Числа эффекта — ожидаемые при успешном прохождении; до запуска
-> помечены «требует проверки/запуска». T-5 — уже существующий опциональный прогон.
+> **Обновление 2026-12-25:** T-1 реализован/провалидирован в изоляции (2 бина; 709/962 на
+> 64-test run), T-3 тест реализован, но бин `early×trained` недостижим, T-4 структурно
+> недостижим, T-2 — план; в baseline не интегрированы (baseline 62/77, 707/962, 138/117);
+> подробности — Addendum и `WTESTS.md`. T-5 — уже существующий опциональный прогон.
 
 
 ---

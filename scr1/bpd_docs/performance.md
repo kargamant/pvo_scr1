@@ -337,9 +337,10 @@ self-check'и PASS. Числа подтверждены строкой CFG-01 cl
 на fixed RTL — **62 теста** / **77 прогонов**, L2 **62/62 PASS**; dmem **372/372** (6×62), imem
 **372/372** (6×62; D-01 fixed); ISA **56/56**; core **77/77** → 707/962/85.8847/138/117/85.80%
 (`-a` 78/78 → 710/962/86.0599/CG-10 44/136/114/86.17%); X-sweep 69/69; formal bounded PASSED;
-config matrix 52/52; codecov 118/118 (provisional). M5 — **MET (in-scope)**; backend и
-owner-required пункты (C31 follow-up, RAS flush, stronger formal, xsim/FSM-MC-DC coverage,
-waivers list) остаются открытыми и не входят в M5.
+config matrix 52/52; codecov 118/118 (provisional). M5 — **MET (in-scope)**; backend:
+FPGA core-cluster измерен 2026-12-25 (`proposals/BACKEND.md`), ASIC sign-off open; owner-required
+open items (C31 follow-up, stronger formal, coverage-closing tests/FSM-MC-DC, waivers approval;
+RAS check и xsim flow выполнены 2026-12-25) остаются открытыми и не входят в M5.
 
 CG-10 подключается штатными плюсаргами и сэмплирует `cg_perf` на каждом workload
 (7/136 бинов на прогон; merged 41/136 в default 77-прогоне, `-a` 44/136, off-union 59/136

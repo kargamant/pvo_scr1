@@ -35,7 +35,9 @@ baseline). **Статус:** обзор/предложение для lead+owner
    - **9** — drop→test: 2 — CG-13 (`other×hit`, `hit×btb_wins`, достижимы легальным
      SMC+fence.i, т.к. IBTB не флашится), 6 — CG-07 `x_bht_n_btb_n` (config-scoped,
      достижимы при BHT<BTB), 1 — CG-11 `early×trained` (RAS push до retire; нужен
-     no-crt тест) — последние 7 помечены как «требует сборки/теста/запуска».
+     no-crt тест) — последние 7 помечены как «требует сборки/теста/запуска» (обновление
+     2026-12-25: T-1 реализован/провалидирован, closes 2 bins; T-3 тест PASS, бин недостижим;
+     T-4 структурно недостижим; T-2 — план; см. Addendum 2026-12-25 и `WTESTS.md`).
 3. **Минимизированный список (рекомендация):** **129 исключений** (118 keep + 11
    reclassify) вместо 138 (**−9**), из них 131 — если добавить 2 структурных кандидата
    из remaining (`rvc×p1×rviun_straddle`, `steer_misfetch×halfword`). Если CG-07 и
@@ -263,8 +265,11 @@ baseline). **Статус:** обзор/предложение для lead+owner
   наблюдалось. Кастомный no-crt тест (первая инструкция на reset vector `0x200` —
   `call`) + `+MID_RESET_AT_CYCLE` в окне между head-consume и retire даст
   `state_before=trained` при `n_instret=0` (`bp_cov_pkg.sv:602-609, 730-735`).
-  **Вердикт:** **drop→test** (T-3, требует тест-инфраструктуры/запуска) или
-  reclassify как harness/crt0-scoped с исправленным обоснованием.
+  **Вердикт:** **drop→test** (T-3) или reclassify как harness/crt0-scoped с исправленным
+  обоснованием. **2026-12-25:** тест `bpu_ras_early_trained` реализован и PASS, но бин
+  `early×trained` недостижим (reset hook только posedge; модель RAS обновляется после
+  posedge+1ns; N≤10→early×clean, N≥11→mid×trained) → оставить W-33 waiver с исправленным
+  rationale; см. Addendum 2026-12-25 и `WTESTS.md`.
 - **W-34 `late×clean` (1) — reclassify (SIM_EXIT/harness-scoped), keep as exclusion; обоснование усилено.** `late` требует `prog_done`
   (retire PC `0xF8`). `link.ld:24-27`: по `0xF8` — `LONG(0x6F)` = `JAL x0,0` (self-loop),
   reset vector = `0x200` (`arch_description.svh:217`). Чтобы попасть на `0xF8` из
@@ -465,8 +470,11 @@ total 826 = 707−41 + (31−12) = 826; covered 685; waivers 138; remaining 3
 M2 (CG-01..09,11..13) выходит на **100% adjusted** (695/695) при **131** исключении;
 без новых waiver (N-1/N-2 остаются remaining) — **99.71%** при **129** исключениях.
 Full-962 (с CG-10) — **88.93%** при CG-09 merged и `-a` (или 86.28% в default-run
-77). Все эти числа — **ожидаемые**; S2 требует тестов T-1..T-4 (см. Addendum 2026-12-25 (WTESTS): T-1 implemented/validated closes 2 bins; T-3/T-4 non-reachable — T-1/T-3/T-4 —
-новые, T-2 — config), которые **не запускались**.
+77). Все эти числа — **ожидаемые**; S2 требует тестов T-1..T-4; фактически 2026-12-25 реализованы и
+провалидированы в изоляции T-1 (closes 2 bins, 709/962 на 64-test run) и T-3 (тест PASS,
+бин `early×trained` недостижим); T-4 структурно недостижим; T-2 — план/config-scoped (см.
+Addendum 2026-12-25 (WTESTS)); в baseline не интегрированы (baseline 62/77, 707/962,
+138/117).
 
 ---
 
@@ -474,10 +482,10 @@ Full-962 (с CG-10) — **88.93%** при CG-09 merged и `-a` (или 86.28% в
 
 | ID | Действие | Закрывает | Эффект | Статус |
 |---|---|---|---|---|
-| T-1 | `bpu_smc_ibtb_other`: train IBTB (indirect `jalr` at X) → patch X to direct taken jump/branch + `fence.i` → execute X | CG-13 `other×hit`, `hit×btb_wins` (2) | −2 waiver, +2 covered | **требует теста/запуска**; зависит от решения «флашить ли IBTB на fence.i» |
-| T-2 | CFG BHT16/BTB256 + directed alias-тест (сайты с общим BHT-индексом и разными BTB-индексами) | CG-07 `n2×n1`, `n3_4×{n1,n2}`, `n5plus×{n1,n2,n3}` (6) | −6 waiver, +6 covered | **требует сборки/теста/запуска**; fallback keep/reclassify |
-| T-3 | no-crt тест: первая инструкция на `0x200` — `call`; `+MID_RESET_AT_CYCLE` в окно head-consume→retire | CG-11 `early×trained` (1) | −1 waiver, +1 covered | **требует тест-инфраструктуры/запуска** |
-| T-4 | directed `imem×yes`: long EXU op (DIV/load+`+DMEM_STALL`) держит q=8 до redirect + `+IMEM_STALL` | CG-08 `imem×yes` (1) | +1 covered, remaining→0 | **требует теста/запуска** |
+| T-1 | `bpu_smc_ibtb_other`: train IBTB (indirect `jalr` at X) → patch X to direct taken jump/branch + `fence.i` → execute X | CG-13 `other×hit`, `hit×btb_wins` (2) | −2 waiver, +2 covered | **2026-12-25: реализован/провалидирован (`WTESTS.md`; closes 2 bins, 64-test run 709/962); в baseline не интегрирован**; зависит от решения «флашить ли IBTB на fence.i» (тест или flush) |
+| T-2 | CFG BHT16/BTB256 + directed alias-тест (сайты с общим BHT-индексом и разными BTB-индексами) | CG-07 `n2×n1`, `n3_4×{n1,n2}`, `n5plus×{n1,n2,n3}` (6) | −6 waiver, +6 covered | **план (config-scoped); не реализован** (2026-12-25); fallback keep/reclassify |
+| T-3 | no-crt тест: первая инструкция на `0x200` — `call`; `+MID_RESET_AT_CYCLE` в окно head-consume→retire | CG-11 `early×trained` (1) | −1 waiver, +1 covered | **2026-12-25: тест `bpu_ras_early_trained` PASS, но бин недостижим** (reset/model edge timing; W-33 waiver с исправленным rationale; не интегрирован) |
+| T-4 | directed `imem×yes`: long EXU op (DIV/load+`+DMEM_STALL`) держит q=8 до redirect + `+IMEM_STALL` | CG-08 `imem×yes` (1) | +1 covered, remaining→0 | **2026-12-25: структурно недостижим** (`imem_wait`→`~ack`, `ack=~req_fifo_full`; q=8 redirect → FIFO пуст → ack=1; `imem_wait=1`→q≤7; N-3 waiver rationale) |
 | T-5 | включить `-a` (`wl_stress`) в default-регламент | CG-10 stress (3) | +3 covered, 710/962, 44/136 | существующий прогон; в clean 77 не перезапускался |
 | — | CG-09: использовать merged 31/34 для M2 | 19 remaining default-run | 31/31=100% | уже выполнено (13 сборок) |
 | — | N-1/N-2: reclassify remaining→waiver | CG-04 `rvc×p1×rviun_straddle`, CG-06 `steer_misfetch×halfword` | 2 бина в excluded; M2 +0.3% (99.57→99.85/100) | решение lead/owner; запуск не нужен |
