@@ -47,7 +47,7 @@
 > **подготовлен** (`proposals/WAIVERS_REVIEW.md`, `WAIVERS_LIST.md`, `REMAINING_117.md`: 0 устаревших; 118 keep / 11 reclassify / 9 drop→test; рекомендация 129 (−9) или 131; **не утверждены**, текущие 138/117 остаются; тесты T-1..T-4 не запускались); **код-покрытие** — interim **xsim** (`--cc_type sbct`) **flow реализован и прогнан 2026-12-25** (default 77/77, `-a` 78/78; SCOPE 94.36/91.86/93.33/6.35% toggle bits; [`proposals/XSIM_COV.md`](proposals/XSIM_COV.md)); FSM/MC-DC не измеряются — инструмент позже (deferred, не waiver); тесты на закрытие пробелов ещё не добавлены;
 > TP-071/F-026 profile counters, P06/P07/P09 — out-of-scope; `bpsim` dropped (final).
 >
-> **2026-12-25 round-25 proposals (not in baseline):** C31 follow-up tests+models validated in isolation (`proposals/C31F.md`; 67/67 L2, 56/56 ISA, core 17/17; baseline remains 62/77); waiver-closure T-1 closes 2 CG-13 bins on 64-test run (709/962, 86.1011; `proposals/WTESTS.md`; if integrated waivers 138→136); T-3/T-4 non-reachable rationales (W-33/N-3); backend FPGA measurements fixed vs pre-fix (`proposals/BACKEND.md`: LUT 13824 vs 14060, FF 7738 vs 7756, WNS +2.578 vs +1.664 ns @30 MHz, power 0.126 vs 0.128 W vectorless; FPGA core-cluster only, not ASIC).
+> **2026-12-25 round-25 proposals (not in baseline):** C31 follow-up tests+models validated in isolation (`proposals/C31F.md`; 67/67 L2, 56/56 ISA, core 17/17; baseline remains 62/77); waiver-closure T-1 closes 2 CG-13 bins on 64-test run (709/962, 86.1011; `proposals/WTESTS.md`; if T-1 integrated waivers 138→136, +N-3 →137; T-3 kept/removed → 64/80 or 63/78); T-3/T-4 non-reachable rationales (W-33/N-3); backend FPGA measurements fixed vs pre-fix (`proposals/BACKEND.md`: LUT 13824 vs 14060, FF 7738 vs 7756, WNS +2.578 vs +1.664 ns @30 MHz, power 0.126 vs 0.128 W vectorless; FPGA core-cluster only, not ASIC).
 >
 > **Итог:** функциональные фиксы D-01/D-02 verified, M5 MET (in-scope); **M3 PARTIAL**
 > (C31 follow-up; RAS check completed; formal 4-state — M4), **M2 OPEN**, **M4 OPEN**, **M6 PARTIAL**,
@@ -98,7 +98,7 @@ partial micro sweep); CFG-12 queue-2 waiver pending; CG-10 41/136 в default 77-
 (toggle BPU 50.16, IFU 74.73, EXU 76.83, scope 64.99); Verilator numbers **provisional** до
 xsim interim flow (`--cc_type sbct`); FSM/MC-DC deferred (инструмент позже, не waiver);
 нужны тесты на закрытие покрытия и отдельный пересмотренный список исключений.
-(6) **M7 OPEN:** **backend** (синтез/timing/area/power) — **не выполнялся** (owner-required);
+(6) **M7 OPEN:** **backend** — **FPGA core-cluster измерен 2026-12-25 (`proposals/BACKEND.md`: LUT 13824 vs 14060, WNS +2.578 vs +1.664 ns @30MHz, power 0.126 vs 0.128 W vectorless; durable Vivado/Yosys логи)**; **ASIC sign-off открыт** (нет PDK/OpenSTA/SAIF/power-инструментов) (owner-required);
 финальная clean-tree регрессия на release commit, review и sign-off владельцем — pending;
 документы — заbaseline-ить на release-хеше.
 
@@ -121,7 +121,7 @@ predictor harness на реальном IFU/EXU; функции, матрица 
 **Уровни:** L1 (`tb/uvm/bp`), L2 lock-step (`sim/bpu_l2`) + core UVM (`tb/uvm/core`), L3 SVA,
 L4 formal, L5 performance, L6 config.
 
-**Out of scope:** кремний/плата; CoreMark и Embench (A-10/OI-01; P06/P07/P09 out-of-scope, P09 partial micro sweep); `SCR1_NO_DEC_STAGE`/F18 (A-02/OI-02, CFG-16); gshare (A-09); полная формальная проверка RV32IMC; TP-071/F-026 optional profile counters (owner 2026-12-21 — out of scope). **Synthesis/STA/area/power:** **owner 2026-12-21 — backend required for sign-off, not performed yet (open M7 item)**. **C31/OI-03** интегрирован в baseline (P2, closed; `bpu_irq_soft/ext/timer` в текущем 62/77-наборе; **owner 2026-12-21 requires follow-up — open**; IPIC/timing caveat — §5.1); **B10 trace replay** — интегрирован/verified (P2; fixed-RTL clean: L1 9/9, replay 622 цикла, core 77/77, X 69/69, +0 бинов; history `8544964`/58-72); TP-063 implemented; **TP-064 implemented/verified (RM-01 mutation controls)**; **RM-02 offline (`bpsim`) dropped by user — final, not claimed**.
+**Out of scope:** кремний/плата; CoreMark и Embench (A-10/OI-01; P06/P07/P09 out-of-scope, P09 partial micro sweep); `SCR1_NO_DEC_STAGE`/F18 (A-02/OI-02, CFG-16); gshare (A-09); полная формальная проверка RV32IMC; TP-071/F-026 optional profile counters (owner 2026-12-21 — out of scope). **Synthesis/STA/area/power:** **owner 2026-12-21 — backend required; 2026-12-25 выполнены FPGA-измерения (Vivado 2023.2 post-route, `scr1_top_axi`, Nexys4DDR `xc7a100t`, 30 MHz, core-cluster OOC; fixed vs pre-fix; `proposals/BACKEND.md`); ASIC PDK/OpenSTA/SAIF отсутствуют — ASIC sign-off открыт (M7)**. **C31/OI-03** интегрирован в baseline (P2, closed; `bpu_irq_soft/ext/timer` в текущем 62/77-наборе; **owner 2026-12-21 requires follow-up — open**; IPIC/timing caveat — §5.1); **B10 trace replay** — интегрирован/verified (P2; fixed-RTL clean: L1 9/9, replay 622 цикла, core 77/77, X 69/69, +0 бинов; history `8544964`/58-72); TP-063 implemented; **TP-064 implemented/verified (RM-01 mutation controls)**; **RM-02 offline (`bpsim`) dropped by user — final, not claimed**.
 
 ### 2.2 Baseline and hygiene
 
@@ -754,7 +754,7 @@ design-owner fix/decision; §5.1). dmem sweep 6×58 = **348/348** (включа�
 (plan Rev. 1.1 + CO-01 + RU copy); RTL fixes + contract changes approved **2026-12-22**;
 D-01/OI-11 и D-02/OI-13 **Fixed/Closed (verified)**; A-02/F18 recorded; OI-03 (C31) интегрирован/
 закрыт P2, **owner требует доработку**; OI-09 (RAS flush) — **проверено 2026-12-25:** архитектурной ошибки нет (stale RAS mispredict исправляется EXU; RTL не менялся; test proposal);
-exit criteria §7.2 не выполнены (M2/M4/M6 открыты; M3 follow-up; backend не выполнялся);
+exit criteria §7.2 не выполнены (M2/M4/M6 открыты; M3 follow-up; backend FPGA measured 2026-12-25 (`proposals/BACKEND.md`), ASIC sign-off открыт);
 **sign-off не рекомендуется** до §7.4.
 
 
@@ -1488,7 +1488,7 @@ Vivado xsim 2023.2 `--cc_type sbct`: default **77/77 PASS**, `-a` **78/78 PASS**
 
 > **Sign-off recommendation: DO NOT SIGN OFF yet.** D-01/D-02 fixed/verified and the clean
 > regression on `f9eeb05` passes, but §12.2 is not satisfied: **M2, M4, M6, M7 открыты**,
-> **M3 PARTIAL** (C31 follow-up; RAS check completed 2026-12-25), **backend не выполнялся**. Требуется §7.4.
+> **M3 PARTIAL** (C31 follow-up; RAS check completed 2026-12-25), **backend FPGA core-cluster измерен 2026-12-25 (`proposals/BACKEND.md`); ASIC sign-off открыт**. Требуется §7.4.
 
 ### 7.4 Условия для закрытия
 
@@ -1605,7 +1605,7 @@ cd scr1/bpd_docs/formal && ./run_formal.sh
 # M5 microbenchmark cycle row (fixed RTL): CFG-01 row in run_cfg output; full run_perf.sh for §4
 ```
 
-**Ограничения инструментов.** xsim 2023.2: `cover property` не исполняется (XSIM 43-4127) → процедурные счётчики; `--relax` для baseline IFU; `IMEM_STALL` работает после TB `imem_hready` fix (`tb/uvm/core/scr1_memory_tb_ahb.sv`); UVM core scoreboard — legacy ISS; **owner interim для code coverage — xsim 2023.2 `--cc_type sbct` (flow implemented/run 2026-12-25: 77/77, `-a` 78/78; SCOPE 94.36/91.86/93.33/6.35%)**. Verilator 5.055: 2-state; `--coverage-fsm` — Internal Error (`toUQuad with 4-state 1'bx`, `scr1_memory_tb_ahb.sv:55`); AHB TB всегда `HRESP=OKAY`; codecoverage Verilator — provisional, не xsim `-cc`/MC/DC. Yosys 0.71/z3 5.4.1: 2-state; unit-scope `SCR1_RAS_DEPTH`; нет `sby`/других SMT; `->` в immediate assert не поддержан (`!A || B`); default sizes — timeout. Прочее: `bpu_stress` в core UVM требует `TEST_TIMEOUT_NS=4000000` (проходит с `-a`; default без stress); offline `bpsim` dropped by user (out of scope), Embench/CoreMark не запускались; gshare выключен; backend (synthesis/STA/area/power) не выполнялся.
+**Ограничения инструментов.** xsim 2023.2: `cover property` не исполняется (XSIM 43-4127) → процедурные счётчики; `--relax` для baseline IFU; `IMEM_STALL` работает после TB `imem_hready` fix (`tb/uvm/core/scr1_memory_tb_ahb.sv`); UVM core scoreboard — legacy ISS; **owner interim для code coverage — xsim 2023.2 `--cc_type sbct` (flow implemented/run 2026-12-25: 77/77, `-a` 78/78; SCOPE 94.36/91.86/93.33/6.35%)**. Verilator 5.055: 2-state; `--coverage-fsm` — Internal Error (`toUQuad with 4-state 1'bx`, `scr1_memory_tb_ahb.sv:55`); AHB TB всегда `HRESP=OKAY`; codecoverage Verilator — provisional, не xsim `-cc`/MC/DC. Yosys 0.71/z3 5.4.1: 2-state; unit-scope `SCR1_RAS_DEPTH`; нет `sby`/других SMT; `->` в immediate assert не поддержан (`!A || B`); default sizes — timeout. Прочее: `bpu_stress` в core UVM требует `TEST_TIMEOUT_NS=4000000` (проходит с `-a`; default без stress); offline `bpsim` dropped by user (out of scope), Embench/CoreMark не запускались; gshare выключен; backend FPGA core-cluster измерен 2026-12-25 (`proposals/BACKEND.md`); ASIC sign-off открыт (нет PDK/OpenSTA/SAIF).
 
 ---
 
@@ -1637,6 +1637,6 @@ out-of-scope. Он **не является sign-off** и не может исп�
 пересмотренный/минимизированный список требуется); **M3 PARTIAL** (C31 follow-up — векторный
 `mtvec`, `mtime`, IPIC inputs, NMI/debug/WFI/late-reset, deterministic timing; RAS check выполнен 2026-12-25 — архитектурной ошибки нет); **M4 OPEN** (owner требует сильнее: default sizes, снять FV-016
 limitation/EXU target compare, 4-state FV-012, FV-014 unbounded, assumptions); **M6 PARTIAL**
-(codecov targets §5.3 не met; FSM/MC-DC не измерены; interim xsim flow прогнан 2026-12-25: 77/77, `-a` 78/78; тесты на закрытие ещё не добавлены; исключения не утверждены, review 138→118/11/9 подготовлен); **M7 OPEN** (backend — синтез/STA/area/power — не выполнялся; финальная clean-tree
+(codecov targets §5.3 не met; FSM/MC-DC не измерены; interim xsim flow прогнан 2026-12-25: 77/77, `-a` 78/78; тесты на закрытие ещё не добавлены; исключения не утверждены, review 138→118/11/9 подготовлен); **M7 OPEN** (backend — FPGA core-cluster измерен 2026-12-25 (`proposals/BACKEND.md`); ASIC-синтез/STA/power с целевой PDK не выполнялся; финальная clean-tree
 регрессия на release commit, review и sign-off владельцем не выполнялись). Sign-off
 рекомендуется **отложить** до выполнения §7.4 (b)–(g) ((a) выполнено 2026-12-21).

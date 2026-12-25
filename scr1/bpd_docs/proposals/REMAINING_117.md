@@ -212,7 +212,7 @@ CG-09 19) — не тестовые пробелы, а scope/конфигура�
   train IBTB indirect→patch direct `jal`; raw IBTB hit=1, class=other, prio=btb_wins,
   `ibtb_predict_vd=0` (architecturally direct JAL). CG-13 `other×hit` and `hit×btb_wins`
   covered: 64-test run **709/962 = 73.70%**, Score **86.1011**, L2 64/64, core 80/80.
-  If integrated, **proposed waivers 138→136** (W-35/W-37 drop→test, bins covered); baseline
+  If T-1 integrated, **proposed waivers 138→136** (W-35/W-37 drop→test, bins covered); +N-3 → **137**; T-3 kept/removed → 64/80 or 63/78; baseline
   currently remains 62/77, 707/962, 138/117.
 - **T-3 `bpu_ras_early_trained`**: test PASS, but `early×trained` not reachable — reset hook
   asserts only on posedge while RAS model updates after posedge+1ns; N≤10→`early×clean`,

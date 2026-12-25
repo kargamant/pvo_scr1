@@ -154,3 +154,12 @@
 - `git diff --stat`: см. `/tmp/wtests_diffstat.txt` (5 files changed).
 - Логи/БД: `/tmp/wtests_build_*.log`, `/tmp/wtests_l2_*.log`, `/tmp/wtests_core_*.log`, `/tmp/wtests_cov_t1/`, `/tmp/wtests_cov_t3/`, `/tmp/wtests_cov_t4/`, `/tmp/wtests_cov_full.log`, `/tmp/wtests_t3_sw/`, `/tmp/wtests_t4/`, `/tmp/wtests_t4_dbg_*.log`, `/tmp/wtests_t3_dbg_N*.log`, `/tmp/wtests_dbg/` (отладочный instrumentation вне worktree).
 - **Коммитов/push нет; `git reset` после `git add -N` выполнен.**
+
+
+---
+
+**Arithmetic note (2026-12-25).** «Waivers 138→136» applies to T-1 only (W-35/W-37
+drop→test, 2 bins covered). If N-3 (`imem×yes`) is adopted as a waiver as recommended, the
+proposed count becomes **137**; T-3 (`early×trained`, W-33) stays waiver. Integrating T-1+T-3
+gives **64 tests / 80 runs**; dropping T-3 gives **63 tests / 78 runs**; baseline remains
+62 tests / 77 runs, 707/962, 138 proposed/117 remaining until owner approves integration.

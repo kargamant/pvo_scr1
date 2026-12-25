@@ -197,7 +197,7 @@
   `ibtb_predict_vd=0`) — **закрывает 2 бина CG-13** (`other×hit`, `hit×btb_wins`): на
   64-тестовом прогоне **709/962 = 73.70%**, Score **86.1011**, L2 **64/64**, core **80/80**
   (60 plain + 14 special + 6 bench), X4 новых PASS. Если интегрировать T-1, **proposed
-  waivers 138→136** (бины покрыты); baseline сейчас — 62/77, 707/962, 138/117 (без изменений).
+  waivers 138→136** (T-1 only; если дополнительно принять N-3 waiver (+1) — 137; T-3 в baseline/без него — 64/80 или 63/78); baseline сейчас — 62/77, 707/962, 138/117 (без изменений).
   **T-3 `bpu_ras_early_trained`**: тест PASS, но `early×trained` **не достижим** — reset-хук
   срабатывает только на posedge, модель RAS обновляется после posedge+1ns; N≤10 даёт
   `early×clean`, N≥11 — `mid×trained`; рекомендация — оставить W-33 waiver с исправленным
