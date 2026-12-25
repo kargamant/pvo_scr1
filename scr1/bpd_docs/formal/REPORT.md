@@ -57,7 +57,7 @@ depth 4/5, covers 32/32 на depth 5, 7/7 мутаций; k-induction/unbounded 
 **M4 — OPEN (owner 2026-12-21):** требуется больше, чем bounded/малые конфигурации —
 доказательства штатных размеров (BHT 1024 / BTB 256 / IBTB 64), снятие ограничения
 FV-016 (EXU target compare), 4-state X-проверки (FV-012); «accepted as-is» не
-заявляется. Текущий re-run на fixed RTL `f9eeb05` — см. верхний блок; FV-016 limitation
+заявляется. Текущий baseline `171a073` (fixed RTL) — см. верхний блок и §9 (FORMAL4); historical `f9eeb05` — прежний re-run; FV-016 limitation
 (SMC-путь закрыт D-02 fix A; corrupt/non-SMC остаётся) не снят.
 
 **Исторический проход (HEAD `20dada3`, pre-fixed RTL; на момент прохода D-01/D-02 не
@@ -696,9 +696,9 @@ counterexample, ≤5 с; детали в [`RESULTS_exu.log`](./RESULTS_exu.log) 
 
 ## 8. Остатки до M4 sign-off
 
-**M4 — OPEN.** Текущий re-run на fixed RTL `f9eeb05` **PASSED** (leaf 59 covers / 4/4 mut;
+**M4 — OPEN.** Текущий baseline `171a073` (fixed RTL; re-run 2026-12-25: leaf 59 covers / 4/4 mut;
 EXU BMC d4, covers 32/32, 7/7 mut; IFU BMC d8, covers 17/17, 2/2 mut; bounded/small
-configs, см. верхний блок), но перечисленные ниже остатки не закрыты; owner (2026-12-21)
+configs, см. верхний блок; FORMAL4 — §9), но перечисленные ниже остатки не закрыты; owner (2026-12-21)
 требует сильнее и **«accepted as-is» не принимает**. D-02 fix A закрывает SMC+`fence.i`
 путь; FV-016 corrupt/non-SMC limitation остаётся; дефолтные размеры, unbounded и 4-state
 X не доказаны.

@@ -59,7 +59,7 @@
 
 ### 2.1 Scope
 
-**In scope:** закоммиченный `bpd@8b25359` — BTFN, BHT, BTB, IBTB, RAS, steer-классы
+**In scope:** fixed RTL `bpd@7781aa6` (committed `bpd`; pre-fix `bpd@8b25359` — historical) — BTFN, BHT, BTB, IBTB, RAS, steer-классы
 `safe`/`rvc_low`/`rvi_unaligned`, head-предсказание, redirect priority и интеграция в
 `scr1_pipe_ifu`/`scr1_pipe_exu`; план Rev. 1.1. **CO-01** (§0.2.1): L1 — grey-box unit-окружение
 пяти листовых блоков; интегрированная логика (очередь, steer, head, redirect) проверяется core
@@ -115,14 +115,14 @@ TP-064.**
 | L1 leaf env | `tb/uvm/bp/` | 5 листовых DUT-блоков, RM-01, per-cycle + table compare, leaf SVA A-001..011/019/031/032, directed B02–B04/B07/B09, random B11/B12 | `./scr1/tb/uvm/bp/run.sh build`; `run UVM_TESTNAME=bp_smoke`; [`environment.md`](../tb/uvm/bp/docs/environment.md), [`bp_tests.md`](../tb/uvm/bp/docs/tb/bp_tests.md) |
 | Core predictor harness (CO-01) | `tb/uvm/core/` + `pred_if.sv` + `bp_pred_pkg.sv` | observation-only пробы; RM-01 от retire/head; проверка запросов/head/steer/redirect; сэмплер CG-01..07,09,11..13 | [`bp_pred_harness.md`](../tb/uvm/bp/docs/tb/bp_pred_harness.md), [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md) |
 | Core UVM | `tb/uvm/core/` | полное ядро, DPI-ISS `sb_l2`, preload/`prog_if`; хуки `MID_RESET`, `DMEM_STALL`, `SB_ALLOW_DUT_TRAP` | `./scr1/tb/uvm/core/run.sh build`; `run <hex> PRELOAD`; [`scripts.md`](../tb/uvm/bp/docs/tb/scripts.md) |
-| L2 lock-step | `sim/bpu_l2/` | Verilator TB + RVFI tap + standalone ISS; strict full-trap compare, 1 MiB memory, TB PASS, commit check; 58 BPU tests | `./scr1/sim/bpu_l2/build_l2.sh`; `./scr1/sim/bpu_l2/run_l2.sh` |
-| ISA + sweep | `sim/bpu_l2/run_isa.sh`, `run_l2_sweep.sh`, `sim/build_isa_tests.sh` | 56 ISA full-trap; 6 dmem × 58 = 330; 6 imem × 58 = 330 | [`isa_tests.md`](isa_tests.md) |
+| L2 lock-step | `sim/bpu_l2/` | Verilator TB + RVFI tap + standalone ISS; strict full-trap compare, 1 MiB memory, TB PASS, commit check; 69 BPU tests | `./scr1/sim/bpu_l2/build_l2.sh`; `./scr1/sim/bpu_l2/run_l2.sh` |
+| ISA + sweep | `sim/bpu_l2/run_isa.sh`, `run_l2_sweep.sh`, `sim/build_isa_tests.sh` | 56 ISA full-trap; 6 dmem × 69 = 414; 6 imem × 69 = 414 | [`isa_tests.md`](isa_tests.md) |
 | SVA (L3) | `bp_assertions.sv`, `bp_core_assertions.sv` | 36 ID, cover/procedural счётчики, `BPU_SVA_SUMMARY` | [`assertions.md`](../tb/uvm/bp/docs/assertions.md) |
 | Formal (L4) | `bpd_docs/formal/` | Yosys 0.71 + z3 5.4.1; miters BHT/BTB/IBTB/RAS/IFU; 2-state | [`formal/README.md`](formal/README.md), [`formal/REPORT.md`](formal/REPORT.md); `./run_formal.sh`, `./run_integration.sh` |
 | Coverage model/merge | `bp_cov_pkg.sv`, `core/run_cov.sh`, xcrg | 13 CG / 84 CP / 39 cross / 962 бина; событийное сэмплирование; bin-таблица отдельно от Score | `./scr1/tb/uvm/core/run_cov.sh -o /tmp/uvm_cov -w /tmp/cov_work`; [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md) |
 | Config matrix | `sim/run_cfg.sh`, `sim/run_cfg_cg09.sh` | 52 конфигурации: build-local патч, strict L2, micro sweep; CG-09 core UVM/xsim (13 конфигов: all-on + off CFG-02..08, merged 31/34) | [`config_matrix.md`](config_matrix.md); `bash scr1/sim/run_cfg.sh -p 4 -j 5` (prerequisite: один раз `run_perf.sh`); `bash scr1/sim/run_cfg_cg09.sh -p 3` |
 | Performance | `sim/run_perf.sh`, `sim/tests/benchmarks/perf/` | P01–P05, lfsr, `bpu_stress`; BPU-on/off; self-check, ISS, memory, determinism | [`performance.md`](performance.md); `bash scr1/sim/run_perf.sh` |
-| Code coverage | `sim/run_codecov.sh`, `codecov_report.py`, `scr1_ahb_wrapper_cov.c` | Verilator 5.055 line/branch/expr/toggle на 114 L2 (58 BPU + 56 ISA; C31-baseline data commit `6382ef0`; исторически 111 на 55 BPU, 109 на 53 BPU) | [`code_coverage.md`](code_coverage.md); `bash scr1/sim/run_codecov.sh --with-isa` |
+| Code coverage | `sim/run_codecov.sh`, `codecov_report.py`, `scr1_ahb_wrapper_cov.c` | Verilator 5.055 line/branch/expr/toggle на 125 L2 (69 BPU + 56 ISA; C31-baseline data commit `6382ef0`; исторически 111 на 55 BPU, 109 на 53 BPU) | [`code_coverage.md`](code_coverage.md); `bash scr1/sim/run_codecov.sh --with-isa` |
 
 **Инструменты:** xsim 2023.2 (UVM/SVA/SFC/xcrg; `--relax` для baseline IFU, RTL не менялся);
 Verilator 5.055 (L2/perf/config/codecov; 2-state, не эталон SVA/SFC); formal — Yosys 0.71

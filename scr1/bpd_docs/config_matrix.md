@@ -492,9 +492,9 @@ repository RTL untouched) and runs `bpu_safe` once per config with
 **Configuration sweep (13 configs, all PASS):** all-on **CFG-01, CFG-09, CFG-10,
 CFG-11, CFG-12, CFG-RAS8** plus off/partial **CFG-02 (all off), CFG-03 (BTFN only),
 CFG-04 (BTFN+BHT), CFG-05 (BTFN+BHT+RAS), CFG-06 (BTFN+BTB), CFG-07 (BTFN+BTB+IBTB),
-CFG-08 (BTFN+BTB+RVIUN+RVCLO)**. Current re-run on fixed RTL `f9eeb05` (2026-12-24,
-`/tmp/fixint_logs/cg09.log`, `/tmp/fixint_cg09/`): **13/13 PASS, `failures=0`**, merged
-**31/34**. Historical C31-baseline re-run (data commit `6382ef0`, build
+CFG-08 (BTFN+BTB+RVIUN+RVCLO)**. Current re-run on baseline `171a073` (2026-12-25,
+`/tmp/int3_logs/cg09.log`, `/tmp/int3_cg09/`): **13/13 PASS, `failures=0`**, merged
+**31/34**. Historical fixed-RTL `f9eeb05` re-run (2026-12-24, `/tmp/fixint_logs/cg09.log`, `/tmp/fixint_cg09/`): **13/13 PASS, `failures=0`**, merged **31/34**. Historical C31-baseline re-run (data commit `6382ef0`, build
 `89154fe`, 2026-12-20, 3m24s with `-p 3`): **13/13 PASS, `failures=0`**, merged
 **31/34**. Every run: `bpu_safe` PASS, `UVM_ERROR : 0`, RM-01 `0 mismatches`, 
 `BPU_COV_CG id=CG-09 … samples=1`; all-on configs report `sva_state=full`

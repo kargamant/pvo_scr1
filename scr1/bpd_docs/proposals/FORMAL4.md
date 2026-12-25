@@ -306,7 +306,9 @@ yosys-smtbmc + z3 5.4.1**, строго **2-state**. Native Yosys 0.33 для fo
   достижим (witness на шаге 4);
 - BMC d6 — **PASSED** 292.8 с; negative control d6 (`btb_flush_i` tied off) — **CAUGHT**
   160 с (2:40; assertion `fv_exu_noflush.sv:744`); d5 negative control — MISSED (глубины 5
-  недостаточно); IFU-level negative control — CAUGHT 8 с; leaf-мутации — CAUGHT;
+  недостаточно); первый inline-прогон d6 (в общем логе `/tmp/formal4_exuflush_d6.out`)
+  завершился таймаутом с `mut.flush_tied_off MISSED rc=124` — CAUGHT подтверждён отдельным
+  160-с прогоном `/tmp/formal4_exuflush_neg6.out`; IFU-level negative control — CAUGHT 8 с; leaf-мутации — CAUGHT;
 - BMC d5 — **PASSED** 146.3 с; negative control d5 — **MISSED** (глубины 5 недостаточно: witness
   `exu_fencei && valid != 0` достигается на шаге 4, assertion проверяется на шаге 5; нужен depth 6).
 - **Важно:** witness `exu_fencei && valid != 0` достигается на шаге 4, а assertion

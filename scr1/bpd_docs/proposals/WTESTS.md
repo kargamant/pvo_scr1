@@ -1,3 +1,5 @@
+> **Reproduce note (2026-12-25):** applying `c31f.patch` + `wtests.patch` to `46639aa` reproduces all baseline files except `run_cov.sh`; commit `171a073` additionally adds 3 `run_cov.sh` lines (`bpu_irq_reset_pending_mid`, `bpu_irq_reset_pending_late` + `PLAIN_ALSO`), needed for the 87-run set. Use commit `171a073` (or `INT3.md` §1.2) to reproduce the integrated baseline exactly.
+
 # WTESTS_REPORT — T-1/T-3/T-4 (Q9 waiver minimization + Q10 «добить тесты»)
 
 > **INTEGRATED in `171a073` (2026-12-25):** `wtests.patch` + `run_cov.sh` применены в

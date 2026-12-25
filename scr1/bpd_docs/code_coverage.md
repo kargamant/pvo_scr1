@@ -92,14 +92,16 @@
 
 **Scope:** plan §5.3 / §12.1 M6 code coverage (line, branch, condition/expression,
 toggle, FSM) for BPU predictor blocks + IFU/EXU predictor integration paths.
-**Status (current, fixed RTL `f9eeb05`):** flow implemented and executed on the **current
-118-test L2 set (62 BPU + 56 ISA)** on the fixed-RTL+collateral tree: **118/118 L2 PASS**
-(`run_codecov.sh --with-isa` exit 0; log `/tmp/fixint_logs/codecov.log`, artifacts
-`/tmp/fixint_codecov/work/`). **Code-coverage targets of §5.3 are not fully met.** BPU
-predictor blocks are fully covered for line/branch/expression once the structurally
-unreachable points are waived, but toggle is **50.16%** (2175/4336); IFU is 94.57% line /
-93.79% branch / 90.35% expr / **74.73%** toggle; EXU 91.21% / 88.00% / **82.11%** expr /
-**76.83%** toggle; BPU+IFU+EXU scope 93.39% / 91.99% / **87.12%** / **64.99%** toggle; FSM
+**Status (current, baseline `171a073`, fixed RTL):** flow implemented and executed on the
+**current 125-test L2 set (69 BPU + 56 ISA)**: **125/125 L2 PASS** (`run_codecov.sh --with-isa`
+exit 0; log `/tmp/int3_logs/codecov.log`, artifacts `/tmp/int3_codecov/work/`). **Code-coverage
+targets of §5.3 are not fully met.** BPU predictor blocks are fully covered for
+line/branch/expression once the structurally unreachable points are waived, but toggle is
+**51.98%** (2254/4336); IFU is 94.57% line / 93.79% branch / 90.35% expr / **74.96%** toggle;
+EXU 91.21% / 88.00% / **82.11%** expr / **77.25%** toggle; BPU+IFU+EXU scope 93.39% / 91.99% /
+**87.12%** / **65.96%** toggle; RTL 65.65% / 59.04% / 68.14% / 55.21%. Historical (`f9eeb05`,
+118-test L2 set, 62 BPU + 56 ISA): 118/118 PASS; BPU toggle 50.16% (2175/4336); IFU 74.73%;
+EXU 76.83%; scope 64.99%. **Current** FSM
 coverage was not measurable (Verilator internal error, see §3) and MC/DC is not available
 in Verilator 5.055. **Historical detail (114-test C31-baseline run, 58 BPU, pre-fixed-RTL
 package):** 114/114 L2 PASS; relative to the 55-BPU/111-test baseline, the 3 integrated C31
