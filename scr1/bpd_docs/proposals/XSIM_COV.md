@@ -293,9 +293,11 @@ run_cov.sh (TESTS_DIR=/tmp/xsimcov_bpu, --no-build, -n bpu_safe): rc=0; COV RUN 
 - **Report parser guard:** files not under `src/`/`tb/`/`sim/` and not
   `xlnx_uvm_package.sv` are classified `UNMAPPED` (no longer silently folded into
   `UVM_LIB`); a separate `UNMAPPED` group is reported; the parser exits **3** if any
-  `UNMAPPED` file exists or if all statement/branch counts are zero. Verified: running the
-  parser with a wrong `--scr1` on the 2-test report → exit 3 with
-  `43 file(s) could not be mapped … UNMAPPED`.
+  `UNMAPPED` file exists, if no file rows could be parsed, or if all statement/branch counts
+  are zero. Verified: running the parser with a wrong `--scr1` on the 2-test report → exit 3
+  with `43 file(s) could not be mapped … UNMAPPED`; a report with an empty `files.html`
+  (`/tmp/rv36_empty`) → exit 3 with `all parsed coverage counts are zero or no files parsed
+  (0 files); report is unusable` (previously an early `SystemExit` returned rc=1).
 - **Normal-flow re-check after hardening:** 2-test smoke (`bpu_alias_deep`, `bpu_alias_mix`)
   re-built and re-run → rc=0; ALL 4199/6247, branch 1337/2898, condition 183/607, toggle
   bits 7371/101370, xcrg dashboard toggle 21.99 — identical to the pre-hardening smoke.

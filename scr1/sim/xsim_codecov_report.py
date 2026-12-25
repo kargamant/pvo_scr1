@@ -66,7 +66,9 @@ def parse_files_page(report_dir):
                 "toggle_score": float(cells[9] or 0),
             })
     if not rows:
-        raise SystemExit("xsim_codecov_report: no file rows parsed from %s" % path)
+        # Do not exit here: let main() write the (empty) summaries and report a
+        # uniform exit code 3 together with UNMAPPED/all-zero errors.
+        print("xsim_codecov_report: WARNING: no file rows parsed from %s" % path, file=sys.stderr)
     return rows
 
 
