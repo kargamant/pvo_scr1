@@ -181,5 +181,9 @@
 **Arithmetic note (2026-12-25).** «Waivers 138→136» applies to T-1 only (W-35/W-37
 drop→test, 2 bins covered). If N-3 (`imem×yes`) is adopted as a waiver as recommended, the
 proposed count becomes **137**; T-3 (`early×trained`, W-33) stays waiver. Integrating T-1+T-3
-gives **64 tests / 80 runs**; dropping T-3 gives **63 tests / 78 runs**; baseline remains
-62 tests / 77 runs, 707/962, 138 proposed/117 remaining until owner approves integration.
+gives **64 tests / 80 runs**; dropping T-3 gives **63 tests / 78 runs**; baseline before
+integration was 62 tests / 77 runs, 707/962, 138 proposed/117 remaining. **Update after
+integration (`171a073`, 2026-12-25):** T-1 and T-3 are integrated — baseline is **69 tests /
+87 runs**, **709/962 = 73.70%**, Score 86.1011, **136 proposed / 117 remaining**, adjusted
+**85.84%** (W-35/W-37 covered; T-4 structurally unreachable -> N-3 candidate; T-2 plan).
+The 62/77/707/962/138/117 figures above are the pre-integration snapshot.

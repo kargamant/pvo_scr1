@@ -126,14 +126,11 @@ the fixed-RTL notes); closing them needs extra tests/TB hooks and/or waivers (§
 | `scr1/bpd_docs/code_coverage.md` | this report |
 
 No RTL (`scr1/src/**`) and no tests were modified by this documentation sync or by the
-current re-run. **Current run (fixed RTL `f9eeb05`, 2026-12-24):** RTL `bpd`
-`7c15546`/`7781aa6` merged by `b91cee9`; collateral in `f9eeb05`. **118 tests = 62 BPU
-tests (50 directed + 12 random, including the 4 new tests `bpu_smc_btb`,
-`bpu_smc_btb_cond`, `bpu_smc_btb_rvclo`, `bpu_steer_rvc_misfetch`) + 56 ISA tests**
-(50+12 = 62; the "50 directed" includes the 3 C31 IRQ tests, the 5 cycle-4/5 tests and the
-2 cycle-6 tests), **118/118 L2 PASS** (logs in `/tmp/fixint_codecov/work/logs/`, one DB
-per test). All 62 BPU and 56 ISA DBs are individually present in
-`/tmp/fixint_codecov/work/cov/` (118 files). **Historical:** the **114-test C31-baseline
+current re-run. **Current run (baseline `171a073`, 2026-12-25):** RTL fixed == `bpd@7781aa6`
+(unchanged); **125 tests = 69 BPU tests + 56 ISA tests**, **125/125 L2 PASS** (logs in
+`/tmp/int3_logs/codecov.log`, one DB per test in `/tmp/int3_codecov/work/`; 125 DB files).
+**Historical:** fixed-RTL `f9eeb05` **118-test run** (62 BPU + 56 ISA, 118/118 PASS,
+`/tmp/fixint_codecov/work/`) and the **114-test C31-baseline
 run** (58 BPU + 56 ISA, data commit `6382ef0`/HEAD `89154fe` + `c31.patch`, RTL baseline
 `bpd@8b25359`; `/tmp/c31int_codecov/`) is described in §4/§5 below; the 111-test run
 (55 BPU + 56 ISA, `c1f4793`/`e08ca8d`), 109-test run (53 BPU + 56 ISA, HEAD `20dada3`,
@@ -465,8 +462,8 @@ core reset via the TB only for the core, not the per-block signal `rst_n` in thi
 coverage model — the reset behavior itself is verified functionally and formally
 FV-012). `ras_flush_i` is tied to `1'b0` in the IFU instance (fixed-RTL line 1313) and
 never toggles. The new `btb_flush_i` (D-02 fix) is driven by `exu2ifu_fencei_i` and is
-fully toggled by the SMC tests. These reset/tied points are unchanged in both the
-114-test and the current 118-test runs.
+fully toggled by the SMC tests. These reset/tied points are unchanged in the historical 114-test and 118-test
+runs and in the current 125-test run.
 
 ## 6. Conclusion for M6 and remaining work
 
