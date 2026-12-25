@@ -127,9 +127,10 @@ FV-018/FV-019 полностью (только EXU-часть); утвержде
 
 - **Current re-run (baseline `171a073`, 2026-12-25):** RTL unchanged == `bpd`
   `7c15546`/`7781aa6`, merge `b91cee9`; integrated C31F + WTESTS collateral; RTL sha256
-  below are unchanged. `repo_head=171a073…` in provenance of
-  `/tmp/int3_logs/formal_*.log`; FORMAL4 provenance HEAD `46639aa` (RTL identical ==
-  `bpd@7781aa6`; `formal4/`). Historical fixed-RTL re-run on `f9eeb05` (2026-12-24):
+  below are unchanged. `repo_head=46639aae…` in provenance of
+  `/tmp/int3_logs/formal_*.log` (formal re-run executed on worktree `46639aa`; the same tree
+  was committed as `171a073` afterward; RTL/formal unchanged). FORMAL4 provenance HEAD
+  `46639aa` (RTL identical == `bpd@7781aa6`; `formal4/`). Historical fixed-RTL re-run on `f9eeb05` (2026-12-24):
   logs `/tmp/fixint_logs/formal_leaf.log`, `formal_exu.log`, `formal_ifu.log`.
 - **Historical (pre-fix baseline):** Worktree `<repo-root>/pvo_verif_bpd`, ветка `verif_bpd`,
   RTL baseline `bpd@8b25359` (same RTL as `8749fb1`); sha256 проверены и совпадают;
@@ -138,7 +139,7 @@ FV-018/FV-019 полностью (только EXU-часть); утвержде
   вне `scr1/src`), поэтому `repo_head` в этих логах — HEAD на момент каждого прогона;
   доказательства относятся к перечисленным ниже sha256 RTL-файлов.
 
-sha256 RTL текущего fixed-RTL baseline `f9eeb05`:
+sha256 RTL (fixed RTL; unchanged in current baseline `171a073`; historical provenance `f9eeb05`):
 
 ```
 260ee8dc7d1e4d4191e77923dbadf3bd425bffbd4b1e313e9b33a8bb22009dbf  scr1/src/core/pipeline/scr1_pipe_bht.sv

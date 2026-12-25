@@ -358,7 +358,7 @@ tests closed **7 EXU expr points** (IRQ/trap-related expression outcomes) in
 `fence.i`, D-01 early-steer change) line numbers shifted and BPU BTB gained 1 line/1
 branch/3 expr points; the classes of uncovered points are unchanged (BPU: RAS pop+push,
 bpred constant parameters; IFU: discard/IMEM-error/WFI/debug-pbuf; EXU: TDU/debug/WFI/
-illegal-CSR/IMEM-error). Current mapping from `uncovered.txt` (`f9eeb05`): IFU lines
+illegal-CSR/IMEM-error). Uncovered mapping from `uncovered.txt` (historical `f9eeb05`; the current 125-test baseline keeps these classes, see top/current sections): IFU lines
 450/471/477/555/630/760/908/913/927; EXU lines 597/607/612/639/640/644/652/653/725/803/805;
 RAS 54/61 and bpred expr 76/81/83 are unchanged.
 
