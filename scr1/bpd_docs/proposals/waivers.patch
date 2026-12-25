@@ -1,0 +1,965 @@
+diff --git a/REMAINING_117.md b/REMAINING_117.md
+new file mode 100644
+index 0000000..13e77e7
+--- /dev/null
++++ b/REMAINING_117.md
+@@ -0,0 +1,204 @@
++# Remaining 117 bins — классификация, реалистичность закрытия, тесты
++
++Дата: 2026-12-25. База: clean regression 2026-12-25, 77 прогонов, **707/962 = 73.49%**,
++xcrg Score **85.8847**, **138 proposed waivers / 117 remaining** (не одобрены).
++Источник: `/tmp/fixint_cov_work/report/xcrg_func_cov_report.txt` (+ HTML
++`/tmp/waiv_xcrg/html`, сгенерирован из merged DB для группированных cross-бинов).
++Связанные документы: [`WAIVERS_REVIEW.md`](WAIVERS_REVIEW.md),
++[`WAIVERS_LIST.md`](WAIVERS_LIST.md).
++
++## 1. Сводка 117 remaining по CG (сверено с отчётом)
++
++| CG | Remaining | Covered/Total | Характер | Действие |
++|---|---:|---:|---|---|
++| 04 `cg_steer` | **1** | 66/74 | `rvc×p1×rviun_straddle` — достижим ранее только stale-BTB SMC; после D-02 fix A hit=0 | reclassify→waiver (N-1) |
++| 06 `cg_redirect` | **1** | 96/122 | `steer_misfetch×halfword` — тот же BHT-барьер, что W-16 | reclassify→waiver (N-2) |
++| 08 `cg_ifu_if` | **1** | 36/39 | `imem×yes` — timing; max q=7 наблюдался, RTL не запрещает redirect-запрос при q=8 | drop→test (directed) |
++| 09 `cg_config` | **19** | 12/34 (default-run) | ограничение одной all-on сборки; config-matrix merged = 31/34 (0 достижимых remaining) | не тесты: использовать merged для M2 |
++| 10 `cg_perf` | **95** | 41/136 (default) | 3 stress закрываются `-a`; 24 out-of-scope (P06/P07); 67 cross/P09-scope; 2 contract delta; 1 structural IPC | см. §5; M2 не требует |
++| **TOTAL** | **117** | **707/962** | | |
++
++Проверка: 1+1+1+19+95 = 117. CG-01/02/03/05/07/11/12/13 — 0 remaining.
++
++## 2. CG-04 (1) и CG-06 (1) — кандидаты в waiver
++
++### 2.1 `CG-04 x_rvc_pc1_class: rvc × p1 × rviun_straddle` (1)
++- **Факт:** в clean-отчёте `x_rvc_pc1_class` uncovered = 2: `rvi×p0×rvclo_low` (waiver
++  W-14) и `rvc×p1×rviun_straddle` (remaining).
++- **Достижимость:** до D-02 — только SMC-прототипом через stale BTB:
++  `bpu_smc_rvc_p1` на baseline давал hit=2 (`SMC_FINDINGS.md:41-50`,
++  `D02_FIX.md:60-61`). После D-02 fix A (flush BTB на `fence.i`) single-test **hit=0**,
++  selective merge +0 бинов (`D02_FIX.md:60-61`, `COMBINED.md:75`,
++  `verification_report.md:1017-1020`). Класс `rviun_straddle` в слове с RVC-high
++  требует, чтобы слово обучалось high-half RVI, а затем декодировалось как RVC, т.е.
++  смены кода RVI→RVC без `fence.i` (SMC без `fence.i` вне контракта) или stale BTB.
++  При действующем контракте (SMC+fence.i) путь закрыт.
++- **Вывод:** remaining-кандидат в waiver **N-1** (структурно при контракте).
++  Альтернативно — оставить remaining и не добавлять waiver (M2 adjusted всё равно
++  ≥95%; см. `WAIVERS_REVIEW.md` §7). **Требует решения lead/owner; запуск не нужен.**
++
++### 2.2 `CG-06 x_reason_align: steer_misfetch × halfword` (1)
++- **Факт:** `x_reason_align` uncovered = 4: `exu_target×{halfword,word}` (waiver W-22),
++  `trap×halfword` (W-23), `steer_misfetch×halfword` (remaining).
++- **Механизм:** при `bp_steer_misfetch` цель — `bp_seq_pc = head_pc + (rvc?2:4)`
++  (`ifu:1152-1153, 950-955`). Полуword-цель (`pc[1]=1`) возможна только для RVC-low
++  (`pc[1]=0`, +2 → pc[1]=1) или RVI-odd/straddle (`pc[1]=1`, +4 → pc[1]=1). Для обоих
++  `rvclo_low`/`rviun_straddle` stored `bht_index=pc[10:1]` совпадает с head index
++  (`btb:79`, `ifu:988-1000,1125-1137,1247`), а для misfetch нужна смена BHT между fetch и
++  head-consume — тот же барьер, что W-16 (CG-04 W2), с тем же доказательством
++  (`SMC_FINDINGS.md:47-49`: `bpu_smc_misfetch_half` PASS, но `bp_steer_hit=0`; stored/head
++  BHT index совпадают). Эмпирика: `steer_misfetch×word` hit=26, `×halfword` hit=0.
++- **Вывод:** **N-2**, структурно; remaining→waiver. SMC не снимает. **Запуск не нужен**
++  (доказательство RTL+модель; при желании — формальная проверка барьера).
++
++## 3. CG-08 (1) — `x_stall_flush: imem × yes`
++
++- **Факт:** `x_stall_flush` uncovered = 2: `dmem×yes` (waiver W-29) и `imem×yes`
++  (remaining). `cp_stall.imem` и `imem×no`/`none×*` закрыты I-side wait спецпрогонами.
++- **Почему осталось:** `f8_flush_full = q_flush_req & (q_ocpd_h>=8)` (`bp_cov_pkg.sv:888`),
++  `f8_stall=imem` при `imem_wait = ifu2imem_req_o & ~ack` (`ifu:657,775-781`).
++  В `bpu_imemflush` (32 фазы redirect) с 7 паттернами `+IMEM_STALL` наблюдался max
++  `q_ocpd_h=7` на redirect (`bp_coverage.md:588-592`); в отчёте — «не доказано
++  структурно» (`verification_plan.md:1615`).
++- **Анализ RTL (наши выводы; требует запуска):** инвариант «`imem_wait=1 ⇒ q≤6`» не
++  очевиден. `q_flush_req = pc_new_req_i2 | stop_fetch` (`ifu:489`), а `ifu2imem_req_o`
++  имеет redirect-терм `(pc_new_req_i2 & ~imem_pnd_txns_q_full & ~stop_fetch)`
++  (`ifu:775-776`). `stop_fetch = wfi_run2halt` (`top:305`), на redirect не активен.
++  Значит, при `exu_redirect` в такте, когда `q_ocpd_h=8` (очередь полна), и `ack=0`
++  возможны одновременно `q_flush_req=1` (⇒ `flush_full=1`) и `imem_wait=1` (⇒ `stall=imem`).
++  Чтобы удержать очередь полной до redirect, нужна длинная EXU-операция (DIV или
++  load с `+DMEM_STALL`) перед redirect-инструкцией; в `bpu_imemflush`, вероятно,
++  redirect происходит до заполнения q=8.
++- **Вывод:** **drop→test** (directed test; см. `WAIVERS_REVIEW.md` §7, тест T-4).
++  **Требует запуска/проверки.** Если тест не закроет (например, окажется, что при
++  redirect `q_ocpd_h` всегда ≤7 из-за блокировки fetch/`pnd_full`) — кандидат в
++  waiver «timing-invariant» (N-3), но **не** сейчас: обоснование «imem_wait ⇒ q≤6»
++  не подтверждено.
++
++## 4. CG-09 (19 remaining in default-run) — не тесты, а ограничение одной сборки
++
++Default-run (77 прогонов) — одна all-on сборка, CG-09 `12/34 = 35.3%`, 19 remaining:
++
++| CP / cross | Uncovered bins (default-run) | Кол-во | Чем закрывается |
++|---|---|---:|---|
++| `cp_bpred` | `off` | 1 | CFG-02/03 (bpred off) |
++| `cp_dynamic` | `off` | 1 | CFG-02/03 |
++| `cp_ras` | `off` | 1 | CFG-02/03/04 |
++| `cp_btb` | `off` | 1 | CFG-02..05 |
++| `cp_ibtb` | `off` | 1 | CFG-02..06 |
++| `cp_bht_size` | `s16`, `s128`, `s4096` | 3 | CFG-10 / CFG-09 / CFG-11 |
++| `cp_btb_size` | `s16`, `s64` | 2 | CFG-10 / CFG-09 |
++| `cp_ras_depth` | `d2`, `d8` | 2 | CFG-10 / CFG-RAS8 |
++| `cp_queue_depth` | `q2` | 1 | CFG-12 |
++| `x_bpred_dynamic` | `off×off`, `on×off` | 2 | CFG-02; CFG-03 (bpred on, dynamic off) |
++| `x_bpred_btb` | `off×off`, `on×off` | 2 | CFG-02; CFG-03 |
++| `x_bpred_ras` | `off×off`, `on×off` | 2 | CFG-02; CFG-03 |
++| **TOTAL** | | **19** | |
++
++- **M6 config-matrix merged** (13 сборок: 6 all-on + off CFG-02..08; `config_matrix.md`
++  §3.6, `bp_coverage.md` §CG-09): **31/34 = 91.2%**, 0 достижимых remaining;
++  3 structural/uncovered = `(bpred=0)×{dynamic,btb,ras}=1` — **invalid config** (W-30,
++  reclassify), merged adjusted **31/31 = 100%**.
++- **Реалистичность:** 19/19 закрываются **без новых тестов** уже выполненным
++  config-matrix merged; для M2 по CG-09 нужно использовать merged, а не default-run
++  (report §4.2.1, `bp_coverage.md:523-530`). Новые 3 waiver не нужны: W-30 —
++  invalid-config, не design-waiver.
++- **default-run 12/34** остаётся как честная цифра одной сборки; не смешивать с merged.
++
++## 5. CG-10 (95 remaining) — точная раскладка и scope
++
++CG-10 `cg_perf` в default 77-прогоне: **41/136 = 30.1%**, 95 remaining, **0 waivers**.
++Опциональный `-a` (`wl_stress`): **44/136**, 92 remaining (`performance.md` §5,
++report §4.2). CG-10 — **вне M2** (M5/perf; `bp_coverage.md:594`, report §4.2.1:
++«CG-10 30.1% (M5)»; «Полная закрытость CG-10 не достигалась и в M2 не требуется»).
++
++### 5.1 Точная раскладка 95 (по clean-отчёту; HTML-бины)
++
++| Категория | Бины | Кол-во | Комментарий |
++|---|---|---:|---|
++| **P06/P07 out-of-scope** (CoreMark/Embench) | `cp_workload.{coremark,embench}` (2); `x_workload_delta` coremark/embench ×5 (10); `x_workload_mpki` coremark/embench ×6 (12) | **24** | owner 2026-12-21: P06/P07 out-of-scope; TP-071/F-026 profile counters out-of-scope |
++| **P09 / другая CFG** (per-workload cross) | `loops,pattern,callret,sort,mix,lfsr` × delta `{m10_m5,m5_0,p0_5,gt_p5}` (24) + × mpki 5 недостающих (30) = **54**; `isa` × delta `{p0_5,gt_p5}` (2); `stress` × delta 4 + mpki 5 (9) | **67** (с `-a`; default 67 = 54+2+11) | Для фиксированного workload/CFG delta и MPKI детерминированы (1 sample/прогон); другие бины требуют другой CFG/workload → P09 full sweep out-of-scope. Частично могут закрыться CFG-09/10/11/12 прогонами 6 workload'ов (не требуется) |
++| **Stress**, закрывается `-a` | `cp_workload.stress` (1); `x_workload_delta` stress×`lt_m10` (1); `x_workload_mpki` stress×один mpki-bin (1) | **3** | `-a` = `wl_stress` (`TEST_TIMEOUT_NS=4000000`); +3 бина, 710/962, 44/136, score 86.0599, remaining 114 (default) → 92 в CG-10 |
++| **Performance-contract delta** | `cp_delta_cycles.{p0_5,gt_p5}` | **2** | `gt_p5` = регрессия >+5%, запрещена §8.5 (gate ≤+0.5%); `p0_5` = +0..+5% — на in-scope workload'ах не наблюдалась (все Δ −15.5…−31.4%); достижимо только другой CFG/workload (P09) или регрессией |
++| **Structural IPC** | `cp_ipc.gt_1p0` | **1** | single-issue ядро: `instret ≤ cycles` ⇒ IPC ≤ 1.0 (structurally unreachable) |
++| **TOTAL** | | **95** | |
++
++Проверка default: 24 + 54 + 2 + 11 + 1 + 2 + 1 = **95**.
++С `-a`: stress-часть 12 → 9 (3 закрыты), остаётся **92** = 24 + 54 + 2 + 9 + 2 + 1.
++
++> **Сверка с историческим разбиением `performance.md`:**
++> `24 out-of-scope + 2 structural (cp_ipc.gt_1p0, cp_delta.gt_p5) + 51 per-workload cross
++> + 15 off-baseline + 3 stress = 95`.
++> Точная раскладка выше даёт: 24 out-of-scope + 2 structural + [67 cross + 1
++> `cp_workload.stress` + 1 `cp_delta.p0_5`] = 69 «per-workload/off/stress»-бинов
++> (51+15+3=69). Т.е. исторические «51 + 15 + 3» — это агрегат из **67 cross-бинов +
++> `cp_workload.stress` + `cp_delta.p0_5`**; отдельные «15 off-baseline» — это
++> историческое разбиение по BPU-off прогонам (off-union не перезапускался). Числа
++> clean-отчёта: cross 89 = 54+2+11 (default) или 65 с `-a`; плюс `cp_workload` 3,
++> `cp_delta` 2, `cp_ipc` 1. **Числа не подменялись; historical «15 off-baseline» из
++> clean default не воспроизводится как отдельная группа** — это исторические
++> off-прогоны (см. `performance.md` §5, `bp_coverage.md:539-540`).
++
++### 5.2 Что с CG-10 делать (реалистичность)
++
++- **Закрыть без новых waiver:** 3 stress-бина — просто включить `-a` в регламент
++  (1 прогон, +3 бина). `cp_ipc.gt_1p0` — structural (можно учесть как
++  out-of-scope/structural exclusion, не coverage waiver). `gt_p5` — contract-forbidden
++  (§8.5); `p0_5` — не наблюдался.
++- **24 P06/P07** — out-of-scope (owner 2026-12-21): не тесты и не waiver, а scope.
++- **67 cross P09-бинов** (65 после `-a`) — честно закрываются только полным CFG/workload sweep
++  (P09 out-of-scope) или изменёнными workload'ами; **нереалистично** закрывать в M2.
++  Частично: прогон 6 workload'ов под CFG-09/10/11/12 (доп. 24–30 запусков) может
++  закрыть часть delta/mpki cross-бинов, но это уже P09-подобная работа и в owner-scope
++  не входит.
++- **Итог:** для M2 CG-10 не требует ни тестов, ни waivers; для полного 962 остаётся
++  92–95 бинов CG-10 (из них 24 out-of-scope, 69 — P09/contract, 1 structural).
++  Если owner захочет «обнулить» CG-10 в отчётности — это отдельный scope-документ
++  (out-of-scope/P09 + 1 structural + 3 stress через `-a`), **не** 95 waivers.
++
++### 5.3 CG-10: что уже покрыто (для контекста)
++
++- `cp_workload` 7/10: loops, pattern, callret, sort, mix, lfsr, isa (+stress с `-a`).
++- `cp_mpki` 6/6; `cp_delta_cycles` 3/5 (`lt_m10` 7, `m10_m5` 1, `m5_0` 1);
++  `cp_ipc` 4/5 (`lt_0p5` 5, `i0p5_0p7` 29, `i0p7_0p9` 28, `i0p9_1p0` 15).
++- `x_workload_delta` 9/50: 6 benchmark × `lt_m10` + isa × {`lt_m10`,`m10_m5`,`m5_0`}.
++- `x_workload_mpki` 12/60: 6 benchmark × 1 bin + isa × 6 bins.
++- `-a` добавляет: `cp_workload.stress`, `stress×lt_m10`, `stress×<mpki>` (3 бина).
++
++## 6. Реалистичность закрытия 117 без новых waiver (кратко)
++
++| Группа | Кол-во | Закрывается без waiver? | Как |
++|---|---:|---|---|
++| CG-09 default-run | 19 | **Да, уже закрыто** (config-matrix merged) | использовать merged 31/34; новых тестов/waiver не нужно |
++| CG-10 stress | 3 | Да | `-a` (`wl_stress`) |
++| CG-10 P06/P07 | 24 | Нет (out-of-scope) | scope-решение owner (уже принято) |
++| CG-10 P09/cross + delta | 65+2 (после `-a`) | Нет в M2 (P09 out-of-scope) | только P09/CFG sweep или scope |
++| CG-10 ipc>1 | 1 | Нет (structural) | exclusion/structural |
++| CG-04 `rvc×p1×rviun_straddle` | 1 | Нет (structural после D-02) | waiver N-1 (или оставить remaining) |
++| CG-06 `steer_misfetch×halfword` | 1 | Нет (structural) | waiver N-2 (или оставить remaining) |
++| CG-08 `imem×yes` | 1 | **Вероятно да** | directed test (T-4); требует запуска |
++| **TOTAL** | **117** | | |
++
++Без новых waiver реально закрыть: 19 (CG-09 merged) + 3 (CG-10 `-a`) + 1 (CG-08
++`imem×yes`, если тест подтвердит) = **23 бина**; остальные 94 — structural/scope
++(2 structural-кандидата, 24 P06/P07, 65 P09-cross после `-a` [67 в default], 2 delta,
++1 ipc). Это показывает,
++что «добить тесты» для 117 — не универсальный путь: основная масса (CG-10 95 и
++CG-09 19) — не тестовые пробелы, а scope/конфигурация; реальный тестовый остаток —
++`imem×yes` (1) + два structural-кандидата (2) + опционально config/early-тесты для
++уже proposed waivers (CG-07/early×trained, см. `WAIVERS_REVIEW.md` §7).
++
++## 7. Тесты/прогоны, которые предлагается добавить (сводно)
++
++| ID | Тест/прогон | Закрывает | Ожидаемый эффект | Статус |
++|---|---|---|---|---|
++| T-1 | `bpu_smc_ibtb_other` (новый directed): обучить IBTB косвенным `jalr` в X; `sw` прямой taken jump/branch в X + `fence.i`; выполнить X | CG-13 `other×hit`, `hit×btb_wins` (2) | 2 бина; −2 waiver | **требует теста/запуска**; зависит от решения «флашить ли IBTB на fence.i» |
++| T-2 | Config BHT16/BTB256 + directed alias-тест (сайты с общим BHT-индексом, но разными BTB-индексами) | CG-07 `n2×n1`, `n3_4×n1/n2`, `n5plus×n1/n2/n3` (6) | 6 бинов; −6 waiver | **требует сборки/теста**; config-scoped |
++| T-3 | Custom no-crt тест: первая инструкция на reset vector `0x200` — `call`; `+MID_RESET_AT_CYCLE` в окно между head-consume и retire | CG-11 `early×trained` (1) | 1 бин; −1 waiver | **требует тест-инфраструктуры/запуска** |
++| T-4 | Directed `imem×yes`: длинная EXU-операция (DIV/load+`+DMEM_STALL`) удерживает очередь до `q_ocpd_h=8`, затем redirect + `+IMEM_STALL` | CG-08 `imem×yes` (1) | 1 бин remaining | **требует теста/запуска** |
++| T-5 | `-a` (`wl_stress`) в default-регламенте | CG-10 `cp_workload.stress`, `stress×lt_m10`, `stress×<mpki>` (3) | +3 бина, 710/962, 44/136, 86.0599, remaining 114 | готовый прогон, не перезапускался в clean 77 (логи `/tmp/fixint_cov_work_a` — historical/ожидаемо) |
++| T-6 | Ничего (CG-09 merged) | CG-09 default-run 19 | 31/34 merged | уже выполнено (13 сборок) |
++
++> T-1..T-4 **не выполнялись** в этой работе (RTL/тесты не менялись, новых тестов не
++> добавляли). Числа эффекта — ожидаемые при успешном прохождении; до запуска
++> помечены «требует проверки/запуска». T-5 — уже существующий опциональный прогон.
+diff --git a/WAIVERS_LIST.md b/WAIVERS_LIST.md
+new file mode 100644
+index 0000000..26bb613
+--- /dev/null
++++ b/WAIVERS_LIST.md
+@@ -0,0 +1,186 @@
++# Revised exception list (waivers) — BPU functional coverage
++
++Дата: 2026-12-25. База: `/home/toast/pvo_waiv`, HEAD `f4f4864` (fixed-RTL baseline,
++clean regression 2026-12-25). Отчёт-владелец: [`WAIVERS_REVIEW.md`](WAIVERS_REVIEW.md).
++Полный перечень remaining: [`REMAINING_117.md`](REMAINING_117.md).
++
++## 1. Как читать таблицу
++
++`Count` — число бинов ровно в этой строке; сумма по строкам = 138 (текущие proposed
++waivers). Каждый бин сверен с clean-отчётом
++`/tmp/fixint_cov_work/report/xcrg_func_cov_report.txt` (merged 77 прогонов, 707/962,
++xcrg Score 85.8847): все перечисленные бины имеют **Hit Count = 0**; сумма uncovered
++по всем CG = 255 = 138 (эти строки) + 117 (remaining).
++
++Классы и вердикты (`Verdict`):
++
++| Код | Класс | Что означает | Вердикт |
++|---|---|---|---|
++| **S** | структурно недостижимо (RTL/логика) | инвариант RTL/модели при действующем контракте ISA | **keep** |
++| **S-K** | структурно при действующем контракте | недостижимо, пока SMC обязан сопровождаться `fence.i`; SMC без `fence.i` вне контракта | **keep** (с оговоркой) |
++| **S-CFG** | недостижимо в целевой конфигурации | зависит от CFG (`CFG_RV32IMC_MAX`/harness); в другой легальной CFG может быть достижимо | **keep / reclassify** |
++| **M** | артефакт модели сэмплирования | bin нельзя выставить текущей моделью `bp_cov_pkg.sv` (значение поля не присваивается в этом сэмпле) | **reclassify** (не design-waiver) |
++| **I** | недопустимая конфигурация по контракту | комбинация enable-макросов запрещена контрактом (`scr1_arch_description.svh`) | **reclassify** (invalid-config) |
++| **CFG** | config-scoped | достижимо в нетстированной легальной CFG (например BHT16/BTB256) | **drop→test** (config) или reclassify |
++| **T** | достижимо легальным тестом | достижимо существующим/новым тестом; обоснование «structural» неверно/неполно | **drop→test** |
++
++«Evidence» — конкретные места RTL/модели/документов. Ссылки `file:line` даны по HEAD
++`f4f4864`. Для CG-10 и CG-09 см. также [`REMAINING_117.md`](REMAINING_117.md) и
++[`WAIVERS_REVIEW.md`](WAIVERS_REVIEW.md) §4–§6.
++
++## 2. Сводка по CG (текущие 138 proposed waivers → пересмотренные вердикты)
++
++| CG | Всего | keep (S/S-K/S-CFG) | drop→test | reclassify (M/I/harness) | Комментарий |
++|---|---:|---:|---:|---:|---|
++| 01 `cg_pred_fetch` | 5 | 5 | 0 | 0 | S; 2 бина S-K (SMC без `fence.i`) |
++| 02 `cg_head_predict` | 15 | 15 | 0 | 0 | S; часть S-K |
++| 03 `cg_resolve_train` | 59 | 59 | 0 | 0 | S; уточнить текст `x_class_mispred` |
++| 04 `cg_steer` | 7 | 3 | 0 | 4 | 4 = 3 `none×*` + W1 `imem_wait×yes` — M |
++| 05 `cg_ras` | 8 | 8 | 0 | 0 | S |
++| 06 `cg_redirect` | 25 | 23 | 0 | 2 | 2 = `×q0` — S-CFG/harness (debug/TDU idle) |
++| 07 `cg_alias` | 6 | 0 | 6 | 0 | CFG-scoped (BHT<BTB); fallback keep |
++| 08 `cg_ifu_if` | 2 | 1 | 0 | 1 | `dmem×yes` — S-CFG/harness; `p0×yes` — S |
++| 09 `cg_config` | 3 | 0 | 0 | 3 | I: invalid config combos |
++| 11 `cg_reset_init` | 5 | 3 | 1 | 1 | `early×trained` — T (нужен no-crt тест); `late×clean` — keep, уточнено |
++| 13 `cg_ibtb` | 3 | 1 | 2 | 0 | `other×hit`, `hit×btb_wins` — T (legal SMC+fence.i, IBTB не флашится) |
++| **TOTAL** | **138** | **118** | **9** | **11** | **129 остаётся исключениями** (118 keep + 11 reclassify) |
++
++> Если CG-07 и `early×trained` решено не трогать (нет ресурса на config/инфраструктуру),
++> они остаются keep (S-CFG / S-CFG-harness): тогда **keep/reclassify = 138**, drop = 0,
++> и список всё равно минимизирован по составу (reclassify 11, корректные обоснования).
++> Минимальный практический выигрыш без новых тестов: **2 бина CG-13** (drop→test),
++> что даёт 136 waivers.
++
++## 3. Полный перечень (138 бинов, 37 групп)
++
++### CG-01 `cg_pred_fetch` — 5
++
++| ID | CP / cross и бины | Кол-во | Класс | Evidence | Вердикт |
++|---|---|---:|---|---|---|
++| W-01 | `cp_dir_gate.cond_bht_untrained` | 1 | S | BTB-запись `is_cond=1` создаётся только на retire взятой условной ветви; в том же retire BHT выставляет `valid` по тому же `bht_index` (`pc[10:1]`); BTB/BHT сбрасываются только общим reset (`scr1_pipe_btb.sv:79`, `scr1_pipe_exu.sv:941-952`, `bp_cov_pkg.sv:142-148`). `btb_hit & is_cond & !bht_valid2` невозможно. | **keep** |
++| W-02 | `x_steer_dir: steer × not_taken` | 1 | S | `btb_steer_req` требует `btb_dir_ok = !is_cond \| (bht_valid_fetch & bht_taken_fetch)` (`scr1_pipe_ifu.sv:1052-1075`); при `btb_hit` `dir_pred` для cond равен тем же `bht_valid2/bht_taken2`, для jump = 1 ⇒ steer ⇒ `dir=taken`. | **keep** |
++| W-03 | `x_instr_dir: (jalr,cjr,cjalr) × taken` | 3 | S-K | BTB обучается только на взятых условных и прямых jump (`btb_train_taken`, `scr1_pipe_exu.sv:940-944`); косвенные не аллоцируют BTB (`btb_hit=0` ⇒ `dir_pred=not_taken`). Оговорка: SMC без `fence.i` мог бы оставить stale BTB; при действующем контракте (`fence.i` обязателен) D-02 fix A флашит BTB (`scr1_pipe_ifu.sv:1032`). | **keep** (contract-scoped) |
++
++### CG-02 `cg_head_predict` — 15
++
++| ID | CP / cross и бины | Кол-во | Класс | Evidence | Вердикт |
++|---|---|---:|---|---|---|
++| W-04 | `x_head_class_action: (jal,cjal,cj) × steer_misfetch` | 3 | S | `bp_steer_misfetch = bp_steer_hit & ~bp_predict_taken` (`scr1_pipe_ifu.sv:1147-1150`); прямые jump'ы предсказываются taken статически (`scr1_pipe_bpred.sv:72-80`, BTFN) ⇒ только `steer_commit`. | **keep** |
++| W-05 | `x_head_class_action: (jalr,cjr,cjalr) × (steer_commit, steer_misfetch)` | 6 | S-K | Косвенные не получают BTB-steer (нет BTB-записи/`btb_steer_req`; см. W-03); `bp_steer_hit` требует BTB-steer-флага (`scr1_pipe_ifu.sv:1120-1150`). SMC без `fence.i` — вне контракта (D-02 fix A флашит BTB на `fence.i`). | **keep** (contract-scoped) |
++| W-06 | `x_steered_action: no_steer × (steer_commit, steer_misfetch)` | 2 | S | Признак steer-исхода выставляется только для steered-головы (`q_steered*_head`, `bp_steer_hit`); не-steered голова не может дать commit/misfetch (`scr1_pipe_ifu.sv:1120-1150`). | **keep** |
++| W-07 | `x_src_dir: (ras,btb_cond,ibtb) × not_taken; none × taken` | 4 | S | `src=ras` только при `ras_predict_vd`; `src=ibtb` только при `ibtb_predict_vd`; `src=btb_cond` только при `steered & bp_any_taken`; все входят в `bp_any_taken` ⇒ `dir=taken` (`scr1_pipe_ifu.sv:1327-1333`, `bp_cov_pkg.sv:990-1010`). `src=none` — нет предсказания (BTFN не предсказывает JALR) ⇒ `dir=not_taken`. | **keep** |
++
++### CG-03 `cg_resolve_train` — 59
++
++| ID | CP / cross и бины | Кол-во | Класс | Evidence | Вердикт |
++|---|---|---:|---|---|---|
++| W-08 | `cp_mispred.target` | 1 | S | `bp_mispredict = (jb_taken ^ bp_dir_pred) & ~ras_hit & ~ibtb_hit`; класс `target` требует mispredict и `jb_taken==pred` — противоречие; прямые цели `PC+imm` верны, ошибки RAS/IBTB классифицируются `return_m`/`indirect` (`bp_cov_pkg.sv:1140-1165`). | **keep** |
++| W-09 | `x_class_actual: (jal,cjal,cj,jalr,cjr,cjalr,call,ret) × not_taken` | 8 | S | JAL/JALR (включая сжатые и ABI call/ret) при retire всегда `jb_taken=1`; `actual=not_taken` — только у условных (`scr1_pipe_exu.sv:846-852`). | **keep** |
++| W-10 | `x_class_pred: (jal,cjal,cj) × not_taken` | 3 | S | Прямые jump'ы предсказываются taken статически (`instr_j`/`instr_cj` в `scr1_pipe_bpred.sv`), независимо от BHT/BTB. | **keep** |
++| W-11 | `x_class_mispred` (32):<br>• `(cond_rvi,cond_rvc) × {target,return_m,indirect}` (6)<br>• `(jal,cjal,cj) × {direction,target,return_m,indirect}` (12)<br>• `jalr × {direction,target,return_m}` (3)<br>• `cjr × {direction,target}` (2)<br>• `(cjalr,call) × {direction,target,return_m}` (6)<br>• `ret × {direction,target}` (2)<br>• `ret × indirect` (1) | 32 | S | Формула `bp_mispredict` + классификация `bp_cov_pkg.sv:1140-1157`. **Уточнение обоснования:** фактически возможно 18 комбинаций, и все 18 покрыты: cond ⇒ `{none,direction}` (4), прямые jump ⇒ `{none}` (3), `jalr` ⇒ `{none,indirect}`, `cjr` (RVC-return!) ⇒ `{none,return_m,indirect}` (3), `cjalr`/`call` ⇒ `{none,indirect}` (2+2), `ret` ⇒ `{none,return_m}`. В частности `cjr×return_m` (hit=292) и `cjr×indirect` (hit=2) покрыты — прежняя фраза «(jalr,cjr,cjalr,call) ⇒ {none,indirect}; ret ⇒ {none,return_m}» неточна (не учитывала, что `cjr` — return). Перечень 32 uncovered бинов при этом верен. | **keep** (исправить rationale) |
++| W-12 | `x_btb_action_class` (15):<br>• `none × (jal,cjal,cj)` (3)<br>• `{allocate,update,keep} × (jalr,cjr,cjalr)` (9)<br>• `{allocate,update,keep} × ret` (3) | 15 | S | `btb_act`: `allocate/update/keep` только при `btb_upd_vd=1` (retire taken branch/direct jump, `exu:940-944`) либо `keep` при pre-hit и невзятом branch/direct jump (`bp_cov_pkg.sv:1166-1188`); косвенные/ret никогда не train и не проходят `keep`-условие ⇒ только `none`; взятый прямой jump всегда train ⇒ `none` для них невозможно. | **keep** |
++
++### CG-04 `cg_steer` — 7
++
++| ID | CP / cross и бины | Кол-во | Класс | Evidence | Вердикт |
++|---|---|---:|---|---|---|
++| W-13 | `x_class_outcome: none × {commit,misfetch,aborted}` | 3 | M | `cp_outcome` сэмплируется только в блоках commit/misfetch (`bp_cov_pkg.sv:1085-1102`) и abort (`:1109-1117`), где `f4_class` всегда 0/1/2 (`btb_safe/rviun_straddle/rvclo_low`); `none` в outcome-выборке не присваивается ⇒ bin невыставим **моделью**. | **reclassify** (model artifact) |
++| W-14 | `x_rvc_pc1_class: rvi × p0 × rvclo_low` | 1 | S-K | BTB per-word (`PC[9:2]`/`PC[31:10]`, `scr1_pipe_btb.sv:50-58`); `btb_rvclo=1` только у обученной RVC-low ветви (`rvclo = rvc & ~pc[1]`, `scr1_pipe_exu.sv:952`); при `entered_high=0` низкое полуслово того же слова — RVC (`w0[1:0]!=11`), поэтому fetch не может одновременно декодировать RVI (`rvc=0,p0`) и получить `rvclo_low`. SMC без `fence.i` — вне контракта (D-02 fix A флашит BTB). | **keep** (contract-scoped) |
++| W-15 | `x_stall_issued: imem_wait × yes` (W1) | 1 | M | В stall-сэмпле модель принудительно ставит `f4_issued=0` (`bp_cov_pkg.sv:865-879`), а `f4_stall=1` бывает только в этом сэмпле (в fetch/abort `f4_stall=0`); ⇒ пара `(imem_wait, issued=yes)` невыставима моделью. RTL-аргумент также верен: `f4_issued = btb_steer_req \| btb_straddle_arm`, оба гейтированы `imem_handshake_done` (`ifu:657,1063-1066,1080-1082`, `imem_wait = req & ~ack`). | **reclassify** (model artifact; RTL-инвариант подтверждает) |
++| W-16 | `x_class_outcome: {rviun_straddle,rvclo_low} × misfetch` (W2) | 2 | S | Для `rvclo_low` (`rvc & ~pc[1]`) и `rviun_straddle` (`~safe & ~rvclo`) stored `bht_index=pc[10:1]` совпадает с head index (`btb:79`, `ifu:988-1000,1125-1137,1247`); fetch/head BHT читают один entry (GSHARE off); direct jump всегда taken; смена BHT между fetch и head-consume требует redirect/флаша очереди. Эмпирика merged: misfetch=0 при commit 13973/8050 и aborted 2659/5533. SMC не снимает барьер (`SMС_FINDINGS.md:47-49`). | **keep** |
++
++### CG-05 `cg_ras` — 8
++
++| ID | CP / cross и бины | Кол-во | Класс | Evidence | Вердикт |
++|---|---|---:|---|---|---|
++| W-17 | `cp_event.push_and_pop` (1) + `x_event_depth: push_and_pop × {d0,d1,d2,d3,d4}` (5) | 6 | S | В интеграции call и return — взаимоисключающие классы инструкций; `cp_event` считается по одной голове (`bp_cov_pkg.sv:1024-1046`); одновременный push+pop на одном такте невозможен (в L1 RAS-блоке достижим и покрыт отдельно). | **keep** |
++| W-18 | `x_event_depth: pop × d0` | 1 | S | `ras_pop = ras_is_return & ras_top_valid & ...` (`ifu:1306`); при `pop=1` valid уже выставлен ⇒ `depth_before≥1`. | **keep** |
++| W-19 | `cp_wrong_path_update.yes` | 1 | S | `ras_push/ras_pop` гейтируются `~exu2ifu_pc_new_req_i` (`ifu:1305-1306`); `head_consumed` при `idu2ifu_rdy=0` не идёт; молодой call/ret либо ретирится (pending снимается по `pc==exu_pc`, `bp_cov_pkg.sv:1260-1265`), либо сам даёт redirect — его pending снимается до wrong-path сэмпла; `ras_flush_i=0` (`ifu:1313`). Тест `bpu_wrong_path_ras` подтверждает гейт (RAS-событий 1 = только `crt call main`). | **keep** |
++
++### CG-06 `cg_redirect` — 25
++
++| ID | CP / cross и бины | Кол-во | Класс | Evidence | Вердикт |
++|---|---|---:|---|---|---|
++| W-20 | `cp_reason.exu_target` | 1 | S | `reason=exu_target` требует `exu_redirect & mispredict & jump & !sum2` (`bp_cov_pkg.sv:900-915`); для прямого jump `bp_dir_pred=1`, `jb_taken=1`, цель `PC+imm` верна ⇒ `bp_mispredict=0`. | **keep** |
++| W-21 | `x_reason_prio` (12):<br>• `exu_dir × only_bpu` (1)<br>• `exu_target × {only_bpu,only_exu,exu_and_bpu}` (3)<br>• `(exu_ret,exu_indirect) × only_bpu` (2)<br>• `(pred_head_taken,steer_misfetch) × {only_exu,exu_and_bpu}` (4)<br>• `(trap,flush) × only_bpu` (2) | 12 | S | `only_bpu = bpu_raw & !exu_red`; exu-причины выставляются только при `exu_red=1` (`bp_cov_pkg.sv:899-921`), `pred_head_taken/steer_misfetch` — только при `!exu_red` ⇒ соответствующие prio невозможны; `exu_target` — см. W-20. | **keep** |
++| W-22 | `x_reason_align: exu_target × {halfword,word}` | 2 | S | См. W-20 (reason `exu_target` недостижим). | **keep** |
++| W-23 | `x_reason_align: trap × halfword` | 1 | S | Вектор исключения `mtvec` всегда 4-байтно выровнен (`mtvec.base[5:0]=0`, `scr1_csr.svh:148-149`); цель trap word-aligned ⇒ `tgt_pc[1]=0`. | **keep** |
++| W-24 | `x_reason_pcoff: exu_target × {p0,p2}` | 2 | S | См. W-20. | **keep** |
++| W-25 | `x_reason_occ: exu_target × {q0,q1,q2,q3,q4}` | 5 | S | См. W-20. | **keep** |
++| W-26 | `x_reason_occ: (pred_head_taken,steer_misfetch) × q0` | 2 | S-CFG | Оба reason'а — только в ветке `!exu_red`, требующей `bp_instr_consumed = ifu2idu_vd_o & idu2ifu_rdy_i`; в `CFG_RV32IMC_MAX` (`SCR1_NO_DEC_STAGE` **не определён**, `arch_description.svh:70-85`) активна else-ветка IFU: `ifu2idu_vd_o` только при `~q_is_empty` (`ifu:899-915`) ⇒ `q_ocpd_h≥1` ⇒ `q_occ=ceil(q/2)≥1`. Debug-путь `hdu2ifu_pbuf_fetch_i` в harness не активен (A-env-4). В CFG с `SCR1_NO_DEC_STAGE` (напр. `CFG_RV32IC_BASE/EC_MIN`) bypass-путь `ifu:840-858` теоретически может дать `q0`; в M6/CG-09 используются сборки `-d SCR1_CFG_RV32IMC_MAX`. | **keep / reclassify** (target-CFG + debug-idle scoped) |
++
++### CG-07 `cg_alias` — 6
++
++| ID | CP / cross и бины | Кол-во | Класс | Evidence | Вердикт |
++|---|---|---:|---|---|---|
++| W-27 | `x_bht_n_btb_n`: `n2×n1` (1); `n3_4×{n1,n2}` (2); `n5plus×{n1,n2,n3}` (3) | 6 | CFG | Для данного PC `bht_n` — число сайтов с тем же `bht_idx=(pc>>1)&mask(bht_w)`, `btb_n` — с тем же `btb_idx=(pc>>2)&mask(btb_w)` (`bp_ref_pkg.sv:164-169`, `bp_cov_pkg.sv:1205-1225`). Если `bht_w ≥ btb_w`, BHT-индекс включает BTB-индекс ⇒ `bht_n ≤ btb_n` (все проверенные CFG: 1024/256, 128/64, 4096/256, 16/16). **Но** при легальной CFG с `bht_w < btb_w` (например BHT16/BTB256, BHT128/BTB256) `bht_n > btb_n` достижимо. В default/M6-конфигурациях — структурно; в общем случае — config-scoped. | **drop→test** (config-scoped; 1 сборка + directed-тест) / fallback **reclassify** как config-scoped P09 |
++
++### CG-08 `cg_ifu_if` — 2
++
++| ID | CP / cross и бины | Кол-во | Класс | Evidence | Вердикт |
++|---|---|---:|---|---|---|
++| W-28 | `x_pcoff_cross: p0 × yes` | 1 | S | `f8_cross = !head_rvc && head_pc[1]`; при `p0` (`head_pc[1]=0`) cross всегда 0 (`bp_cov_pkg.sv:880-890`). | **keep** |
++| W-29 | `x_stall_flush: dmem × yes` | 1 | S-CFG | `dmem_wait=1` ⇒ `lsu_rdy=0` ⇒ `exu_rdy=0` ⇒ `head_consumed=0` ⇒ `bp_redirect_req=0`, `exu_redirect=0` (`ifu:489-610`, `exu:1035`); `q_flush_req` остаётся только `stop_fetch=wfi_run2halt` (`top:305`), но WFI в EXU не совмещает `dmem_wait` (EXU не выдаёт load-запрос). Debug/TDU idle (A-env-4). | **keep / reclassify** (harness/debug scoped) |
++
++### CG-09 `cg_config` — 3
++
++| ID | CP / cross и бины | Кол-во | Класс | Evidence | Вердикт |
++|---|---|---:|---|---|---|
++| W-30 | `x_bpred_dynamic`: `off×on` (1); `x_bpred_btb`: `off×on` (1); `x_bpred_ras`: `off×on` (1) | 3 | I | `SCR1_BP_DYNAMIC`, `SCR1_BP_BTB`, `SCR1_BP_RAS_EN` по контракту требуют `SCR1_BPRED_EN` (`scr1_arch_description.svh:159-197`); compile-time enforcement отсутствует, но валидное пространство конфигураций (37 combos CFG-15) таких сборок не содержит. `config_matrix.md` §3.6; merged CG-09 = 31/34, достижимый максимум 31/34. | **reclassify** (invalid-config; в M2 учитывать как исключённые 3 бина: 31/31) |
++
++### CG-11 `cg_reset_init` — 5
++
++| ID | CP / cross и бины | Кол-во | Класс | Evidence | Вердикт |
++|---|---|---:|---|---|---|
++| W-31 | `x_kind_stage: por × {mid,late}` | 2 | S | `por` — снятие первого reset (time 0), `n_instret=0` ⇒ stage всегда `early` (`bp_cov_pkg.sv:730-735`). | **keep** |
++| W-32 | `x_stage_before: early × steered` | 1 | S | `early` = reset при `n_instret==0`; BTB после reset пуст (`btb:68-74`), `ever_steered` выставляется только при `steer_issue` на fetch (`bp_cov_pkg.sv:808`), который требует обученного BTB (обучение только на retire). | **keep** |
++| W-33 | `x_stage_before: early × trained` | 1 | T | **Обоснование «до retire RAS не обучен» неверно:** RAS push происходит на `head_consumed` (`ifu:1305`), **до** retire; `ever_steered` также выставляется на fetch. При текущем crt0 первая `call main` идёт после многих retire, поэтому bin не наблюдался. Но кастомный тест без crt0 (первая инструкция на reset vector `0x200` — call) + `+MID_RESET_AT_CYCLE`, попавший в окно между head-consume и retire, даст `state_before=trained` при `n_instret=0`. Требует нового теста/линковки (не проверено). | **drop→test** (custom no-crt тест + mid-reset timing; иначе reclassify как harness/crt0-scoped с исправленным обоснованием) |
++| W-34 | `x_stage_before: late × clean` | 1 | S-CFG | **Усилено:** `late` требует `prog_done` (retire с PC `0xF8`). В `link.ld:24-27` по `0xF8` лежит `0x0000006F` = `JAL x0,0` (self-loop), а reset vector = `0x200` (`arch_description.svh:217`). Чтобы дойти до `0xF8` из `0x200`, нужен control transfer (обучает BTB или IBTB); кроме того, сам `JAL` на `0xF8` при retire обучает BTB (`exu:940-944`) до того, как late reset (через 8 тактов) сэмплирует `state_before`. Поэтому `clean` при `late` невозможен не только из-за crt0, а из-за конвенции SIM_EXIT/linker+reset vector; для произвольной программы без crt0 бин тоже структурно не исключён только при смене конвенции выхода. | **reclassify** (SIM_EXIT/harness-scoped; keep as exclusion; исправить rationale) |
++
++### CG-13 `cg_ibtb` — 3
++
++| ID | CP / cross и бины | Кол-во | Класс | Evidence | Вердикт |
++|---|---|---:|---|---|---|
++| W-35 | `x_class_hit: other × hit` | 1 | T | **Обоснование «один PC не может быть одновременно indirect и other» не учитывает SMC.** IBTB **не флашится** на `fence.i` (`ifu:1246-1263` — у инстанса нет flush-порта; ср. BTB `ifu:1032`), а `ibtb_hit_head` — сырое `valid & tag==` (`ibtb:60-66`), не гейтится классом; `f13_hit = vif.ibtb_hit` (`bp_cov_pkg.sv:1077`), `f13_class` — по `head_instr` (`:1060-1061`). Легальный сценарий: обучить IBTB косвенным `jalr` в PC X; затем `sw` прямую ветвь/jump в X + `fence.i`; выполнить X: class=other, raw `ibtb_hit=1` ⇒ бин. Функционально безопасно: `ibtb_predict_vd = ibtb_is_ind & ibtb_hit_head` (`ifu:1261`) для other = 0. Требует теста/запуска. | **drop→test** (`bpu_smc_ibtb_other`): если IBTB не флашится на `fence.i`; если решено флашить IBTB — вернуть **keep** (станет S) |
++| W-36 | `x_hit_prio: miss × ibtb_wins` | 1 | S | `ibtb_wins` (prio=1) требует `ibtb_predict_vd=1` ⇒ `ibtb_is_ind & ibtb_hit_head=1` (`ifu:1261`, `bp_cov_pkg.sv:1069-1071`); при `hit=0` предсказание невозможно. | **keep** |
++| W-37 | `x_hit_prio: hit × btb_wins` | 1 | T | **Тот же stale-IBTB сценарий:** для class `other` (прямая taken-ветвь/jump) при raw `ibtb_hit=1` и `bp_any_taken=1` prio вычисляется как 2 (`!is_ret && !is_ind && bp_any_taken`, `bp_cov_pkg.sv:1071`), т.е. `hit × btb_wins`. Закрывается тем же тестом, что W-35. | **drop→test** (тот же тест `bpu_smc_ibtb_other`; иначе keep) |
++
++## 4. Новые кандидаты из remaining (2 бина; решение lead/owner)
++
++| ID | CG / бин | Кол-во | Класс | Evidence | Рекомендация |
++|---|---|---:|---|---|---|
++| N-1 | CG-04 `x_rvc_pc1_class: rvc × p1 × rviun_straddle` | 1 | S | Ранее достижим только SMC-прототипом через stale BTB (`bpu_smc_rvc_p1`, `SMC_FINDINGS.md:41-50`); после D-02 fix A (flush BTB на `fence.i`) single-test **hit=0** (`D02_FIX.md:60-61`, `COMBINED.md:75`, report §5.1:1017-1020). Класс `rviun_straddle` в слове с RVC-high требует смены кода RVI→RVC без `fence.i` (вне контракта). | **reclassify remaining→waiver** (структурно при контракте; иначе оставить remaining с пометкой «только SMC без fence.i») |
++| N-2 | CG-06 `x_reason_align: steer_misfetch × halfword` | 1 | S | Halfword-цель `bp_seq_pc` только для RVC-low/RVI-odd; для них fetch/head BHT index совпадают (W-16), смена BHT между fetch и head-consume невозможна; SMC не помогает (`bpu_smc_misfetch_half` PASS, `bp_steer_hit=0`; `SMC_FINDINGS.md:47-49`, report §4.2:252-255). | **reclassify remaining→waiver** (структурно) |
++| N-3 | CG-08 `x_stall_flush: imem × yes` | 1 | T? | Не proposed waiver; `imem_wait=1` при `q_flush_req` (redirect) и `q_ocpd_h≥8` возможен по RTL: `ifu2imem_req_o` имеет redirect-терм `pc_new_req_i2 & ~pnd_full & ~stop_fetch` (`ifu:775-776`), `q_flush_req` включает `pc_new_req_i2` (`ifu:489`), `f8_flush_full = q_flush_req & q_ocpd_h>=8`; `stop_fetch` только WFI (`top:305`). Наблюдавшийся max `q_ocpd_h=7` на redirect (`bp_coverage.md:588-592`) — не доказательство инварианта. | **drop→test** (directed: длинная EXU-операция/DIV удерживает очередь до q=8, затем redirect + `+IMEM_STALL`); **требует запуска**; если тест не закроет — кандидат в waiver (timing) |
++| N-4 | CG-11 `x_stage_before: early × trained` | — | — | См. W-33 (уже в списке 138 как drop→test). | — |
++
++> N-1 и N-2 **не входят** в 138; они перечислены как кандидаты, чтобы получить
++> «полный» revised list. В сценариях [`WAIVERS_REVIEW.md`](WAIVERS_REVIEW.md) §7
++> показаны числа и с ними, и без них.
++
++## 5. Что НЕ является waiver
++
++- **CG-10 `cg_perf`**: 0 waivers; 95 remaining — это scope/contract/performance, не
++  exceptions (см. [`REMAINING_117.md`](REMAINING_117.md) §5 и
++  [`WAIVERS_REVIEW.md`](WAIVERS_REVIEW.md) §6).
++- **CFG-12 queue-2** (`performance.md`, `config_matrix.md` §3.5): это
++  performance-limitation waiver candidate (S3), **не** coverage waiver; в 138 не входит.
++  Решение owner/lead отдельно (report §5.5).
++- **FSM/MC-DC code coverage**: deferred до появления инструмента (owner 2026-12-21), не
++  waiver; xsim interim flow (`--cc_type sbct`) ещё не прогнан.
++- **CG-09 default-run 19 remaining**: ограничение одной all-on сборки; закрываются
++  config-matrix merged (13 сборок), не waiver.
++
++## 6. Проверка соответствия clean-отчёту (2026-12-25)
++
++- Clean report: `/tmp/fixint_cov_work/report/xcrg_func_cov_report.txt` (xcrg 2023.2,
++  77 covdbs, merged; `cov_summary.txt` 707/962; xcrg Score 85.8847).
++- Сумма uncovered по 13 CG: **255** = 138 + 117; по CG: 01:5, 02:15, 03:59, 04:8,
++  05:8, 06:26, 07:6, 08:3, 09:22, 10:95, 11:5, 12:0, 13:3. Все 138 бинов из списка
++  выше присутствуют в uncovered с Hit Count = 0; **устаревших/уже покрытых waivers нет**
++  (0 из 138). Для крестов с группировкой (`(a,b)×(c,d)`) точные бины подтверждены
++  HTML-отчётом, сгенерированным из merged DB:
++  `/tmp/waiv_xcrg/html/grp*.html` (см. `WAIVERS_REVIEW.md` §2).
++- Расхождение с `performance.md` для CG-10 (историческое разбиение «51 per-workload
++  cross + 15 off-baseline + 3 stress») объяснено в `REMAINING_117.md` §5; точная
++  раскладка построена по clean-отчёту, числа не подменялись.
+diff --git a/WAIVERS_REVIEW.md b/WAIVERS_REVIEW.md
+new file mode 100644
+index 0000000..19b6d58
+--- /dev/null
++++ b/WAIVERS_REVIEW.md
+@@ -0,0 +1,557 @@
++# WAIVERS_REVIEW — пересмотр и минимизация исключений покрытия BPU
++
++**Дата:** 2026-12-25. **База:** `/home/toast/pvo_waiv`, HEAD `f4f4864` (detached; fixed-RTL
++baseline). **Статус:** обзор/предложение для lead+owner; **waivers не одобрены**, RTL и
++тесты не менялись, коммитов/push нет.
++
++**Исходная точка (clean regression 2026-12-25, 77 прогонов):** functional coverage
++**707/962 = 73.49%**, xcrg Score **85.8847**; **138 proposed waivers** (не одобрены) +
++**117 remaining**; adjusted **707/824 = 85.80%**. Owner 2026-12-21 (Q9): нужен отдельный
++пересмотренный/минимизированный список исключений; проверить, все ли 138 нужны, и
++уменьшить; 3 remaining-кандидата пересмотреть.
++
++**Подчинённые документы:**
++- [`WAIVERS_LIST.md`](WAIVERS_LIST.md) — полный перечень 138 бинов (37 групп) с классами,
++  evidence и вердиктами; новые кандидаты N-1..N-3.
++- [`REMAINING_117.md`](REMAINING_117.md) — точная раскладка 117 remaining, CG-09/CG-10,
++  тесты и реалистичность.
++
++---
++
++## 0. Краткий итог (TL;DR)
++
++1. **Устаревших/уже покрытых waivers нет: 0 из 138.** Все 138 бинов имеют Hit Count = 0
++   в clean-отчёте; 138 + 117 = 255 = 962 − 707. Проверено по
++   `/tmp/fixint_cov_work/report/xcrg_func_cov_report.txt` и по HTML-отчёту, заново
++   сгенерированному из merged DB (для cross-бинов, которые текстовый xcrg-отчёт
++   группирует/опускает).
++2. **Все 138 нужны не в равной степени.** Пересмотр:
++   - **118** — keep (структурные/логические инварианты RTL/модели; из них часть
++     «structural» справедлива только при действующем контракте ISA: SMC обязан
++     сопровождаться `fence.i`; часть — только в целевой CFG/harness);
++   - **11** — reclassify (не design-waiver): 4 — артефакты сэмплирования модели
++     (CG-04 W1/`none×*`), 3 — недопустимые по контракту конфигурации (CG-09), 4 —
++     target-CFG/harness-scoped (CG-06 `×q0` 2, CG-08 `dmem×yes`, CG-11 `late×clean`);
++   - **9** — drop→test: 2 — CG-13 (`other×hit`, `hit×btb_wins`, достижимы легальным
++     SMC+fence.i, т.к. IBTB не флашится), 6 — CG-07 `x_bht_n_btb_n` (config-scoped,
++     достижимы при BHT<BTB), 1 — CG-11 `early×trained` (RAS push до retire; нужен
++     no-crt тест) — последние 7 помечены как «требует сборки/теста/запуска».
++3. **Минимизированный список (рекомендация):** **129 исключений** (118 keep + 11
++   reclassify) вместо 138 (**−9**), из них 131 — если добавить 2 структурных кандидата
++   из remaining (`rvc×p1×rviun_straddle`, `steer_misfetch×halfword`). Если CG-07 и
++   `early×trained` не трогать — 138 исключений с корректными классами/обоснованиями
++   (reclassify 11, 2 бина CG-13 всё равно drop→test).
++4. **Главные находки («сомнительные structural»):**
++   - **CG-13 `other×hit` и `hit×btb_wins` — НЕ structural:** IBTB не сбрасывается на
++     `fence.i` (в `i_ibtb` нет flush; BTB флашится, RAS — `ras_flush_i=0`), а
++     `ibtb_hit_head` — сырое `valid & tag==`. Легальный SMC+fence.i (обучить IBTB
++     косвенным `jalr` в X → заменить X на прямой taken jump → `fence.i` → выполнить X)
++     даёт `class=other`, raw `ibtb_hit=1` и `prio=btb_wins` ⇒ 2 бина. Функционально
++     безопасно (`ibtb_predict_vd` гейтится `ibtb_is_ind`), но бины достижимы.
++     **Решение lead/owner:** либо тест `bpu_smc_ibtb_other` (drop→test), либо
++     распространить flush на IBTB (как BTB; owner уже требует проверку RAS flush) —
++     тогда бины снова structural (keep).
++   - **CG-07 `x_bht_n_btb_n` (6) — config-scoped, не universal structural:**
++     `bht_n ≤ btb_n` верно только при `bht_w ≥ btb_w` (все проверенные CFG: 1024/256,
++     128/64, 4096/256, 16/16). Легальная CFG BHT16/BTB256 (или BHT128/BTB256) делает
++     `bht_n > btb_n` достижимым. Config-тест может закрыть 6 бинов.
++   - **CG-11 `early×trained` — обоснование неверно:** RAS push происходит на
++     `head_consumed` (`ifu:1305`) **до** retire; `ever_steered` — на fetch. При crt0
++     первая `call main` идёт после многих retire, поэтому не наблюдалось, но
++     no-crt тест (первая инструкция на reset vector `0x200` — call) + mid-reset в окне
++     head-consume→retire даст бин.
++   - **CG-11 `late×clean` — обоснование усилено, keep/reclassify (SIM_EXIT-scoped):** `SIM_EXIT` по `0xF8` — это
++     `0x0000006F` = `JAL x0,0` (`link.ld:24-27`), reset vector `0x200`
++     (`arch_description.svh:217`). Дойти до `0xF8` из `0x200` без control transfer
++     нельзя, а сам JAL на `0xF8` обучает BTB до late reset (через 8 тактов). Т.е. это
++     не только «crt0»: конвенция выхода/linker+reset vector.
++   - **CG-04 W1 `imem_wait×yes` и `none×*` (4 бина) — модельные артефакты:**
++     в stall-сэмпле модель принудительно ставит `f4_issued=0`; `cp_outcome`
++     сэмплируется только при commit/misfetch, где класс никогда не `none`.
++     Reclassify, не design-waiver.
++   - **CG-03 `x_class_mispred` — обоснование неточно, бины верны:** фактически
++     возможно 18 комбинаций (все покрыты), а не 17; `cjr` — RVC-return, поэтому
++     `cjr×return_m` (hit=292) и `cjr×indirect` (hit=2) покрыты; 32 uncovered бина
++     перечислены верно и структурно невозможны.
++   - **D-02 fix A:** stale-BTB путь закрыт (`bpu_smc_rvc_p1` hit=0/+0,
++     `D02_FIX.md:60-61`); CG-01 `cjr×taken` остаётся waiver (был бы достижим только
++     SMC без `fence.i`); CG-04 `rvc×p1×rviun_straddle` перестал быть достижимым
++     легально → кандидат N-1 в waiver. `steer_misfetch×halfword` (N-2) не изменился.
++     D-01 recovery дал +2 contract-бина и special `q0|h1`, но 707/962 без изменений.
++5. **CG-09:** 31/34 merged (13 сборок), 3 uncovered — недопустимые конфигурации
++   `(bpred=0)×{dynamic,btb,ras}=1` (контракт: requires `SCR1_BPRED_EN`), reclassify
++   invalid-config; 31/31 = 100% при исключении 3. Default-run 12/34, 19 remaining —
++   ограничение одной all-on сборки, закрываются тем же merged (не тесты, не waivers).
++6. **CG-10:** 0 waivers, 95 remaining — **вне M2**; это scope/contract/perf, не
++   exceptions: 24 — P06/P07 out-of-scope; 67 cross (54 loops..mix + 2 isa + 11 stress)
++   — P09/другая CFG out-of-scope; 2 delta (`p0_5`, `gt_p5`) — contract/perf; 1
++   structural (`cp_ipc.gt_1p0`); 3 stress-бина закрываются `-a`. Точная раскладка —
++   `REMAINING_117.md` §5 (историческое «51+15+3» = 67 cross + `cp_workload.stress` +
++   `cp_delta.p0_5`; числа не подменялись).
++7. **117 remaining без новых waiver:** реально закрывается **23** бина — 19 CG-09
++   (merged) + 3 CG-10 (`-a`) + 1 CG-08 `imem×yes` (вероятно, directed-тест; требует
++   запуска); остальные 94 — scope/structural: 2 structural-кандидата (N-1, N-2) +
++   24 P06/P07 + 65 P09-cross (67 default минус 2 stress-cross, закрываемых `-a`) +
++   2 delta + 1 structural IPC.
++8. **Ожидаемые adjusted numbers (при успешных тестах; «требует запуска»):**
++   - Сценарий S0 (текущий, как в отчёте): full **707/824 = 85.80%**; M2 (CG-10 вне M2,
++     CG-09 merged): **685/688 = 99.56%**.
++   - S2 (рекомендуемый: drop 9 + N-1/N-2 + тест `imem×yes`): M2 **695/695 = 100%**;
++     full при CG-09 merged и CG-10 `-a` **739/831 = 88.93%**; full default (CG-09
++     12/34, CG-10 41/136) **717/831 = 86.28%**; waivers **131** (или **129**, если
++     N-1/N-2 оставить remaining → M2 695/697 = 99.71%).
++   - S3 (консервативный: только CG-13 drop, N-1/N-2 waiver, `imem×yes` remaining):
++     M2 **687/688 = 99.85%**; full merged+`-a` **731/824 = 88.71%**.
++
++> Все числа S2/S3 — **ожидаемые**, не получены в этой работе (RTL/тесты не менялись,
++> новые тесты не добавлялись). Ниже явно указано, что требует запуска/проверки.
++
++---
++
++## 1. Что проверялось и как
++
++- **Owner-решения (2026-12-21):** TP-071/F-026 profile counters — out-of-scope; P06
++  (CoreMark)/P07 (Embench)/P09 (full config sweep) — out-of-scope; P09 — partial micro
++  sweep в M6; D-01/OI-11 и D-02/OI-13 — Fixed/Closed; RAS flush на `fence.i` — требуется
++  проверить (open); C31/OI-03 — доработка (open); waivers — отдельный пересмотренный/
++  минимизированный список; код-покрытие — interim xsim, FSM/MC-DC deferred (не waiver)
++  ([`owner_decisions.md`](scr1/bpd_docs/owner_decisions.md), [`verification_report.md`](scr1/bpd_docs/verification_report.md)).
++- **Источники:**
++  - clean report: `/tmp/fixint_cov_work/report/xcrg_func_cov_report.txt`,
++    `/tmp/fixint_cov_work/report/cov_summary.txt`, `/tmp/fixint_cov_work/tests.list`
++    (77 прогонов, 707/962, Score 85.8847, 2026-12-25);
++  - `scr1/bpd_docs/verification_report.md` (§4.2.1, §4.2.2, §4.6.2, §5.1, §5.3),
++    `scr1/tb/uvm/bp/docs/tb/bp_coverage.md` (proposed waivers / remaining / CG-09),
++    `scr1/tb/uvm/bp/bp_cov_pkg.sv`, `bp_ref_pkg.sv`;
++  - `scr1/bpd_docs/performance.md` (§5 CG-10), `config_matrix.md` (§3.5/§3.6),
++    `owner_decisions.md`, `proposals/FIXINT.md`, `D02_FIX.md`, `SMC_FINDINGS.md`,
++    `COMBINED.md`, `RECOVERY*.md`;
++  - RTL: `scr1/src/core/pipeline/scr1_pipe_{ifu,btb,exu,ibtb,ras,bpred}.sv`,
++    `scr1/src/includes/scr1_arch_description.svh`, `scr1_sim/tests/common/link.ld`.
++- **Метод сверки (без изменения модели/тестов):**
++  1. Распарсен текстовый xcrg-отчёт: `Summary` по каждому coverpoint/cross (Expected/
++     Uncovered/Covered) → сумма 962/255/707, по CG совпадает с `cov_summary.txt`.
++  2. Текстовый отчёт xcrg для части cross-бинов **не печатает** детальные таблицы
++     (x_class_mispred, x_btb_action_class, x_class_pred, x_event_depth, x_reason_*,
++     x_bht_n_btb_n, x_hit_prio и др.) и группирует бины `(a,b)×(c,d)`. Поэтому из
++     merged DB (`/tmp/fixint_cov_work/merged/xsim.covdb`) заново сгенерирован
++     HTML-отчёт: `/tmp/waiv_xcrg/html/grp*.html` (xcrg 2023.2, `-report_format html`).
++     По нему получены точные списки uncovered-бинов (включая `*`-группы) — они
++     совпали с 138+117 по каждому cross.
++  3. Каждый из 138 proposed waivers сопоставлен с uncovered-бинами: **все 138
++     присутствуют, hit=0; лишних/покрытых нет**.
++  4. Каждый waiver проверен по RTL/модели; сомнительные обоснования выделены
++     (§3). Модель/тесты не изменялись.
++
++**Ограничение:** RTL/тесты в этой задаче не запускались; все утверждения о
++достижимости — по коду RTL/модели и существующим логам/документам; новые тесты
++(§7) помечены «требует запуска».
++
++---
++
++## 2. Аудит 138 proposed waivers: результат
++
++### 2.1 Сверка с фактическим отчётом
++
++| CG | Covered/Total | Uncovered | Proposed waivers | Remaining | Совпадение |
++|---|---:|---:|---:|---:|---|
++| 01 `cg_pred_fetch` | 63/68 | 5 | 5 | 0 | ✔ |
++| 02 `cg_head_predict` | 77/92 | 15 | 15 | 0 | ✔ |
++| 03 `cg_resolve_train` | 122/181 | 59 | 59 | 0 | ✔ |
++| 04 `cg_steer` | 66/74 | 8 | 7 | 1 | ✔ |
++| 05 `cg_ras` | 92/100 | 8 | 8 | 0 | ✔ |
++| 06 `cg_redirect` | 96/122 | 26 | 25 | 1 | ✔ |
++| 07 `cg_alias` | 34/40 | 6 | 6 | 0 | ✔ |
++| 08 `cg_ifu_if` | 36/39 | 3 | 2 | 1 | ✔ |
++| 09 `cg_config` | 12/34 | 22 | 3 | 19 | ✔ |
++| 10 `cg_perf` | 41/136 | 95 | 0 | 95 | ✔ |
++| 11 `cg_reset_init` | 20/25 | 5 | 5 | 0 | ✔ |
++| 12 `cg_err_neg` | 13/13 | 0 | 0 | 0 | ✔ |
++| 13 `cg_ibtb` | 35/38 | 3 | 3 | 0 | ✔ |
++| **TOTAL** | **707/962** | **255** | **138** | **117** | ✔ |
++
++- **Устаревших (уже покрытых) waivers: 0.** Ни один из 138 бинов не имеет hit>0.
++- **Дубликатов/поглощённых бинов: 0** в смысле «два waiver на один бин»: все 138 бинов
++  различны; 138 + 117 = 255.
++- **Есть дублирование по root cause** (разные бины одного инварианта): `exu_target` —
++  1 + 3 + 2 + 2 + 5 = 13 бинов в CG-06 (cp_reason, x_reason_prio, x_reason_align,
++  x_reason_pcoff, x_reason_occ); `push_and_pop` — 6 бинов CG-05; `W2` + `steer_misfetch×
++  halfword` — 3 бина (CG-04/CG-06). Это не «лишние» waivers, а группы с одним
++  обоснованием — их можно консолидировать в отчётности (37 групп вместо 138 строк).
++- **Часть «structural» справедлива только в рамках контракта/CFG/harness** (см. §3):
++  это не отменяет keep, но должно быть явно отражено в формулировках.
++
++### 2.2 Вердикты по CG (детали — [`WAIVERS_LIST.md`](WAIVERS_LIST.md))
++
++| CG | Всего | keep | drop→test | reclassify | Комментарий |
++|---|---:|---:|---:|---:|---|
++| 01 | 5 | 5 | 0 | 0 | W-03 — contract-scoped (SMC без `fence.i` вне контракта) |
++| 02 | 15 | 15 | 0 | 0 | W-05 — contract-scoped |
++| 03 | 59 | 59 | 0 | 0 | W-11: уточнить текст (cjr — return) |
++| 04 | 7 | 3 | 0 | 4 | 3 `none×*` + W1 — модельные артефакты (M) |
++| 05 | 8 | 8 | 0 | 0 | — |
++| 06 | 25 | 23 | 0 | 2 | `×q0` — target-CFG/harness |
++| 07 | 6 | 0 | 6 | 0 | config-scoped (BHT<BTB); fallback keep |
++| 08 | 2 | 1 | 0 | 1 | `dmem×yes` — harness/debug; `p0×yes` keep |
++| 09 | 3 | 0 | 0 | 3 | invalid-config (bpred=0×{dynamic,btb,ras}=1) |
++| 11 | 5 | 3 | 1 | 1 | `early×trained` — T; `late×clean` — reclassify (SIM_EXIT-scoped) |
++| 13 | 3 | 1 | 2 | 0 | `other×hit`, `hit×btb_wins` — T (IBTB не флашится) |
++| **Σ** | **138** | **118** | **9** | **11** | **129 исключений; 131 при +2 новых** |
++
++---
++
++## 3. Детальный аудит сомнительных/крупных групп
++
++### 3.1 CG-13 (3): два бина достижимы легальным SMC+fence.i (главная находка)
++
++- **Бины:** `x_class_hit: other×hit` (W-35), `x_hit_prio: hit×btb_wins` (W-37);
++  `miss×ibtb_wins` (W-36) — действительно structural (ibtb_wins требует
++  `ibtb_predict_vd` ⇒ `ibtb_hit_head=1`, `ifu:1261`).
++- **Обоснование waiver:** «IBTB hit — сырое совпадение tag/idx; PC инструкций
++  2-байтно выровнены, значит совпадение однозначно определяет PC; один PC не может
++  быть одновременно indirect и other».
++- **Почему неверно:** аргумент игнорирует SMC. `fence.i` по D-02 fix A флашит **BTB**
++  (`ifu:1032`), но **IBTB не имеет flush-порта** (`ifu:1246-1263`: только
++  `ibtb_upd_*`; в `scr1_pipe_ibtb.sv:44-70` нет flush), как и RAS
++  (`ras_flush_i=0`, `ifu:1313`). `ibtb_hit_head = valid_q & (tag==)` — сырое
++  (`ibtb:60-66`), не гейтится классом; `ibtb_predict_vd = ibtb_is_ind & ibtb_hit_head`
++  (`ifu:1261`). В coverage `f13_class = ibtb_class_head(head_instr)` (по факту
++  декодирования головы), `f13_hit = vif.ibtb_hit` (raw), `f13_prio`:
++  `!is_ret && !is_ind && bp_any_taken ⇒ 2 (btb_wins)` (`bp_cov_pkg.sv:1060-1080`).
++- **Легальный сценарий (SMC+fence.i):**
++  1. Обучить IBTB: выполнить косвенный `jalr` в PC X (target T_old) → retire,
++     `ibtb_upd_vd=1`, запись (X→T_old).
++  2. `sw` в PC X прямую taken-ветвь/jump (например `jal`/`beq ... taken`) + `fence.i`.
++     BTB флашится; IBTB-запись X остаётся.
++  3. Выполнить X: class=`other`; `ibtb_hit_head=1` (raw); `bp_any_taken=1` (BTFN/static
++     для прямого jump или BTB) ⇒ в head-сэмпле CG-13: `other×hit` и `hit×btb_wins`
++     (prio=2). Функционально корректно: `ibtb_predict_vd=0` для `other`, цель прямого
++     jump верна; mispredict нет.
++- **Вердикт:** **drop→test** (T-1): новый directed `bpu_smc_ibtb_other`. Если
++  lead/design owner решит флашить IBTB на `fence.i` (по аналогии с BTB; owner уже
++  требует проверку RAS flush) — бины снова structural, **keep** (W-35/W-37), тест не
++  нужен. **Требует теста/запуска; в этой работе не запускалось.**
++
++### 3.2 CG-07 (6): `x_bht_n_btb_n` — config-scoped, не universal structural
++
++- **Бины:** `n2×n1` (1), `n3_4×{n1,n2}` (2), `n5plus×{n1,n2,n3}` (3).
++- **Обоснование waiver:** «сайты с тем же BHT-индексом `pc[10:1]` имеют тот же
++  BTB-индекс `pc[9:2]`; BHT-индекс включает BTB-индекс ⇒ `bht_n ≤ btb_n`».
++- **Проверка:** `bht_idx = (pc>>1) & mask(bht_w)`, `btb_idx = (pc>>2) & mask(btb_w)`
++  (`bp_ref_pkg.sv:164-169`). Если `bht_w ≥ btb_w`, то BHT-индекс действительно
++  определяет BTB-индекс ⇒ `bht_n ≤ btb_n`. Для default 1024/256 (`10≥8`), CFG-09
++  128/64 (`7≥6`), CFG-11 4096/256 (`12≥8`), CFG-10 16/16 (`4≥4`) — structural.
++  **Но** `SCR1_BP_BHT_SIZE` и `SCR1_BP_BTB_SIZE` — независимые параметры; легальна
++  CFG BHT16/BTB256 (`4<8`) или BHT128/BTB256 (`7<8`): тогда сайты, различающиеся
++  битами 5..9 PC, имеют общий BHT-индекс и разные BTB-индексы ⇒ `bht_n > btb_n`;
++  бины достижимы.
++- **Вердикт:** **drop→test (config)** (T-2): одна сборка BHT16/BTB256 + directed
++  alias-тест с сайтами, различающимися только битами 5..9 PC (для `n5plus×n1/n2/n3`
++  нужны 5+ сайтов в 2–3 BTB-индексах); существующие `bpu_alias_deep/mix/loop` имеют
++  сайты, кратные 0x800/0x400, т.е. с одинаковым BTB-индексом — ими 6 бинов не
++  закрыть. **Требует сборки/теста/запуска.** Fallback: reclassify как config-scoped
++  (P09 out-of-scope), keep. **Замечание:** если owner не готов на новую CFG — это
++  остаётся waive-кандидатом, но с честной пометкой «structural only for bht_w≥btb_w».
++
++### 3.3 CG-11 (5): `early×trained`, `late×clean`, `early×steered`, `por×*`
++
++- **W-33 `early×trained` (1) — обоснование неверно.** Waiver утверждает: «до retire
++  инструкций BTB/BHT/RAS не обучены, `ever_steered=0` ⇒ clean». Но `ras_push` идёт на
++  `bp_instr_consumed` (head-consume), **до** retire (`ifu:1305`), а `ever_steered`
++  выставляется на fetch (`bp_cov_pkg.sv:808`). BHT/BTB действительно обучаются только
++  на retire (`exu:944`), поэтому `trained` до retire возможен только через RAS.
++  При текущем crt0 первая `call main` — после ~40 retired-инструкций, поэтому не
++  наблюдалось. Кастомный no-crt тест (первая инструкция на reset vector `0x200` —
++  `call`) + `+MID_RESET_AT_CYCLE` в окне между head-consume и retire даст
++  `state_before=trained` при `n_instret=0` (`bp_cov_pkg.sv:602-609, 730-735`).
++  **Вердикт:** **drop→test** (T-3, требует тест-инфраструктуры/запуска) или
++  reclassify как harness/crt0-scoped с исправленным обоснованием.
++- **W-34 `late×clean` (1) — reclassify (SIM_EXIT/harness-scoped), keep as exclusion; обоснование усилено.** `late` требует `prog_done`
++  (retire PC `0xF8`). `link.ld:24-27`: по `0xF8` — `LONG(0x6F)` = `JAL x0,0` (self-loop),
++  reset vector = `0x200` (`arch_description.svh:217`). Чтобы попасть на `0xF8` из
++  `0x200`, нужен control transfer (обучает BTB/IBTB), а сам JAL на `0xF8` при retire
++  обучает BTB (`exu:940-944`) до late reset (через 8 тактов). Поэтому `clean` при
++  `late` невозможен даже для произвольной программы без crt0 — только при смене
++  конвенции SIM_EXIT/linker или сбросе в том же такте. **reclassify (keep as exclusion)**; в `WAIVERS_LIST`
++  помечен как S-CFG (SIM_EXIT/harness-scoped).
++- **W-32 `early×steered` (1) — structural:** после reset BTB пуст (`btb:68-74`);
++  `ever_steered` требует `steer_issue` на fetch, а он требует обученного BTB; обучение
++  только на retire ⇒ при `n_instret==0` невозможно. **keep.**
++- **W-31 `por×{mid,late}` (2) — structural:** `por` — первый reset (time 0),
++  `n_instret=0` ⇒ stage=early. **keep.**
++- **D-01/D-02:** D-01/D-02 fixed + recovery: легальный `bpu_steer_rvc_misfetch`
++  восстановил 2 contract-бина (CG-02 `cond_rvc|steer_misfetch`, CG-06
++  `steer_misfetch×p2`), special `bpu_overlap_rvi_imemwait0` дал CG-04 `q0|h1`
++  (hit=5); итог — 707/962, 138/117, adjusted 85.80% **без изменений** (новых/снятых
++  waivers нет; recovery-бины не входят в 138/117). D-02 fix A: `bpu_smc_rvc_p1`
++  hit=0/+0, selective 707/962; `cjr×taken` (CG-01) hit=0 — остаётся proposed waiver
++  (S-K); `rvc×p1×rviun_straddle` (remaining) → N-1 кандидат в waiver;
++  `steer_misfetch×halfword` и `imem×yes` без изменений.
++
++### 3.4 CG-04 (7): W1/`none×*` — модельные артефакты; W2 — structural
++
++- **W-13 `none×*` (3):** `cp_outcome` сэмплируется только при `bp_steer_commit/
++  misfetch` (`bp_cov_pkg.sv:1085-1102`) и `pc_new_req_i2` (abort, `:1109-1117`); в
++  commit/misfetch `f4_class` = 0/1/2 (btb_safe/rviun_straddle/rvclo_low), в abort —
++  сохранённый `sp.cls` (тоже 0/1/2). `none` (3) не присваивается ⇒ bin невыставим
++  моделью. **reclassify (M).**
++- **W-15 `imem_wait×yes` (W1):** в stall-сэмпле `f4_issued=0` принудительно
++  (`bp_cov_pkg.sv:865-879`), `f4_stall=1` только там; ⇒ `(imem_wait, issued=yes)`
++  невыставимо моделью. RTL-инвариант также верен: `btb_steer_req`/`btb_straddle_arm`
++  гейтируются `imem_handshake_done` (`ifu:1063-1082`), `imem_wait = req & ~ack`
++  (`ifu:657`). **reclassify (M; RTL-инвариант подтверждает).**
++- **W-14 `rvi×p0×rvclo_low` (1):** structural при контракте (S-K): BTB per-word,
++  `rvclo` — только RVC-low (`exu:952`), что несовместимо с RVI-low в том же слове;
++  SMC без `fence.i` вне контракта. **keep.**
++- **W-16 W2 `{rviun_straddle,rvclo_low}×misfetch` (2):** structural; для обоих классов
++  stored `bht_index=pc[10:1]` равен head-index; нужна смена BHT между fetch и
++  head-consume; SMC не снимает (`SMC_FINDINGS.md:47-49`). **keep.**
++- **Тест-условия:** `bpu_smc_misfetch_half` PASS, но `bp_steer_hit=0`; эмпирика merged
++  72/77: misfetch=0 для обоих классов.
++
++### 3.5 CG-06 (25): `exu_target` — 13 бинов, `×q0` — 2 бина (target-CFG)
++
++- **`exu_target` (W-20, W-21, W-22, W-24, W-25; 13 бинов):** `reason=exu_target`
++  требует `exu_redirect & mispredict & jump & !sum2`; для прямого jump цель `PC+imm`
++  верна ⇒ `bp_mispredict=0`. `x_reason_prio`/`x_reason_pcoff`/`x_reason_occ`/`x_reason_
++  align` для `exu_target` следуют из этого же; `only_bpu` для exu-причин и
++  `only_exu/exu_and_bpu` для `pred_head_taken/steer_misfetch` — из ветвления
++  `exu_red`/`!exu_red` (`bp_cov_pkg.sv:899-921`). **keep.**
++- **W-23 `trap×halfword` (1):** mtvec word-aligned (`mtvec.base[5:0]=0`), цель trap
++  word-aligned. **keep.**
++- **W-26 `(pred_head_taken,steer_misfetch)×q0` (2):** в `CFG_RV32IMC_MAX`
++  (`SCR1_NO_DEC_STAGE` не определён, `arch_description.svh:70-85`) else-ветка IFU
++  выдаёт `ifu2idu_vd_o` только при `~q_is_empty` (`ifu:899-915`) ⇒ `q_ocpd_h≥1` ⇒
++  `q_occ≥1`; debug-путь `hdu2ifu_pbuf_fetch_i` в harness не активен. В CFG с
++  `SCR1_NO_DEC_STAGE` bypass-путь (`ifu:840-858`) теоретически может дать `q0`.
++  **keep / reclassify** (target-CFG + debug-idle scoped). **Не structural universal.**
++
++### 3.6 CG-08 (2): `imem×yes` — не доказан; `dmem×yes` — harness
++
++- **W-29 `dmem×yes` (1):** `dmem_wait=1 ⇒ lsu_rdy=0 ⇒ exu_rdy=0 ⇒ head_consumed=0 ⇒
++  bp_redirect_req=0, exu_redirect=0`; `q_flush_req` остаётся только `stop_fetch =
++  wfi_run2halt` (`top:305`), но WFI в EXU не совмещает dmem-запрос; debug/TDU idle.
++  **keep / reclassify** (harness/debug scoped).
++- **W-28 `p0×yes` (1):** `f8_cross = !head_rvc && head_pc[1]`, при `p0` cross=0.
++  **keep.**
++- **`imem×yes` (remaining, §4 REMAINING_117.md):** не waiver; см. §6/§7 — вероятно
++  достижим directed-тестом (redirect-терм `ifu:775-776`, `q_flush_req` `ifu:489`),
++  требует запуска.
++
++### 3.7 CG-01/02/03/05: structural, но часть — contract-scoped
++
++- **Contract-scoped (S-K):** CG-01 W-03 `(jalr,cjr,cjalr)×taken`, CG-02 W-05
++  `(jalr,cjr,cjalr)×(steer_commit,steer_misfetch)`, CG-04 W-14 `rvi×p0×rvclo_low`.
++  Все они опираются на «косвенные не аллоцируют BTB / BTB per-word».
++  При легальном SMC+fence.i BTB флашится (`ifu:1032`), путь закрыт. При SMC **без**
++  `fence.i` (вне контракта ISA) stale BTB мог бы дать часть из них (как это было с
++  `cjr×taken`/`rvc×p1×rviun_straddle` в `bpu_smc_rvc_p1` до D-02). Это не повод
++  менять вердикт, но обоснование должно явно говорить «при контракте SMC+fence.i».
++- **CG-03 W-11:** текст обоснования исправить (cjr — RVC-return); перечень 32
++  uncovered бинов верен (см. `WAIVERS_LIST.md` W-11).
++- **CG-05:** `push_and_pop` и `pop×d0` — structural; `wrong_path_update.yes` —
++  structural по гейту `~exu2ifu_pc_new_req_i` и порядку remove-before-wrong-path;
++  `bpu_wrong_path_ras` подтверждает. **keep.**
++- **CG-09 W-30:** invalid-config, см. §4.
++- **CG-02 W-04/W-06/W-07, CG-01 W-01/W-02:** structural без оговорок.
++
++### 3.8 CG-04 W2 / CG-06 `steer_misfetch×halfword` — один root cause
++
++Оба опираются на то, что для `rvclo_low` (RVC-low) и `rviun_straddle` (RVI-odd) stored
++`bht_index=pc[10:1]` совпадает с head-index, а для misfetch нужна смена BHT между
++fetch и head-consume. Рекомендуется в отчётности объединить W-16 (2 бина) и N-2
++(1 бин) в одну группу «misfetch barrier (stored/head BHT index)» — 3 бина, одно
++доказательство.
++
++---
++
++## 4. CG-09 (`cg_config`): 31/34 merged, 3 invalid-config waivers
++
++- **Default-run (77 прогонов, all-on):** 12/34 = 35.3%, 19 remaining — ограничение
++  одной сборки (5 off-CP + 8 size/queue/ras + 6 cross `(0,0)/(1,0)`; точный список —
++  `REMAINING_117.md` §4).
++- **M6 config-matrix merged (13 сборок: 6 all-on + off CFG-02..08):** **31/34 =
++  91.2%**, 0 достижимых remaining (`config_matrix.md` §3.6, `bp_coverage.md`
++  §CG-09); для M2 по CG-09 использовать merged (report §4.2.1).
++- **3 uncovered = proposed waivers:** `(bpred=0)×{dynamic,btb,ras}=1` — по контракту
++  `SCR1_BP_DYNAMIC`/`SCR1_BP_BTB`/`SCR1_BP_RAS_EN` требуют `SCR1_BPRED_EN`
++  (`arch_description.svh:159-197`); compile-time enforcement отсутствует, но валидное
++  пространство конфигураций (37 combos CFG-15) таких сборок не содержит.
++- **Вердикт:** **reclassify → invalid-config** (не design-waiver). При исключении 3
++  бинов: **31/31 = 100%**; merged уже даёт 31/34 = 91.2% raw. **Новых тестов/waivers
++  не нужно.** «CFG-12 queue-2 waiver pending» в report §5.5 — это **performance**
++  limitation (S3, `p05_lfsr +14.61%` vs CFG-02; `config_matrix.md` §3.5), не coverage
++  waiver; в 138 не входит, решение отдельно.
++
++---
++
++## 5. CG-10 (`cg_perf`): 0 waivers, 95 remaining — scope/contract/perf, не exceptions
++
++CG-10 **вне M2** (M5/perf; `bp_coverage.md:594`, report §4.2.1: «CG-10 30.1% (M5)»;
++«Полная закрытость CG-10 не достигалась и в M2 не требуется»). Точная раскладка —
++`REMAINING_117.md` §5; сводно:
++
++| Категория | Кол-во | Статус |
++|---|---:|---|
++| P06/P07 out-of-scope (coremark/embench) | 24 | scope (owner 2026-12-21), не waiver и не тест |
++| P09/другая CFG (per-workload cross: loops..mix 54 + isa 2 + stress 11 default) | 67 (65 с `-a`) | P09 out-of-scope; частично возможен CFG-sweep (не требуется) |
++| Stress, закрывается `-a` (`wl_stress`) | 3 | drop→test/run: включить `-a` → +3 бина, 710/962, 44/136, Score 86.0599 |
++| Performance-contract delta (`cp_delta.p0_5`, `gt_p5`) | 2 | `gt_p5` запрещён §8.5 (>+0.5% регрессия); `p0_5` не наблюдался; при желании — out-of-scope/contract |
++| Structural IPC (`cp_ipc.gt_1p0`) | 1 | single-issue IPC≤1 ⇒ structurally unreachable (exclusion) |
++| **TOTAL** | **95** (92 с `-a`) | **0 waivers** |
++
++- **Историческое разбиение** `performance.md` §5: `24 out-of-scope + 2 structural
++  (ipc.gt_1p0, delta.gt_p5) + 51 per-workload cross + 15 off-baseline + 3 stress = 95`.
++  Точная clean-раскладка: 24 + 2 + [67 cross + `cp_workload.stress` + `cp_delta.p0_5`]
++  = 95. Т.е. «51+15+3» = 67 cross + `cp_workload.stress` + `cp_delta.p0_5`; «15
++  off-baseline» — исторические off-прогоны (off-union не перезапускался). Числа
++  clean-отчёта не подменялись.
++- **Вывод:** CG-10 не требует 95 waivers; для M2 — 0. Для «полного 962» остается
++  24 out-of-scope + 67 P09-cross + 3 contract/structural + 3 stress (`-a` закрывает).
++  Если owner захочет отдельный scope-список CG-10 — это out-of-scope/P09 + 1
++  structural IPC, а не 95 исключений.
++
++---
++
++## 6. Ожидаемые числа при пересмотренном списке
++
++Обозначения: **M2** — домен CG-01..09,11..13 с CG-09 merged (31/34) и CG-10 вне M2:
++total 826 = 707−41 + (31−12) = 826; covered 685; waivers 138; remaining 3
++(`rvc×p1×rviun_straddle`, `steer_misfetch×halfword`, `imem×yes`).
++
++### 6.1 Сценарии (expected; тесты/запуски не выполнялись)
++
++| Сценарий | Что сделано | Waivers | Covered (M2) | Remaining (M2) | M2 adjusted | Full merged, CG-10 default (41) | Full merged + `-a` (44) | Full default-run 77 (CG-09 12, CG-10 41) |
++|---|---|---:|---:|---:|---|---|---|---|
++| **S0** текущий | 138 proposed (как в отчёте) | 138 | 685 | 3 | **685/688 = 99.56%** | 726/824 = 88.11% | 729/824 = 88.47% | **707/824 = 85.80%** |
++| **S3** консервативный | drop CG-13 (2) + N-1/N-2 (2) | 138 | 687 | 1 (imem) | **687/688 = 99.85%** | 728/824 = 88.35% | **731/824 = 88.71%** | 709/824 = 86.04% |
++| **S3′** | то же, но N-1/N-2 не waiver, а remaining | 136 | 687 | 3 (rvc, steer, imem) | **687/690 = 99.57%** | 728/826 = 88.14% | 731/826 = 88.50% | 709/826 = 85.84% |
++| **S2** рекомендуемый | drop 9 (CG-13 2, CG-07 6, `early×trained` 1) + N-1/N-2 (2) + тест `imem×yes` | **131** | 695 | 0 | **695/695 = 100%** | 736/831 = 88.57% | **739/831 = 88.93%** | 717/831 = 86.28% |
++| **S2′** | S2 без N-1/N-2 (remaining) | **129** | 695 | 2 (rvc, steer) | **695/697 = 99.71%** | 736/833 = 88.36% | 739/833 = 88.72% | 717/833 = 86.07% |
++| **S2″** | S2, но `imem×yes` не закрыт (remaining) | 131 | 694 | 1 | 694/695 = 99.86% | 735/831 = 88.45% | 738/831 = 88.81% | 716/831 = 86.16% |
++
++> В таблице: S0 full default-run — 707/824 = 85.80% (как в отчёте). S0 full merged:
++> covered 707−12+31=726, waivers 138, remaining 98 → 726/824 = 88.11%; S0 merged+`-a`:
++> covered 729, remaining 95 → 729/824 = 88.47%.
++> S2 full default-run: covered 717 = 707 + 9 (drops) + 1 (`imem`), waivers 131,
++> remaining 114 = CG-09 19 + CG-10 95 (CG-04/06/08 — 0: N-1/N-2 в waivers, `imem`
++> покрыт) → 717/831 = 86.28%. S2 full merged: covered 736, remaining 95 → 88.57%;
++> merged+`-a`: covered 739, remaining 92 (CG-10) → 88.93%.
++
++### 6.2 Per-CG adjusted (S2: drop 9 + N-1/N-2 + `imem` test; CG-09 merged)
++
++| CG | Covered | Excluded (waivers/reclass) | Adjusted | M2-цель ≥95% |
++|---|---:|---:|---:|---|
++| 01 `cg_pred_fetch` | 63 | 5 | **63/63 = 100%** | ✔ |
++| 02 `cg_head_predict` | 77 | 15 | **77/77 = 100%** | ✔ |
++| 03 `cg_resolve_train` | 122 | 59 | **122/122 = 100%** | ✔ |
++| 04 `cg_steer` | 66 | 8 (7 + N-1) | **66/66 = 100%** | ✔ |
++| 05 `cg_ras` | 92 | 8 | **92/92 = 100%** | ✔ |
++| 06 `cg_redirect` | 96 | 26 (25 + N-2) | **96/96 = 100%** | ✔ |
++| 07 `cg_alias` | 40 | 0 (6 drop→test) | **40/40 = 100%** | ✔ |
++| 08 `cg_ifu_if` | 37 | 2 | **37/37 = 100%** | ✔ (вне M2) |
++| 09 `cg_config` | 31 | 3 | **31/31 = 100%** | ✔ (merged) |
++| 11 `cg_reset_init` | 21 | 4 | **21/21 = 100%** | ✔ |
++| 12 `cg_err_neg` | 13 | 0 | **13/13 = 100%** | ✔ |
++| 13 `cg_ibtb` | 37 | 1 | **37/37 = 100%** | ✔ |
++| **M2 Σ (без CG-10)** | **695** | **131** | **695/695 = 100%** | **✔** |
++| 10 `cg_perf` (M5, вне M2) | 41 (44 с `-a`) | 0 | 41/136 = 30.1% (44/136 = 32.4%) | вне M2 |
++
++> В S2′ (без N-1/N-2) CG-04 = 66/67 = 98.5%, CG-06 = 96/97 = 99.0%, M2 = 695/697 =
++> 99.71% (CG-08 37/37; CG-09 31/31). В S3 (без CG-07/early drop): CG-07 = 34/34 =
++> 100% (6 waivers), CG-11 = 20/20 = 100% (5 waivers; `early×trained` в waivers) —
++> adjusted не меняется, меняется только число waivers (138 vs 131).
++
++**Вывод по числам:** при принятии пересмотренного списка и выполнении 2–4 тестов
++M2 (CG-01..09,11..13) выходит на **100% adjusted** (695/695) при **131** исключении;
++без новых waiver (N-1/N-2 остаются remaining) — **99.71%** при **129** исключениях.
++Full-962 (с CG-10) — **88.93%** при CG-09 merged и `-a` (или 86.28% в default-run
++77). Все эти числа — **ожидаемые**; S2 требует тестов T-1..T-4 (T-1/T-3/T-4 —
++новые, T-2 — config), которые **не запускались**.
++
++---
++
++## 7. Что добавить / что требует проверки
++
++| ID | Действие | Закрывает | Эффект | Статус |
++|---|---|---|---|---|
++| T-1 | `bpu_smc_ibtb_other`: train IBTB (indirect `jalr` at X) → patch X to direct taken jump/branch + `fence.i` → execute X | CG-13 `other×hit`, `hit×btb_wins` (2) | −2 waiver, +2 covered | **требует теста/запуска**; зависит от решения «флашить ли IBTB на fence.i» |
++| T-2 | CFG BHT16/BTB256 + directed alias-тест (сайты с общим BHT-индексом и разными BTB-индексами) | CG-07 `n2×n1`, `n3_4×{n1,n2}`, `n5plus×{n1,n2,n3}` (6) | −6 waiver, +6 covered | **требует сборки/теста/запуска**; fallback keep/reclassify |
++| T-3 | no-crt тест: первая инструкция на `0x200` — `call`; `+MID_RESET_AT_CYCLE` в окно head-consume→retire | CG-11 `early×trained` (1) | −1 waiver, +1 covered | **требует тест-инфраструктуры/запуска** |
++| T-4 | directed `imem×yes`: long EXU op (DIV/load+`+DMEM_STALL`) держит q=8 до redirect + `+IMEM_STALL` | CG-08 `imem×yes` (1) | +1 covered, remaining→0 | **требует теста/запуска** |
++| T-5 | включить `-a` (`wl_stress`) в default-регламент | CG-10 stress (3) | +3 covered, 710/962, 44/136 | существующий прогон; в clean 77 не перезапускался |
++| — | CG-09: использовать merged 31/34 для M2 | 19 remaining default-run | 31/31=100% | уже выполнено (13 сборок) |
++| — | N-1/N-2: reclassify remaining→waiver | CG-04 `rvc×p1×rviun_straddle`, CG-06 `steer_misfetch×halfword` | 2 бина в excluded; M2 +0.3% (99.57→99.85/100) | решение lead/owner; запуск не нужен |
++
++**Риски/оговорки:**
++- T-1: если IBTB начнут флашить на `fence.i` (или иным образом сбрасывать stale
++  записи) — бины CG-13 снова structural, waiver остаётся; тест станет не нужен.
++  Решение по IBTB flush логично принять вместе с проверкой RAS flush (owner 2026-12-21,
++  open; `COMBINED.md:75`: «I-BTB/RAS не сбрасываются»).
++- T-2: требует новой CFG-сборки (BHT16/BTB256). Это не полный P09; но если owner
++  считает любые новые CFG вне scope — оставить waivers с пометкой config-scoped.
++- T-3: требует теста без crt0 (линковка/заглушка `_start`); без инфраструктуры —
++  reclassify как harness/crt0-scoped (keep).
++- T-4: не доказано; если тест не закроет — кандидат N-3 в waiver (timing invariant);
++  до запуска остаётся remaining.
++- **N-1/N-2** — structural только при действующем контракте (SMC+fence.i); SMC без
++  `fence.i` вне контракта. Рекомендуется добавить в waiver list с этой оговоркой
++  (или оставить remaining и принять 99.7% adjusted).
++- **CG-10** — не waiver; сокращение 95 remaining до «0» возможно только scope-решением
++  (P06/P07/P09 out-of-scope) + `-a` + 1 structural IPC; это отдельный документ, не
++  95 waivers.
++- **Кодовое покрытие (§5.3):** не входит в 138; xsim interim flow (`--cc_type sbct`)
++  ещё не прогнан, FSM/MC-DC deferred (не waiver). Для toggle (BPU 50.16, IFU 74.73,
++  EXU 76.83, scope 64.99) «добить тесты» реалистично только новыми
++  stimulus/instruction-mix; новых code-coverage exclusions в этой работе не
++  предлагается.
++
++---
++
++## 8. Артефакты, apply-check, waivers.patch
++
++- [`WAIVERS_REVIEW.md`](WAIVERS_REVIEW.md) — этот документ.
++- [`WAIVERS_LIST.md`](WAIVERS_LIST.md) — полный перечень 138 + N-1..N-3.
++- [`REMAINING_117.md`](REMAINING_117.md) — раскладка 117 remaining, CG-09/CG-10, тесты.
++- `waivers.patch` — diff от `f4f4864` (только новые файлы в корне; RTL/тесты/доки не
++  изменялись). Apply-check на чистом `f4f4864`: см. сообщение/лог `git apply --check`
++  (выполнено на распакованном `f4f4864` в `/tmp/waiv_applycheck`, без worktree).
++- Логи/выгрузки: `/tmp/waiv_xcrg/` (HTML-отчёт xcrg), `/tmp/waiv_uncovered*`,
++  `/tmp/waiv_summ.json`; исходные логи clean-regression — `/tmp/fixint_cov_work/`.
++
++**Что НЕ делалось:** RTL/тесты/модель покрытия не менялись; новые тесты не
++добавлялись и не запускались; коммитов/push нет; другие worktree не трогались;
++`/home/toast/pvo_scr1` не трогался.
++
++---
++
++## 9. Ссылки на источники
++
++- [`scr1/bpd_docs/verification_report.md`](scr1/bpd_docs/verification_report.md) —
++  §4.2.1 (таблица CG/waivers), §4.2.2 SVA, §4.6.2 CG-09, §5.1 D-01/D-02, §5.3
++  code coverage, §5.5 waivers.
++- [`scr1/tb/uvm/bp/docs/tb/bp_coverage.md`](scr1/tb/uvm/bp/docs/tb/bp_coverage.md) —
++  «Proposed waivers» (строки ~333–377), «Remaining» (~378–392), CG-09 config-matrix
++  (~500–545), ограничения (~575–596).
++- [`scr1/tb/uvm/bp/bp_cov_pkg.sv`](scr1/tb/uvm/bp/bp_cov_pkg.sv) — CG-01..13,
++  sampling (CG-04 stall/outcome: 865–879, 1085–1117; CG-13: 1060–1082; CG-07:
++  1205–1225; CG-11: 602–609, 730–735).
++- [`scr1/bpd_docs/performance.md`](scr1/bpd_docs/performance.md) §5 (CG-10);
++  [`scr1/bpd_docs/config_matrix.md`](scr1/bpd_docs/config_matrix.md) §3.5/§3.6;
++  [`scr1/bpd_docs/owner_decisions.md`](scr1/bpd_docs/owner_decisions.md) (Q8/Q9/Q10,
++  2026-12-21); [`scr1/bpd_docs/verification_plan.md`](scr1/bpd_docs/verification_plan.md)
++  §CG-08/§12.1.
++- [`scr1/bpd_docs/proposals/FIXINT.md`](scr1/bpd_docs/proposals/FIXINT.md),
++  [`D02_FIX.md`](scr1/bpd_docs/proposals/D02_FIX.md) (60–61), [`SMC_FINDINGS.md`](scr1/bpd_docs/proposals/SMC_FINDINGS.md)
++  (41–50), [`COMBINED.md`](scr1/bpd_docs/proposals/COMBINED.md) (75), `RECOVERY*.md`.
++- RTL: [`scr1/src/core/pipeline/scr1_pipe_ifu.sv`](scr1/src/core/pipeline/scr1_pipe_ifu.sv)
++  (489, 657, 775–781, 899–915, 1032, 1067–1090, 1120–1150, 1246–1263, 1305–1313),
++  [`scr1_pipe_btb.sv`](scr1/src/core/pipeline/scr1_pipe_btb.sv) (50–100),
++  [`scr1_pipe_exu.sv`](scr1/src/core/pipeline/scr1_pipe_exu.sv) (829–850, 940–960),
++  [`scr1_pipe_ibtb.sv`](scr1/src/core/pipeline/scr1_pipe_ibtb.sv) (44–70),
++  [`scr1_pipe_ras.sv`](scr1/src/core/pipeline/scr1_pipe_ras.sv),
++  [`scr1_arch_description.svh`](scr1/src/includes/scr1_arch_description.svh) (70–85,
++  159–197, 217), [`link.ld`](scr1/sim/tests/common/link.ld) (24–27).
++- Clean report: `/tmp/fixint_cov_work/report/xcrg_func_cov_report.txt`,
++  `/tmp/fixint_cov_work/report/cov_summary.txt`, `/tmp/fixint_cov_work/tests.list`;
++  HTML: `/tmp/waiv_xcrg/html/grp*.html`.

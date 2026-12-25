@@ -1,0 +1,95 @@
+diff --git a/scr1/sim/tests/bpu/bpu_ras_fencei.S b/scr1/sim/tests/bpu/bpu_ras_fencei.S
+new file mode 100644
+index 0000000..4a25051
+--- /dev/null
++++ b/scr1/sim/tests/bpu/bpu_ras_fencei.S
+@@ -0,0 +1,89 @@
++// bpu_ras_fencei.S - directed Q6: does a stale RAS after FENCE.I (and after
++// self-modifying code) ever cause architecturally wrong execution, or only a
++// return-target misprediction that EXU detects and corrects?
++//
++// Layout (all RVI, .option norvc):
++//   A) A call pushes return address R1 onto the RAS, but the callee leaves via a
++//      plain direct jump (not a return), so R1 stays on the RAS.  FENCE.I runs,
++//      then a return is executed with ra changed to a different target.  The
++//      stale RAS top (R1) is used as the predicted return target; EXU compares
++//      the predicted target with the real ra (ras_hit=0) and redirects to the
++//      real target.  The stale target R1 holds "poison" code; if the DUT ever
++//      executed it the test fails (a0=0x51).
++//   B) Same idea, but the call/return structure itself is changed by SMC:
++//      the callee patches its own `ret` into `jr a2` (0x00060067) and executes
++//      FENCE.I.  The patched jump leaves R1 on the RAS; a later return with a
++//      changed ra again uses the stale RAS top and is corrected by EXU.
++//      If FENCE.I did not refetch the patched word, the old `ret` would jump to
++//      the poison label and fail (a0=0x52).
++//
++// Expected architectural result: stale target never executes; a0 == 0,
++// s1 == 2, s0 == 0.  Predictor evidence (BP_PROFILE build): the returns after
++// FENCE.I are classified as RAS-miss mispredicts (ras_miss=2), proving the RAS
++// was NOT flushed at FENCE.I and the stale top was actually predicted.
++#include "riscv_macros.h"
++
++    .option norvc
++    .text
++    .globl main
++
++main:
++    li   s0, 0                   // poison/error marker: must stay 0
++    li   s1, 0                   // correct-path return counter: must reach 2
++    li   s2, 0
++
++    // ---------------- A) stale RAS entry survives FENCE.I ----------------
++    jal  x1, callee_a            // push R1 = after_call_a onto the RAS
++after_call_a:                    // stale RAS target = poison for subtest A
++    li   s0, 0xBAD
++    li   a0, 0x51
++    j    done
++
++callee_a:
++    j    stage_a                 // non-return transfer: R1 remains on the RAS
++
++stage_a:
++    fence.i                      // no RAS flush (ras_flush_i tied 0)
++    la   x1, real_ret_a          // change ra: stale RAS top (after_call_a) is wrong
++    ret                          // predicted = after_call_a; EXU resolves real_ret_a
++real_ret_a:
++    addi s1, s1, 1               // only reached through the EXU redirect
++    li   t0, 1
++    bne  s1, t0, fail
++
++    // ---------------- B) SMC changes call/return structure + FENCE.I ------
++    .balign 4
++    jal  x1, smc_callee          // push R1b = after_call_b onto the RAS
++after_call_b:                    // stale RAS target = poison for subtest B
++    li   s0, 0xBAD
++    li   a0, 0x52
++    j    done
++
++    .balign 4
++smc_callee:
++    la   a2, stage_b             // jr a2 target
++    la   t0, patch_site
++    li   t2, 0x00060067          // jalr x0, 0(x12) == jr a2
++    sw   t2, 0(t0)               // self-modify: patch_site ret -> jr a2
++    fence.i                      // BTB flushed, RAS is not
++    .balign 4
++patch_site:
++    ret                          // fetched after FENCE.I as `jr a2` (old encoding was ret)
++    // not reached: patched jump goes to stage_b
++
++stage_b:
++    la   x1, real_ret_b          // change ra: stale RAS top (after_call_b) is wrong
++    ret                          // predicted = after_call_b; EXU resolves real_ret_b
++real_ret_b:
++    addi s1, s1, 1
++    li   t0, 2
++    bne  s1, t0, fail
++
++    bne  s0, x0, fail            // poison must never have executed
++    li   a0, 0
++    j    done
++
++fail:
++    li   a0, 1
++done:
++    j    SIM_EXIT

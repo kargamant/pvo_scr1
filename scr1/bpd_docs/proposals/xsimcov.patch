@@ -1,0 +1,1059 @@
+diff --git a/XSIM_COV_REPORT.md b/XSIM_COV_REPORT.md
+new file mode 100644
+index 0000000..643a281
+--- /dev/null
++++ b/XSIM_COV_REPORT.md
+@@ -0,0 +1,278 @@
++# XSIM_COV_REPORT — interim xsim 2023.2 code coverage (`--cc_type sbct`)
++
++**Дата:** 2026-12-25  
++**Baseline:** `/home/toast/pvo_xsimcov`, detached HEAD `f4f4864777b7` (fixed-RTL baseline; RTL и тесты не изменялись)  
++**Инструмент:** Vivado Simulator / `xelab` / `xcrg` 2023.2 (build 4029153), `--cc_type sbct` = statement, branch, condition, toggle  
++**Статус:** flow реализован и выполнен на полном default-наборе **77/77 PASS**; опциональный `-a` (78 прогонов) также выполнен: **78/78 PASS**. Это **interim-измерение**, не M6 closure.
++
++**Коротко (default 77; statement / branch / condition / toggle bits):** SCOPE **301/319 (94.36%) / 237/258 (91.86%) / 70/75 (93.33%) / 3398/53488 (6.35%)**; BPU **52/56 (92.86%) / 36/38 (94.74%) / 12/12 (100.00%) / 1367/49364 (2.77%)**; IFU **137/143 (95.80%) / 114/122 (93.44%) / 48/49 (97.96%) / 1037/2186 (47.44%)**; EXU **112/120 (93.33%) / 87/98 (88.78%) / 10/14 (71.43%) / 994/1938 (51.29%)**; RTL **1655/2488 (66.52%) / 948/1697 (55.86%) / 127/281 (45.20%) / 10312/73282 (14.07%)**. FSM и MC/DC не измеряются; xcrg dashboard Toggle — per-file average, не bit-weighted.
++
++> **Границы измерения.** xsim 2023.2 `--cc_type sbct` не поддерживает FSM и MC/DC; они **не измерены** (отложены до появления инструмента, **не waiver**). Condition coverage xsim — это outcome-покрытие условий, **не MC/DC**. Тесты на закрытие пробелов (toggle/условия/FSM/MC-DC) в этом запуске **не добавлялись**. Числа Verilator 5.055 (118/118) остаются отдельными provisional-числами; они не заменены и не совпадают с xsim по определениям метрик и набору тестов.
++
++**Артефакты:** этот отчёт; [`xsimcov.patch`](xsimcov.patch) (diff от `f4f4864`, только новые файлы); рабочие логи/БД/HTML — `/tmp/xsimcov_work/` (полный 77), `/tmp/xsimcov_work_a/` (78, `-a`), `/tmp/xsimcov_smoke/` (feasibility), `/tmp/xsimcov_full.log` и `/tmp/xsimcov_full_a.log` (stdout запусков).
++
++## 1. Фактические числа xsim (default 77 прогонов)
++
++| группа | файлов | statement | branch | condition | toggle bits | toggle xcrg-fileavg |
++|---|---:|---:|---:|---:|---:|---:|
++| ALL | 44 | 4872/6247 (77.99%) | 1786/2898 (61.63%) | 367/607 (60.46%) | 13238/101370 (13.06%) | 30.59% |
++| RTL | 32 | 1655/2488 (66.52%) | 948/1697 (55.86%) | 127/281 (45.20%) | 10312/73282 (14.07%) | 37.59% |
++| RTL_TB | 43 | 4872/6247 (77.99%) | 1786/2898 (61.63%) | 367/607 (60.46%) | 13216/86198 (15.33%) | 31.30% |
++| SCOPE | 7 | 301/319 (94.36%) | 237/258 (91.86%) | 70/75 (93.33%) | 3398/53488 (6.35%) | 34.29% |
++| BPU | 5 | 52/56 (92.86%) | 36/38 (94.74%) | 12/12 (100.00%) | 1367/49364 (2.77%) | 28.27% |
++| IFU | 1 | 137/143 (95.80%) | 114/122 (93.44%) | 48/49 (97.96%) | 1037/2186 (47.44%) | 47.44% |
++| EXU | 1 | 112/120 (93.33%) | 87/98 (88.78%) | 10/14 (71.43%) | 994/1938 (51.29%) | 51.29% |
++| RTL_OTHER | 25 | 1354/2169 (62.43%) | 711/1439 (49.41%) | 57/206 (27.67%) | 6914/19794 (34.93%) | 38.51% |
++| TB | 11 | 3217/3759 (85.58%) | 838/1201 (69.78%) | 240/326 (73.62%) | 2904/12916 (22.48%) | 13.01% |
++| UVM_LIB | 1 | 0/0 (0.00%) | 0/0 (0.00%) | 0/0 (0.00%) | 22/15172 (0.15%) | 0.14% |
++
++Группы (как в `scr1/sim/codecov_report.py` и отчёте xcrg):
++- **RTL** — все 32 файла `scr1/src/**`, попавшие в xcrg-отчёт.
++- **SCOPE** = **BPU + IFU + EXU** (7 файлов, scope §5.3): BPU = `scr1_pipe_bpred.sv`, `scr1_pipe_bht.sv`, `scr1_pipe_btb.sv`, `scr1_pipe_ibtb.sv`, `scr1_pipe_ras.sv`; IFU = `scr1_pipe_ifu.sv`; EXU = `scr1_pipe_exu.sv`.
++- **RTL+TB** — RTL и тестбенч (32 RTL + 11 TB), без UVM-библиотеки; удобно для сравнения с Verilator «RTL+TB».
++- **TB** = 11 файлов `scr1/tb/**` и `scr1/sim/bpu_l2/rvfi_tap.sv` (включая `tb_top.sv`, `scr1_memory_tb_ahb.sv`, `bp_core_assertions.sv`, `bpu_uvm_pkg.sv`, `bp_*_pkg.sv`, интерфейсы).
++- **UVM_LIB** — 1 файл встроенного `xlnx_uvm_package.sv` из поставки Vivado (`/proj/xbuilds/...`): statement/branch/condition = 0, только toggle-биты; в RTL-итоги не входит.
++- **ALL** — все 44 файла, которые xcrg вывел в отчёте (32 RTL + 11 TB + 1 UVM_LIB).
++
++**xcrg dashboard (официальная сводка xcrg):** files=44, modules=50, instances=4543; Statement=77.9894, Branch=61.6287, Condition=60.4613, Toggle=30.58. В терминале xcrg `Statement` называется `Line Coverage Score`; в HTML — `Statement Coverage Score`.
++
++> **Важно про Toggle в xcrg.** `Toggle Coverage Score` в dashboard — это **среднее арифметическое per-file toggle-процентов** (проверено на smoke: 21.99 при точном среднем 21.997), а не отношение покрытых toggle-точек к общим. В таблице выше `toggle bits` — честное отношение `covered/total` по битовым направлениям; `toggle xcrg-fileavg` — среднее per-file (для ALL совпадает с dashboard с точностью до округления). Для scope/RTL значимая величина — `toggle bits`; xcrg-число для ALL завышено за счёт маленьких файлов с высоким процентом. Для этого запуска: xcrg dashboard Toggle=30.58%, bit-weighted ALL=13.06%.
++
++**Что именно вошло в отчёт:** 44 файла = 32 RTL + 11 TB + 1 UVM_LIB; xcrg сгенерировал **44** per-file HTML-страниц (ожидалось 44; missing=0). Merged DB: `/tmp/xsimcov_work/work/merged/xsim.codeCov/merged/xsim.CCInfo` (4.5 MB); HTML-отчёт: 838.6 MB (растёт из-за `*_mcopyN` копий инстансов: instances=4543); логов прогонов: 77.
++
++**Цели §5.3 (line≥99, branch≥98, condition≥95, toggle≥90, FSM 100%):** по scope (BPU+IFU+EXU) xsim даёт statement 94.36%, branch 91.86%, condition 93.33%, toggle bits 6.35%; BPU 92.86/94.74/100.00/2.77%, IFU 95.80/93.44/97.96/47.44%, EXU 93.33/88.78/71.43/51.29%. Цели не достигнуты (BPU condition 100% — это 12 точек, при 0 condition-точках в RAS и без MC/DC; не считать выполнением condition-цели). FSM не измерялся.
++
++Полные per-file данные (включая TB/UVM_LIB): `/tmp/xsimcov_work/work/report/codecov_files.csv`; машиночитаемая сводка: `codecov_summary.csv` / `.json`; человекочитаемая: `codecov_summary.md` / `.txt`. Сверка парсера: 44/44 per-file `covered/total` совпали с `files.html` scores (расхождение ≤0.02 п.п.), суммы по Statement/Branch/Condition совпадают с xcrg dashboard.
++
++### 1.1 Per-file RTL (32 файла)
++
++| группа | файл | statement | branch | condition | toggle bits |
++|---|---|---:|---:|---:|---:|
++| BPU | `src/core/pipeline/scr1_pipe_bht.sv` | 12/12 (100.00%) | 8/8 (100.00%) | 2/2 (100.00%) | 4/6148 (0.07%) |
++| BPU | `src/core/pipeline/scr1_pipe_bpred.sv` | 6/6 (100.00%) | 9/9 (100.00%) | 8/8 (100.00%) | 424/466 (90.99%) |
++| BPU | `src/core/pipeline/scr1_pipe_btb.sv` | 13/13 (100.00%) | 6/6 (100.00%) | 1/1 (100.00%) | 382/34938 (1.09%) |
++| BPU | `src/core/pipeline/scr1_pipe_ibtb.sv` | 7/7 (100.00%) | 5/5 (100.00%) | 1/1 (100.00%) | 471/7612 (6.19%) |
++| BPU | `src/core/pipeline/scr1_pipe_ras.sv` | 14/18 (77.78%) | 8/10 (80.00%) | 0/0 (0.00%) | 86/200 (43.00%) |
++| IFU | `src/core/pipeline/scr1_pipe_ifu.sv` | 137/143 (95.80%) | 114/122 (93.44%) | 48/49 (97.96%) | 1037/2186 (47.44%) |
++| EXU | `src/core/pipeline/scr1_pipe_exu.sv` | 112/120 (93.33%) | 87/98 (88.78%) | 10/14 (71.43%) | 994/1938 (51.29%) |
++| RTL_OTHER | `src/core/pipeline/scr1_ipic.sv` | 98/134 (73.13%) | 48/78 (61.54%) | 1/2 (50.00%) | 43/904 (4.76%) |
++| RTL_OTHER | `src/core/pipeline/scr1_pipe_csr.sv` | 152/209 (72.73%) | 93/174 (53.45%) | 2/3 (66.67%) | 545/2398 (22.73%) |
++| RTL_OTHER | `src/core/pipeline/scr1_pipe_hdu.sv` | 97/158 (61.39%) | 55/116 (47.41%) | 3/17 (17.65%) | 120/814 (14.74%) |
++| RTL_OTHER | `src/core/pipeline/scr1_pipe_ialu.sv` | 74/85 (87.06%) | 68/88 (77.27%) | 6/25 (24.00%) | 1154/1650 (69.94%) |
++| RTL_OTHER | `src/core/pipeline/scr1_pipe_idu.sv` | 310/412 (75.24%) | 60/120 (50.00%) | 2/2 (100.00%) | 190/194 (97.94%) |
++| RTL_OTHER | `src/core/pipeline/scr1_pipe_lsu.sv` | 17/22 (77.27%) | 21/27 (77.78%) | 13/27 (48.15%) | 98/102 (96.08%) |
++| RTL_OTHER | `src/core/pipeline/scr1_pipe_mprf.sv` | 4/4 (100.00%) | 7/7 (100.00%) | 0/0 (0.00%) | 807/2086 (38.69%) |
++| RTL_OTHER | `src/core/pipeline/scr1_pipe_tdu.sv` | 109/236 (46.19%) | 42/96 (43.75%) | 1/24 (4.17%) | 90/1068 (8.43%) |
++| RTL_OTHER | `src/core/pipeline/scr1_pipe_top.sv` | 0/0 (0.00%) | 0/0 (0.00%) | 0/0 (0.00%) | 1193/2464 (48.42%) |
++| RTL_OTHER | `src/core/primitives/scr1_reset_cells.sv` | 15/15 (100.00%) | 16/22 (72.73%) | 0/6 (0.00%) | 98/100 (98.00%) |
++| RTL_OTHER | `src/core/scr1_core_top.sv` | 0/0 (0.00%) | 2/2 (100.00%) | 0/0 (0.00%) | 189/862 (21.93%) |
++| RTL_OTHER | `src/core/scr1_dm.sv` | 117/362 (32.32%) | 59/294 (20.07%) | 3/43 (6.98%) | 38/1550 (2.45%) |
++| RTL_OTHER | `src/core/scr1_dmi.sv` | 16/30 (53.33%) | 9/15 (60.00%) | 0/4 (0.00%) | 2/482 (0.41%) |
++| RTL_OTHER | `src/core/scr1_scu.sv` | 29/51 (56.86%) | 18/38 (47.37%) | 0/3 (0.00%) | 60/244 (24.59%) |
++| RTL_OTHER | `src/core/scr1_tapc.sv` | 38/91 (41.76%) | 23/86 (26.74%) | 0/8 (0.00%) | 3/90 (3.33%) |
++| RTL_OTHER | `src/core/scr1_tapc_shift_reg.sv` | 4/16 (25.00%) | 2/10 (20.00%) | 0/0 (0.00%) | 2/284 (0.70%) |
++| RTL_OTHER | `src/core/scr1_tapc_synchronizer.sv` | 37/52 (71.15%) | 17/26 (65.38%) | 0/0 (0.00%) | 2/72 (2.78%) |
++| RTL_OTHER | `src/top/scr1_dmem_ahb.sv` | 60/76 (78.95%) | 51/72 (70.83%) | 4/8 (50.00%) | 460/702 (65.53%) |
++| RTL_OTHER | `src/top/scr1_dmem_router.sv` | 41/49 (83.67%) | 25/32 (78.12%) | 11/14 (78.57%) | 8/396 (2.02%) |
++| RTL_OTHER | `src/top/scr1_dp_memory.sv` | 3/8 (37.50%) | 3/7 (42.86%) | 0/0 (0.00%) | 72/142 (50.70%) |
++| RTL_OTHER | `src/top/scr1_imem_ahb.sv` | 29/33 (87.88%) | 24/33 (72.73%) | 1/5 (20.00%) | 198/274 (72.26%) |
++| RTL_OTHER | `src/top/scr1_imem_router.sv` | 25/26 (96.15%) | 18/23 (78.26%) | 5/6 (83.33%) | 134/270 (49.63%) |
++| RTL_OTHER | `src/top/scr1_tcm.sv` | 12/17 (70.59%) | 7/13 (53.85%) | 2/4 (50.00%) | 262/348 (75.29%) |
++| RTL_OTHER | `src/top/scr1_timer.sv` | 67/83 (80.72%) | 43/60 (71.67%) | 3/5 (60.00%) | 249/718 (34.68%) |
++| RTL_OTHER | `src/top/scr1_top_ahb.sv` | 0/0 (0.00%) | 0/0 (0.00%) | 0/0 (0.00%) | 897/1580 (56.77%) |
++
++## 2. Feasibility: 2 теста и устройство xsim/xcrg
++
++Smoke-прогон: `bpu_alias_deep` и `bpu_alias_mix` (`-n "bpu_alias_deep bpu_alias_mix"`), `/tmp/xsimcov_smoke`. Сборка `xvlog+xelab`: **26 s**; тесты: **5 s** (`bpu_alias_deep`) и **5 s** (`bpu_alias_mix`); всего 37 s; **2/2 PASS**; xcrg merge/report rc=0; 44/44 per-file HTML; ALL: statement 4199/6247 (67.22%), branch 1337/2898 (46.14%), condition 183/607 (30.15%), toggle bits 7371/101370 (7.27%) (xcrg dashboard toggle 21.99).
++
++Проверенные свойства xsim/xcrg 2023.2 (важно для воспроизводимости):
++1. **Где лежит БД.** `xelab --cc_type sbct --cc_dir <ccdir> --cc_db tb` создаёт seed-БД `<ccdir>/xsim.codeCov/tb/xsim.CCInfo`. Каждый `xsim tb -R` **перезаписывает** её данными одного прогона; если удалить этот seed перед запуском, xsim отрабатывает, но code-coverage БД не пишет (наблюдалось в первой попытке smoke). Поэтому flow сохраняет seed в `<OUT>/xsim_cc_seed/xsim.codeCov` и **восстанавливает его перед каждым тестом**, а после теста копирует БД в `WORK/db/<label>/xsim.codeCov/tb`.
++2. **Нет накопления между тестами.** `bpu_alias_mix`, запущенный на seed и запущенный после `bpu_alias_deep`, дал идентичный `xsim.CCInfo` (md5 `fa284d0672f7…`, 422 980 байт); seed md5 `0ef7cc045703…`. То есть один прогон = одна БД, merge нужен для объединения тестов.
++3. **Merge.** `xcrg -merge_cc` принимает повторяющиеся пары `-cc_dir <dir> -cc_db tb` (пути к каталогам, внутри которых лежит `xsim.codeCov/tb/xsim.CCInfo`). Для 2 тестов merged DB создалась, rc=0, отчёт полный. xcrg создаёт копии инстансов (`*_mcopyN`) и суммирует `Total Instances` по числу БД (2 теста: 118 = 2×59); это **не** уникальные инстансы дизайна. Файловые `Total Statements/Branches/Conditions/Bits` при этом остаются статическими точками файла, а `Covered` — объединением по инстансам/тестам.
++4. **HTML-only отчёт.** `xcrg -report_format text` для code coverage печатает `WARNING: Text based reporting is not supported for Code Coverage yet`; `-report_format all` и default HTML падают в segfault на одиночной БД (см. п. 5). HTML парсится `xsim_codecov_report.py`; `files.html` содержит сводку по всем 44 файлам, а `fileN.html` — точные `Total/Covered` (включая `Total Bits`, `Bits 0->1`, `Bits 1->0`).
++5. **Одиночная БД и xcrg 2023.2.** `xcrg -cc_db tb -cc_dir <dir> -cc_report <out>` на **одной** БД падает `SIGSEGV` в `ISIM::CodeCoverageInfo::getToggleHitCountAtWord01` при генерации `file10.html` (успевает написать `dashboard.html`, `files.html` и файлы 1–9; `file10.html` и далее отсутствуют). На merged-БД из ≥2 тестов отчёт генерируется полностью (smoke 2 теста и полный 77 — rc=0, 44/44 страниц). Поэтому при `-n` с одним тестом полный HTML-отчёт не гарантируется; для штатного flow (77 тестов) это не мешает.
++
++**Команды инструментов (как в скрипте):**
++
++```bash
++# build (файлы/флаги как в tb/uvm/core/run.sh; добавляется только хвост --cc_*)
++xvlog -sv --relax -L uvm -d SCR1_CFG_RV32IMC_MAX -d SCR1_RVFI_TAP \
++  -i scr1/src/includes -i scr1/src/tb -i scr1/tb/uvm/core -i scr1/tb/uvm/bp <files...>
++xelab -L uvm tb_top -s tb --sv_root "$OUT" --sv_lib libiss \
++  --cc_type sbct --cc_dir "$OUT/xsim_cc" --cc_db tb
++# один тест (пример; порядок plusargs как в run.sh/run_cov.sh)
++xsim tb -R --testplusarg PROG=prog.hex --testplusarg PRELOAD \
++  --testplusarg BPU_COV_VERBOSE --testplusarg UVM_TESTNAME=bpu_l2_test
++# merge + HTML report по всем сохранённым per-test БД
++xcrg -merge_cc -cc_dir "$WORK/db/<label1>" -cc_db tb -cc_dir "$WORK/db/<label2>" -cc_db tb ... \
++  -cc_merge_dir "$WORK/merged" -cc_merge_db merged -cc_report "$WORK/report" -log "$WORK/xcrg.log"
++# машинночитаемая сводка
++python3 scr1/sim/xsim_codecov_report.py "$WORK/report" --scr1 "$PWD/scr1" --meta "$WORK/run_meta.json"
++```
++
++## 3. Полный прогон default 77
++
++**Набор тестов:** `77` прогонов = `55` plain + `22` special; уникальных hex-образов: `67` (61 BPU-тест без `bpu_stress` + 6 benchmark-образов `p01_loops..p05_mix`); `bpu_stress` в default не входит и добавляется только `-a`.
++
++Plain-тесты (55): `bpu_alias_deep`, `bpu_alias_mix`, `bpu_bht_weak`, `bpu_btb_alias`, `bpu_callret_kinds`, `bpu_entered_high`, `bpu_fencei`, `bpu_ibtb`, `bpu_indirect`, `bpu_irq_ext`, `bpu_irq_soft`, `bpu_irq_timer`, `bpu_jalr_static`, `bpu_midword`, `bpu_misfetch_occ`, `bpu_misfetch_q4`, `bpu_misfetch_rvi`, `bpu_overlap_rvi`, `bpu_print`, `bpu_rand1`, `bpu_rand10`, `bpu_rand11`, `bpu_rand12`, `bpu_rand2`, `bpu_rand3`, `bpu_rand4`, `bpu_rand5`, `bpu_rand6`, `bpu_rand7`, `bpu_rand8`, `bpu_rand9`, `bpu_ras`, `bpu_redirect_occ`, `bpu_redirect_prio`, `bpu_reset_steered`, `bpu_reset_trained`, `bpu_rvclo`, `bpu_rvclo_odd`, `bpu_safe`, `bpu_smc_btb`, `bpu_smc_btb_cond`, `bpu_smc_btb_rvclo`, `bpu_steer_rvc_misfetch`, `bpu_straddle`, `bpu_straddle_pair`, `bpu_trap`, `bpu_trap_ebreak`, `bpu_trap_illegal_all1`, `bpu_trap_illegal_funct3`, `bpu_trap_illegal_opcode`, `bpu_trap_illegal_raw0`, `bpu_trap_p2`, `bpu_trap_q0`, `bpu_trap_q4`, `bpu_wrong_path_ras`.
++
++Special-прогоны (22; тот же hex с plusargs или отдельный negative/benchmark):
++
++```
++bpu_ras_dmemwait             bpu_ras                  DMEM_STALL=1
++bpu_ras_imemwait             bpu_ras                  IMEM_STALL=55555555
++bpu_ras_imem_dmemwait        bpu_ras                  IMEM_STALL=55555555 DMEM_STALL=1
++bpu_reset_trained_mid        bpu_reset_trained        MID_RESET_AT_CYCLE=100 MID_RESET_LEN=4
++bpu_reset_steered_mid        bpu_reset_steered        MID_RESET_AT_CYCLE=80 MID_RESET_LEN=4
++bpu_reset_early              bpu_safe                 MID_RESET_AT_CYCLE=8 MID_RESET_LEN=4
++bpu_reset_midclean           bpu_safe                 MID_RESET_AT_CYCLE=20 MID_RESET_LEN=4
++bpu_trap_misalign_t2         bpu_trap_misalign_t2     SB_ALLOW_DUT_TRAP
++bpu_trap_misalign_other      bpu_trap_misalign_other  SB_ALLOW_DUT_TRAP
++bpu_trap_store_misalign      bpu_trap_store_misalign  SB_ALLOW_DUT_TRAP
++bpu_late_trained             bpu_fencei               LATE_RESET_AT_END
++bpu_late_steered             bpu_safe                 LATE_RESET_AT_END
++bpu_overlap_rvi_imemwait0    bpu_overlap_rvi          IMEM_STALL=00000000
++wl_loops                     p01_loops                BPU_WORKLOAD=loops BPU_BASE_CYCLES=44250 TEST_TIMEOUT_NS=900000
++wl_pattern                   p02_pattern              BPU_WORKLOAD=pattern BPU_BASE_CYCLES=32480 TEST_TIMEOUT_NS=900000
++wl_callret                   p03_callret              BPU_WORKLOAD=callret BPU_BASE_CYCLES=44764 TEST_TIMEOUT_NS=900000
++wl_sort                      p04_sort                 BPU_WORKLOAD=sort BPU_BASE_CYCLES=73889 TEST_TIMEOUT_NS=1200000
++wl_lfsr                      p05_lfsr                 BPU_WORKLOAD=lfsr BPU_BASE_CYCLES=61152 TEST_TIMEOUT_NS=1200000
++wl_mix                       p05_mix                  BPU_WORKLOAD=mix BPU_BASE_CYCLES=30842 TEST_TIMEOUT_NS=900000
++bpu_rvc_loop                 bpu_rvc_loop             BPU_BASE_CYCLES=48107
++bpu_alias_loop               bpu_alias_loop           BPU_BASE_CYCLES=354
++bpu_misfetch                 bpu_misfetch             BPU_BASE_CYCLES=121
++```
++
++**Команды.** Подготовка образов (выполнена в `/tmp/xsimcov_bpu` и `/tmp/xsimcov_perf/tests`; использован системный `riscv64-unknown-elf-gcc` 13.2, как в исторических логах `build_bpu.log`):
++
++```bash
++export PATH="/home/toast/pvo_scr1/repo/verilator-install/bin:/home/toast/pvo_scr1/ext/xpack-riscv-none-elf-gcc-15.2.0-1/bin:$PATH"
++scr1/sim/build_bpu_tests.sh -o /tmp/xsimcov_bpu
++# benchmark images (p0*.S + bpu_stress.S), flags as in scr1/sim/run_perf.sh:
++SCR1=$PWD/scr1; OUT=/tmp/xsimcov_perf/tests; mkdir -p "$OUT"
++COMMON=$SCR1/sim/tests/common; BENCH=$SCR1/sim/tests/benchmarks/perf; BPU=$SCR1/sim/tests/bpu
++CFLAGS=(-march=rv32imc_zicsr_zifencei -mabi=ilp32 -nostartfiles -nostdlib -O2 -I "$COMMON" -I "$SCR1/src/includes" -static)
++for src in "$BENCH"/p0*.S; do n=$(basename "$src" .S); \
++  riscv64-unknown-elf-gcc "${CFLAGS[@]}" -T "$COMMON/link.ld" -o "$OUT/$n.elf" "$COMMON/crt.S" "$src"; \
++  riscv64-unknown-elf-objcopy -O verilog "$OUT/$n.elf" "$OUT/$n.hex"; done
++n=bpu_stress; riscv64-unknown-elf-gcc "${CFLAGS[@]}" -T "$COMMON/link.ld" -o "$OUT/$n.elf" "$COMMON/crt.S" "$BPU/bpu_stress.S"
++riscv64-unknown-elf-objcopy -O verilog "$OUT/$n.elf" "$OUT/$n.hex"
++```
++
++Полный прогон и отчёт:
++
++```bash
++cd /home/toast/pvo_xsimcov
++TESTS_DIR=/tmp/xsimcov_bpu PERF_TESTS_DIR=/tmp/xsimcov_perf/tests \
++  ./scr1/sim/run_xsim_codecov.sh -o /tmp/xsimcov_work > /tmp/xsimcov_full.log 2>&1
++```
++
++**Результат:** `77/77 PASS`, `failed=0`; build `xvlog+xelab` = **26 s**; сумма времени тестов = **591 s** (среднее 7.7 s, min bpu_alias_deep 5 s, max wl_sort 34 s); полный elapsed (build+тесты+merge+отчёт+парсер) = **632 s**; xcrg rc=0. Логи: `/tmp/xsimcov_work/work/logs/<label>.log`; DB: `/tmp/xsimcov_work/work/db/<label>/xsim.codeCov/tb/xsim.CCInfo`; `tests.list` и `timings.tsv` — в `/tmp/xsimcov_work/work`.
++
++**xcrg terminal summary:** Line 77.9894, Branch 61.6287, Condition 60.4613, Toggle 30.58 (из `/tmp/xsimcov_work/work/xcrg.stdout.log`; в dashboard Toggle — per-file average, см. §1).
++
++### 3.1 Опциональный `-a` (78 прогонов, добавлен `wl_stress`)
++
++```bash
++TESTS_DIR=/tmp/xsimcov_bpu PERF_TESTS_DIR=/tmp/xsimcov_perf/tests \
++  ./scr1/sim/run_xsim_codecov.sh --no-build -o /tmp/xsimcov_work -w /tmp/xsimcov_work_a -a \
++  > /tmp/xsimcov_full_a.log 2>&1
++```
++
++Результат: **78/78 PASS**, failed=0; elapsed **799 s**; сумма времени тестов **778 s**; xcrg rc=0; xcrg terminal: Line Coverage Score 78.0375, Branch Coverage Score 61.6632, Condition Coverage Score 60.4613, Toggle Coverage Score 30.71. Сводка (ALL/RTL/SCOPE/BPU/IFU/EXU; 77 → 78):
++
++| группа | 77 statement | 78 statement | 77 branch | 78 branch | 77 condition | 78 condition | 77 toggle bits | 78 toggle bits |
++|---|---:|---:|---:|---:|---:|---:|---:|---:|
++| ALL | 4872/6247 (77.99%) | 4875/6247 (78.04%) | 1786/2898 (61.63%) | 1787/2898 (61.66%) | 367/607 (60.46%) | 367/607 (60.46%) | 13238/101370 (13.06%) | 13527/101370 (13.34%) |
++| RTL | 1655/2488 (66.52%) | 1655/2488 (66.52%) | 948/1697 (55.86%) | 948/1697 (55.86%) | 127/281 (45.20%) | 127/281 (45.20%) | 10312/73282 (14.07%) | 10359/73282 (14.14%) |
++| RTL_TB | 4872/6247 (77.99%) | 4875/6247 (78.04%) | 1786/2898 (61.63%) | 1787/2898 (61.66%) | 367/607 (60.46%) | 367/607 (60.46%) | 13216/86198 (15.33%) | 13505/86198 (15.67%) |
++| SCOPE | 301/319 (94.36%) | 301/319 (94.36%) | 237/258 (91.86%) | 237/258 (91.86%) | 70/75 (93.33%) | 70/75 (93.33%) | 3398/53488 (6.35%) | 3398/53488 (6.35%) |
++| BPU | 52/56 (92.86%) | 52/56 (92.86%) | 36/38 (94.74%) | 36/38 (94.74%) | 12/12 (100.00%) | 12/12 (100.00%) | 1367/49364 (2.77%) | 1367/49364 (2.77%) |
++| IFU | 137/143 (95.80%) | 137/143 (95.80%) | 114/122 (93.44%) | 114/122 (93.44%) | 48/49 (97.96%) | 48/49 (97.96%) | 1037/2186 (47.44%) | 1037/2186 (47.44%) |
++| EXU | 112/120 (93.33%) | 112/120 (93.33%) | 87/98 (88.78%) | 87/98 (88.78%) | 10/14 (71.43%) | 10/14 (71.43%) | 994/1938 (51.29%) | 994/1938 (51.29%) |
++
++xcrg dashboard (78): files=44 modules=50 instances=4602; Statement=78.0375 Branch=61.6632 Condition=60.4613 Toggle=30.71.
++
++`wl_stress` занял 189 s (352 611 cycles); он не изменил SCOPE/BPU/IFU/EXU (стрессовый workload не добавил новых точек в scope), а добавил к ALL +3 statement, +1 branch, +289 toggle bits (из них TB: +3 statement, +1 branch, +242 toggle bits; RTL_OTHER: +47 toggle bits).
++
++Полные 78-run отчёт/логи: `/tmp/xsimcov_work_a/report/`, `/tmp/xsimcov_work_a/logs/`; `wl_stress` log — `/tmp/xsimcov_work_a/logs/wl_stress.log`.
++
++## 4. Что означают метрики xsim и ограничения
++
++- **Statement** (`--cc_type s`): `Total Statements` / `Covered Statements` по файлу; в HTML — `Statement Coverage Score`, в терминале xcrg — `Line Coverage Score`. Считаются исполняемые statements, не строки: например, `scr1_pipe_idu.sv` — 412 statements на 401 строку. Это не то же самое, что Verilator `line`.
++- **Branch** (`--cc_type b`): `Total Branches` / `Covered Branches`; ветви/исходы условных конструкций. `Total Branches` — статические точки файла, объединённые по инстансам/тестам.
++- **Condition** (`--cc_type c`): `Total Conditions` / `Covered Conditions`; в отчёте строки вида `(<expr>)__TRUE` / `(<expr>)__FALSE` с числом вычислений. Это **outcome coverage условий, не MC/DC**: нет понятия unique-cause/masking и нет требования независимых векторов. Более того, xsim не покрывает condition-точками все булевы условия: например, `scr1_pipe_ras.sv` при наличии `if (ras_pop_i)`, `if (ras_pop_i && ras_push_i)`, `if (ras_flush_i)` имеет в отчёте **`No Conditions in File` (0 условий)**. Поэтому BPU condition = 12 точек (bpred/bht/btb), IFU 49, EXU 14; сравнивать это с Verilator `expr` (56/342/285) нельзя. Condition-числа xsim **не заменяют MC/DC** и не должны интерпретироваться как его приближение.
++- **Toggle** (`--cc_type t`): битовые направления. В per-file отчёте `Total Bits` = 2 × число битов сигналов; отдельно `Bits 0->1` и `Bits 1->0`; покрытие считается по этим направлениям (например, IDU: 97+97=194, covered 188). Таблица переменных (`Total Toggles Variables / Covered Variables`) дополнительно помечает сигнал покрытым, когда покрыты все его биты в обоих направлениях. xsim включает в toggle-знаменатель **биты массивов/таблиц** (BHT/BTB/IBTB/RAS storage и т.п.), из-за чего знаменатель BPU огромен: 49 364 битовых направлений (24 682 бита) против 4 336 toggle-точек Verilator; отсюда крайне низкий BPU toggle. Конкретно, `scr1_pipe_bht.sv`: 6 148 bit-directions (4/6148 = 0.07%), в таблице переменных — `valid_q`/`sat_q` (массивы BHT), против 80 toggle-точек (79/80 = 98.75%) у Verilator; `scr1_pipe_btb.sv`: 34 938 против 2 468. Это другое определение, а не ошибка и не прямое сравнение с Verilator.
++- **FSM / MC/DC / expression**: `--cc_type sbct` их не предоставляет; `xelab -help` перечисляет только `(s)Statement, (b)Branch, (c)Condition, (t)Toggle`; `xcrg -help` не имеет FSM/MC-DC-опций. FSM и MC/DC **не измерены** (deferred, не waiver); FSM-цель §5.3 (100%) не проверялась.
++- **xcrg HTML quirks:** текстовый отчёт не поддерживается; одиночная БД вызывает segfault при генерации `file10.html` (см. §2); `Total Instances` в dashboard/HTML после merge растёт как N×инстансы (mcopy), поэтому это не уникальные инстансы; `Toggle Coverage Score` в dashboard — среднее per-file, не глобальные биты.
++- **Что не входит:** `bpu_stress` (если не `-a`), ISA-тесты L2 (56 тестов в Verilator-наборе 118) и дополнительные тесты на закрытие пробелов не запускались в xsim; 77 прогонов — это core UVM default из `run_cov.sh` на 67 hex-образах.
++
++## 5. Сравнение с Verilator 5.055 (provisional, 118 тестов)
++
++Числа Verilator взяты из `scr1/bpd_docs/code_coverage.md` (fixed-RTL baseline `f9eeb05`, 118/118 L2 PASS: 62 BPU + 56 ISA; line/branch/expr/toggle) и **не пересчитывались** в этой задаче. Сравнение качественное/количественное, совпадения не ожидается.
++
++| scope | Verilator line / xsim stmt | Verilator branch / xsim branch | Verilator expr / xsim cond | Verilator toggle / xsim toggle bits |
++|---|---:|---:|---:|---:|
++| RTL | 63.26% (1083/1712) / 1655/2488 (66.52%) | 56.55% (1113/1968) / 948/1697 (55.86%) | 67.44% (1723/2555) / 127/281 (45.20%) | 53.47% (17992/33646) / 10312/73282 (14.07%) |
++| RTL_TB | 64.87% (1302/2007) / 4872/6247 (77.99%) | 58.09% (1285/2212) / 1786/2898 (61.63%) | 68.13% (1847/2711) / 367/607 (60.46%) | 53.75% (19922/37066) / 13216/86198 (15.33%) |
++| BPU | 95.45% (42/44) / 52/56 (92.86%) | 95.24% (40/42) / 36/38 (94.74%) | 92.86% (52/56) / 12/12 (100.00%) | 50.16% (2175/4336) / 1367/49364 (2.77%) |
++| IFU | 94.57% (87/92) / 137/143 (95.80%) | 93.79% (136/145) / 114/122 (93.44%) | 90.35% (309/342) / 48/49 (97.96%) | 74.73% (1922/2572) / 1037/2186 (47.44%) |
++| EXU | 91.21% (83/91) / 112/120 (93.33%) | 88.00% (88/100) / 87/98 (88.78%) | 82.11% (234/285) / 10/14 (71.43%) | 76.83% (2546/3314) / 994/1938 (51.29%) |
++| SCOPE | 93.39% (212/227) / 301/319 (94.36%) | 91.99% (264/287) / 237/258 (91.86%) | 87.12% (595/683) / 70/75 (93.33%) | 64.99% (6643/10222) / 3398/53488 (6.35%) |
++
++Выводы:
++- **Statement xsim vs line Verilator**: разные знаменатели и определения (xsim считает statements, включая несколько на строку; 2488 RTL statements против 1712 line-точек Verilator). Проценты не взаимозаменяемы.
++- **Branch** ближе по смыслу (1697 против 1968 RTL-точек), но xsim ниже на RTL/EXU/IFU; набор тестов разный (77 core-прогонов с 6 benchmark против 118 L2-тестов с 56 ISA).
++- **Condition vs expr**: xsim condition — не MC/DC и существенно более разреженный (281 RTL-точка против 2555 expr Verilator; RAS = 0 condition). Это не свидетельство лучшего/худшего покрытия, а разные метрики.
++- **Statement/branch на scope численно близки к Verilator line/branch** (94.36/91.86% против 93.39/91.99%), но знаменатели и определения разные (319/258 точек против 227/287; xsim statement считает case-присваивания и т.п.), а condition/toggle радикально расходятся по определениям — совпадение процентов не означает эквивалентности.
++- **Toggle**: xsim включает биты массивов/таблиц (BPU 49 364 против 4 336), поэтому BPU/RTL toggle у xsim радикально ниже; IFU/EXU знаменатели сопоставимы (2 186/1 938 против 2 572/3 314), но определения и стимулы разные. Обе метрики далеки от цели §5.3 (90% для BPU toggle и т.д.).
++- **Где пробелы (по файлам):** в BPU statement/branch-пробелы только в `scr1_pipe_ras.sv` (14/18 statement, 8/10 branch); bpred/bht/btb/ibtb — 100% statement и branch. IFU 95.80/93.44/97.96/47.44%, EXU 93.33/88.78/71.43/51.29% (statement/branch/condition/toggle bits). Вне scope ожидаемо низки DM/TAPC/TDU/CSR (debug/timer/CSR-пути не входят в 77 BPU core-прогонов): `scr1_dm.sv` statement 32.32%, `scr1_tapc.sv` 41.76%, `scr1_pipe_tdu.sv` 46.19%, `scr1_pipe_csr.sv` 72.73%. Toggle-пробелы — прежде всего массивы BHT/BTB/IBTB (0.07/1.09/6.19%) и широкие шины.
++- **FSM/MC-DC**: у Verilator 5.055 FSM не измерен (internal error), MC/DC отсутствует; у xsim 2023.2 FSM и MC/DC не поддерживаются. Обе оценки — **не M6 closure**; цель §5.3 (line≥99, branch≥98, condition≥95, toggle≥90, FSM 100) не достигнута; нужны новые тесты и отдельный согласованный waiver/exclusion список (текущие 138 proposed / 117 remaining waivers не утверждены).
++
++## 6. Воспроизводимость, проверки и что осталось
++
++**Новые файлы (RTL/тесты/`run.sh`/`run_cov.sh` не изменялись):**
++- `scr1/sim/run_xsim_codecov.sh` — build с `--cc_type sbct --cc_dir --cc_db`, default-список 77 (как `run_cov.sh`), `-n/-a/--no-build`, `TESTS_DIR`/`PERF_TESTS_DIR`/`SKIP_TESTS`/`COV_EXTRA_RUNS`, per-test DB, `xcrg -merge_cc`, HTML + parser; sha256[:12] `cfedfb82b764`.
++- `scr1/sim/xsim_codecov_report.py` — парсер xcrg HTML → `codecov_summary.csv/.json/.md/.txt` и `codecov_files.csv`; sha256[:12] `e298d51f44e0`.
++- `XSIM_COV_REPORT.md` — этот отчёт.
++
++**Default `run.sh` / `run_cov.sh`:** не модифицировались; проверка после полного прогона:
++
++```
++run.sh build: "built: /tmp/xsimcov_runsh", rc=0
++run.sh run bpu_safe: rc=0; PASS: 667 instructions; UVM_ERROR : 0; UVM_FATAL : 0; BPU_SVA_PERF CORE cycles=696 instret=667 branch_jump=209 mispredict=3
++run_cov.sh (TESTS_DIR=/tmp/xsimcov_bpu, --no-build, -n bpu_safe): rc=0; COV RUN PASS bpu_safe: covergroups=13 coverpoints=84 crosses=39 reachable_bins=962 covered_bins=326 avg_cg_cov=47.47% cycles=697 instret=668 mispred=3; merged functional coverage: Number of Tests=1, Coverage Score=47.4689, TOTAL bins 313/962 (32.54%)
++```
++
++**Артефакты и хеши:**
++
++| файл | размер | sha256[:12] |
++|---|---:|---|
++| `/tmp/xsimcov_full.log` | 10.1 KB | `6903db306459` |
++| `/tmp/xsimcov_work/work/tests.list` | 3.0 KB | `f7afe2ceb10b` |
++| `/tmp/xsimcov_work/work/timings.tsv` | 1.8 KB | `9ddfd33e7058` |
++| `/tmp/xsimcov_work/work/run_meta.json` | 223 B | `f7574a8ec057` |
++| `/tmp/xsimcov_work/work/merged/xsim.codeCov/merged/xsim.CCInfo` | 4.5 MB | `3d403d1d997c` |
++| `/tmp/xsimcov_work/work/report/dashboard.html` | 7.7 KB | `b11c00abc6d8` |
++| `/tmp/xsimcov_work/work/report/files.html` | 22.3 KB | `fac4951fdc31` |
++| `/tmp/xsimcov_work/work/report/codecov_summary.csv` | 1014 B | `6a70faa9d92a` |
++| `/tmp/xsimcov_work/work/report/codecov_summary.json` | 30.3 KB | `b20a993eb974` |
++| `/tmp/xsimcov_work/work/report/codecov_summary.md` | 5.6 KB | `b0f6fa098f1b` |
++| `/tmp/xsimcov_work/work/report/codecov_files.csv` | 4.5 KB | `70feac5c2d9e` |
++| `/tmp/xsimcov_work/work/xcrg.stdout.log` | 1.4 MB | `0096c9fa4be9` |
++| `/tmp/xsimcov_work/xvlog.log` | 10.9 KB | `443470c2939c` |
++| `/tmp/xsimcov_work/xelab.log` | 9.6 KB | `cd34a418b450` |
++| `/tmp/xsimcov_full_a.log` | 10.1 KB | `5348261cf92a` |
++| `/tmp/xsimcov_work_a/run_meta.json` | 220 B | `58405a4af7b1` |
++| `/tmp/xsimcov_work_a/report/codecov_summary.csv` | 1014 B | `bb68c25ef463` |
++
++**Повторный запуск на release-коммите:** checkout коммита → собрать образы (команды §3) → `TESTS_DIR=... PERF_TESTS_DIR=... scr1/sim/run_xsim_codecov.sh -o /tmp/xsimcov_work` (или `--no-build` для повторного использования собранного snapshot с проверкой commit в `verification_commit.txt`). Скрипт сверяет `git rev-parse HEAD` с build-коммитом и отказывается работать при несовпадении без `ALLOW_COMMIT_MISMATCH=1`. Для release-коммита без `/tmp`-образов сначала выполните `build_bpu_tests.sh` и сборку benchmark-образов.
++
++**Что осталось / не сделано (честно):**
++- FSM coverage и MC/DC не измерялись (инструмент 2023.2 не поддерживает; отложены, не waiver).
++- Тесты на закрытие пробелов (toggle-паттерны для широких шин/таблиц, condition-векторы, FSM-переходы, MC/DC) не добавлялись; числа — это покрытие текущего default-набора, а не закрытие §5.3.
++- Waiver/exclusion список не пересматривался и не утверждался; 138 proposed / 117 remaining — не утверждены.
++- Одиночная xsim-БД в xcrg 2023.2 даёт неполный HTML (segfault на `file10.html`); штатный 77-прогонный merge это обходит. Текстовый xcrg-отчёт для code coverage недоступен; машинночитаемая сводка сделана парсером HTML.
++- Verilator provisional-числа (118/118) не пересчитывались и не заменяются xsim; оба набора следует хранить раздельно с явными определениями.
++- В этой задаче не выполнялись commit/push, новые worktree и изменения RTL/тестов.
++
+diff --git a/scr1/sim/run_xsim_codecov.sh b/scr1/sim/run_xsim_codecov.sh
+new file mode 100755
+index 0000000..d4e1e32
+--- /dev/null
++++ b/scr1/sim/run_xsim_codecov.sh
+@@ -0,0 +1,342 @@
++#!/usr/bin/env bash
++# run_xsim_codecov.sh - reproducible xsim 2023.2 code-coverage flow (sbct).
++#
++# Builds the core UVM tb_top snapshot with Vivado xsim code coverage
++# (--cc_type sbct: statement, branch, condition, toggle), runs the same
++# default test set as scr1/tb/uvm/core/run_cov.sh (55 plain + 22 special =
++# 77 runs; -a adds wl_stress = 78 runs), saves a separate coverage DB per
++# test (xsim overwrites its one DB per snapshot), merges them with
++# xcrg -merge_cc and writes HTML + CSV/JSON/Markdown summaries.
++#
++# Usage: run_xsim_codecov.sh [-o <out_dir>] [-w <work_dir>] [-n "<entry> ..."]
++#                           [-a|--all] [--no-build]
++#   -o  build/output dir (default: scr1/build/xsim_codecov)
++#   -w  work dir for logs/DBs/report (default: <out_dir>/work)
++#   -n  quoted list of plain tests or label=test:ARG1,ARG2 entries
++#   -a  add the long wl_stress run (bpu_stress; needs TEST_TIMEOUT_NS=4000000)
++#   --no-build    reuse an existing snapshot in OUT (commit-checked)
++#
++# Env: TESTS_DIR (default scr1/build/bpu_tests), PERF_TESTS_DIR (default
++#      scr1/build/perf/tests), SKIP_TESTS="t1 t2", COV_EXTRA_RUNS="...",
++#      XSIM_TIMEOUT (default 900 s), ALLOW_COMMIT_MISMATCH=1,
++#      VIVADO_SETTINGS (default /home/toast/Vivado_2023/Vivado/2023.2/settings64.sh).
++#
++# Prerequisites (same as run_cov.sh, not built by this script):
++#   scr1/sim/build_bpu_tests.sh -o <TESTS_DIR>
++#   build p0*.S + bpu_stress.S into <PERF_TESTS_DIR> (see XSIM_COV_REPORT.md);
++#   without the perf images the default list is smaller (no wl_* runs).
++#
++# xsim 2023.2 limitations: only sbct is available; FSM and MC/DC are not
++# measured.  xcrg -cc_report text is unsupported; HTML is parsed by
++# xsim_codecov_report.py.  Merging >=2 per-test DBs is required for a complete
++# xcrg HTML report in this flow (single-DB xcrg 2023.2 hit a toggle-report
++# segfault; files.html is still written, detail pages are not).
++set -uo pipefail
++HERE=$(cd "$(dirname "$0")" && pwd)
++SCR1=$(cd "$HERE/.." && pwd)
++: "${VIVADO_SETTINGS:=/home/toast/Vivado_2023/Vivado/2023.2/settings64.sh}"
++# shellcheck disable=SC1090
++source "$VIVADO_SETTINGS" >/dev/null 2>&1
++export LC_ALL=C
++XIL=${XILINX_VIVADO:-/home/toast/Vivado_2023/Vivado/2023.2}
++
++OUT=${OUT:-$SCR1/build/xsim_codecov}
++WORK=""
++ONLY=""
++NOBUILD=0
++INCLUDE_STRESS=${STRESS:-0}
++while [ $# -gt 0 ]; do
++  case "$1" in
++    -o|--out) OUT=$2; shift 2 ;;
++    -w|--work) WORK=$2; shift 2 ;;
++    -n|--tests) ONLY=$2; shift 2 ;;
++    -a|--all) INCLUDE_STRESS=1; shift ;;
++    --no-build) NOBUILD=1; shift ;;
++    -h|--help) sed -n '2,33p' "$0"; exit 0 ;;
++    *) echo "run_xsim_codecov: unknown arg $1" >&2; exit 2 ;;
++  esac
++done
++OUT=$(mkdir -p "$OUT" && cd "$OUT" && pwd)
++[ -n "$WORK" ] || WORK=$OUT/work
++WORK=$(mkdir -p "$WORK" && cd "$WORK" && pwd)
++case "$WORK" in /|"") echo "run_xsim_codecov: refusing WORK=$WORK" >&2; exit 2 ;; esac
++TESTS_DIR=${TESTS_DIR:-$SCR1/build/bpu_tests}
++PERF_TESTS_DIR=${PERF_TESTS_DIR:-$SCR1/build/perf/tests}
++CORE=$SCR1/tb/uvm/core
++REPORT_PY=$HERE/xsim_codecov_report.py
++START_TS=$(date +%s)
++
++build() {
++  mkdir -p "$OUT"
++  cd "$OUT"
++  local t0 t1
++  t0=$(date +%s)
++  gcc -fPIC -shared -O2 -I"$XIL/data/xsim/include" -I"$SCR1/sim/rvfi_coverif" \
++      -o libiss.so "$CORE/dpi_iss.c" "$SCR1/sim/rvfi_coverif/rv32_iss.c" \
++      || { echo "run_xsim_codecov: libiss build failed" >&2; exit 2; }
++  local files=()
++  while read -r f; do files+=("$SCR1/src/$f"); done < <(cat "$SCR1/src/core.files" "$SCR1/src/ahb_top.files")
++  files+=("$SCR1/src/core/pipeline/scr1_tracelog.sv"
++          "$SCR1/tb/uvm/core/scr1_memory_tb_ahb.sv"
++          "$SCR1/tb/uvm/core/prog_if.sv"
++          "$SCR1/tb/uvm/core/rip_if.sv"
++          "$SCR1/tb/uvm/bp/bp_ref_pkg.sv"
++          "$SCR1/tb/uvm/bp/pred_if.sv"
++          "$SCR1/tb/uvm/bp/bp_cov_pkg.sv"
++          "$SCR1/tb/uvm/bp/bp_core_assertions.sv"
++          "$SCR1/tb/uvm/bp/bp_pred_pkg.sv"
++          "$SCR1/tb/uvm/core/bpu_uvm_pkg.sv"
++          "$SCR1/tb/uvm/core/tb_top.sv"
++          "$SCR1/sim/bpu_l2/rvfi_tap.sv")
++  rm -rf xsim.dir xsim_cc xsim_cc_seed xsim.covdb
++  xvlog -sv --relax -L uvm -d SCR1_CFG_RV32IMC_MAX -d SCR1_RVFI_TAP \
++      -i "$SCR1/src/includes" -i "$SCR1/src/tb" -i "$CORE" -i "$SCR1/tb/uvm/bp" \
++      "${files[@]}" > xvlog.log 2>&1 \
++      || { echo "xvlog failed"; tail -15 xvlog.log; exit 2; }
++  xelab -L uvm tb_top -s tb --sv_root "$OUT" --sv_lib libiss \
++      --cc_type sbct --cc_dir "$OUT/xsim_cc" --cc_db tb > xelab.log 2>&1 \
++      || { echo "xelab failed"; tail -20 xelab.log; exit 2; }
++  [ -f "$OUT/xsim_cc/xsim.codeCov/tb/xsim.CCInfo" ] \
++      || { echo "xelab did not create the code-coverage seed DB in $OUT/xsim_cc" >&2; exit 2; }
++  # xsim updates the DB that xelab seeds in --cc_dir; reset to this seed before
++  # every test so each saved DB is attributable to exactly one test.
++  rm -rf "$OUT/xsim_cc_seed"
++  mkdir -p "$OUT/xsim_cc_seed"
++  cp -a "$OUT/xsim_cc/xsim.codeCov" "$OUT/xsim_cc_seed/xsim.codeCov"
++  git -C "$SCR1" rev-parse HEAD > verification_commit.txt 2>/dev/null || echo unknown > verification_commit.txt
++  t1=$(date +%s)
++  cat > build_info.txt <<EOF
++commit=$(cat verification_commit.txt)
++cc_type=sbct
++cc_dir=$OUT/xsim_cc
++cc_db=tb
++cc_seed=$OUT/xsim_cc_seed/xsim.codeCov
++build_seconds=$((t1 - t0))
++EOF
++  echo "built: $OUT (xvlog+xelab $((t1 - t0))s)"
++}
++
++if [ "$NOBUILD" = 0 ]; then
++  echo "=== build core with xsim code coverage (OUT=$OUT) ==="
++  build
++else
++  [ -d "$OUT/xsim.dir" ] || { echo "run_xsim_codecov: no snapshot in $OUT (drop --no-build)" >&2; exit 2; }
++  [ -f "$OUT/xsim_cc_seed/xsim.codeCov/tb/xsim.CCInfo" ] || { echo "run_xsim_codecov: no coverage seed in $OUT/xsim_cc_seed (rebuild)" >&2; exit 2; }
++  echo "reusing build in $OUT"
++fi
++build_commit=$(cat "$OUT/verification_commit.txt" 2>/dev/null || echo unknown)
++head_commit=$(git -C "$SCR1" rev-parse HEAD 2>/dev/null || echo unknown)
++if [ "$build_commit" != "$head_commit" ] && [ "${ALLOW_COMMIT_MISMATCH:-0}" != "1" ]; then
++  echo "run_xsim_codecov: build commit ${build_commit:0:7} != HEAD ${head_commit:0:7}; rebuild (ALLOW_COMMIT_MISMATCH=1 bypasses)" >&2
++  exit 2
++fi
++head_commit_for_meta=$head_commit
++
++mkdir -p "$WORK/logs" "$WORK/db" "$WORK/report" "$WORK/merged" "$WORK/tests"
++rm -rf "$WORK/logs"/* "$WORK/db"/* "$WORK/report"/* "$WORK/merged"/* \
++       "$WORK/covdbs.list" "$WORK/tests.list" "$WORK/timings.tsv" "$WORK/run_meta.json"
++: > "$WORK/covdbs.list"
++: > "$WORK/tests.list"
++: > "$WORK/timings.tsv"
++
++# ---- Test list: same rules as scr1/tb/uvm/core/run_cov.sh (fixed baseline
++# f4f4864): 55 plain + 22 special = 77 runs by default.
++SPECIALS=(
++  "bpu_ras_dmemwait=bpu_ras:DMEM_STALL=1"
++  "bpu_ras_imemwait=bpu_ras:IMEM_STALL=55555555"
++  "bpu_ras_imem_dmemwait=bpu_ras:IMEM_STALL=55555555,DMEM_STALL=1"
++  "bpu_reset_trained_mid=bpu_reset_trained:MID_RESET_AT_CYCLE=100,MID_RESET_LEN=4"
++  "bpu_reset_steered_mid=bpu_reset_steered:MID_RESET_AT_CYCLE=80,MID_RESET_LEN=4"
++  "bpu_reset_early=bpu_safe:MID_RESET_AT_CYCLE=8,MID_RESET_LEN=4"
++  "bpu_reset_midclean=bpu_safe:MID_RESET_AT_CYCLE=20,MID_RESET_LEN=4"
++  "bpu_trap_misalign_t2=bpu_trap_misalign_t2:SB_ALLOW_DUT_TRAP"
++  "bpu_trap_misalign_other=bpu_trap_misalign_other:SB_ALLOW_DUT_TRAP"
++  "bpu_trap_store_misalign=bpu_trap_store_misalign:SB_ALLOW_DUT_TRAP"
++  "bpu_late_trained=bpu_fencei:LATE_RESET_AT_END"
++  "bpu_late_steered=bpu_safe:LATE_RESET_AT_END"
++  "bpu_overlap_rvi_imemwait0=bpu_overlap_rvi:IMEM_STALL=00000000"
++)
++PLAIN_ALSO=" bpu_safe bpu_ras bpu_reset_trained bpu_reset_steered bpu_fencei bpu_overlap_rvi "
++BENCH_RUNS=(
++  "wl_loops=p01_loops:BPU_WORKLOAD=loops,BPU_BASE_CYCLES=44250,TEST_TIMEOUT_NS=900000"
++  "wl_pattern=p02_pattern:BPU_WORKLOAD=pattern,BPU_BASE_CYCLES=32480,TEST_TIMEOUT_NS=900000"
++  "wl_callret=p03_callret:BPU_WORKLOAD=callret,BPU_BASE_CYCLES=44764,TEST_TIMEOUT_NS=900000"
++  "wl_sort=p04_sort:BPU_WORKLOAD=sort,BPU_BASE_CYCLES=73889,TEST_TIMEOUT_NS=1200000"
++  "wl_lfsr=p05_lfsr:BPU_WORKLOAD=lfsr,BPU_BASE_CYCLES=61152,TEST_TIMEOUT_NS=1200000"
++  "wl_mix=p05_mix:BPU_WORKLOAD=mix,BPU_BASE_CYCLES=30842,TEST_TIMEOUT_NS=900000"
++)
++BENCH_STRESS="wl_stress=bpu_stress:BPU_WORKLOAD=stress,BPU_BASE_CYCLES=482604,TEST_TIMEOUT_NS=4000000"
++BENCH_TESTS=" p01_loops p02_pattern p03_callret p04_sort p05_lfsr p05_mix bpu_stress "
++ISA_BENCH_BASE=(
++  "bpu_rvc_loop=bpu_rvc_loop:BPU_BASE_CYCLES=48107"
++  "bpu_alias_loop=bpu_alias_loop:BPU_BASE_CYCLES=354"
++  "bpu_misfetch=bpu_misfetch:BPU_BASE_CYCLES=121"
++)
++if [ -f "$PERF_TESTS_DIR/p01_loops.hex" ] || [ -f "$TESTS_DIR/p01_loops.hex" ]; then
++  SPECIALS+=("${BENCH_RUNS[@]}")
++fi
++if [ "$INCLUDE_STRESS" = 1 ]; then
++  SPECIALS+=("$BENCH_STRESS")
++fi
++for s in "${ISA_BENCH_BASE[@]}"; do
++  t=${s#*=}; t=${t%%:*}
++  [ -f "$TESTS_DIR/$t.hex" ] && SPECIALS+=("$s")
++done
++SPECIAL_TESTS=""
++for s in "${SPECIALS[@]}"; do
++  t=${s#*=}; t=${t%%:*}
++  case "$PLAIN_ALSO" in *" $t "*) continue ;; esac
++  { [ -f "$TESTS_DIR/$t.hex" ] || [ -f "$PERF_TESTS_DIR/$t.hex" ]; } && SPECIAL_TESTS="$SPECIAL_TESTS $t"
++done
++for s in ${COV_EXTRA_RUNS:-}; do SPECIALS+=("$s"); done
++
++if [ -n "$ONLY" ]; then
++  names=$ONLY
++else
++  names=""
++  for f in "$TESTS_DIR"/*.hex; do
++    [ -f "$f" ] || continue
++    t=$(basename "$f" .hex)
++    case " $SPECIAL_TESTS " in *" $t "*) continue ;; esac
++    case "$BENCH_TESTS" in *" $t "*) continue ;; esac
++    names="$names $t"
++  done
++  for s in "${SPECIALS[@]}"; do
++    t=${s#*=}; t=${t%%:*}
++    { [ -f "$TESTS_DIR/$t.hex" ] || [ -f "$PERF_TESTS_DIR/$t.hex" ]; } && names="$names $s"
++  done
++fi
++if [ -n "${SKIP_TESTS:-}" ]; then
++  kept=""
++  for e in $names; do
++    lbl=${e%%=*}; t=${e#*=}; t=${t%%:*}
++    skip=0
++    for sk in $SKIP_TESTS; do
++      [ "$sk" = "$lbl" ] || [ "$sk" = "$t" ] && skip=1
++    done
++    [ "$skip" = 0 ] && kept="$kept $e"
++  done
++  names=$kept
++fi
++
++# ---- Run tests
++pass=0; fail=0; failed=""
++for e in $names; do
++  label=${e%%=*}
++  rest=${e#*=}
++  test=$(printf '%s' "$rest" | cut -d: -f1)
++  args=""
++  case "$rest" in *:*) args=${rest#*:} ;; esac
++  args=$(printf '%s' "$args" | tr ',' ' ')
++  echo "$label $test $args" >> "$WORK/tests.list"
++  hex="$TESTS_DIR/$test.hex"
++  [ -f "$hex" ] || hex="$PERF_TESTS_DIR/$test.hex"
++  log="$WORK/logs/$label.log"
++  if [ ! -f "$hex" ]; then
++    echo "run_xsim_codecov: missing $TESTS_DIR/$test.hex (or in $PERF_TESTS_DIR)" >&2
++    fail=$((fail+1)); failed="$failed $label"
++    printf '%s\t0\tmissing\tFAIL\n' "$label" >> "$WORK/timings.tsv"
++    continue
++  fi
++  # xsim keeps one code-coverage DB per snapshot and overwrites it; isolate it
++  # by deleting before each run and copying immediately after the run.
++  rm -rf "$OUT/xsim_cc/xsim.codeCov" "$OUT/xsim.covdb"
++  cp -a "$OUT/xsim_cc_seed/xsim.codeCov" "$OUT/xsim_cc/xsim.codeCov"
++  cp "$hex" "$OUT/prog.hex"
++  local_args=()
++  has_test=0
++  for a in $args; do
++    local_args+=(--testplusarg "$a")
++    case "$a" in UVM_TESTNAME=*) has_test=1 ;; esac
++  done
++  test_arg=()
++  [ "$has_test" = 1 ] || test_arg=(--testplusarg "UVM_TESTNAME=bpu_l2_test")
++  t0=$(date +%s)
++  (
++    cd "$OUT" || exit 2
++    timeout "${XSIM_TIMEOUT:-900}" xsim tb -R \
++      --testplusarg "PROG=prog.hex" --testplusarg "PRELOAD" \
++      "${local_args[@]}" --testplusarg "BPU_COV_VERBOSE" "${test_arg[@]}" \
++      > "$log" 2>&1
++  )
++  rc=$?
++  t1=$(date +%s)
++  elapsed=$((t1 - t0))
++  bad=0
++  [ "$rc" = 0 ] || bad=1
++  grep -Eq '^BPU_SVA_SUMMARY .*failures=[1-9]' "$log" && bad=1
++  grep -Eq '^UVM_ERROR *: *[1-9]' "$log" && bad=1
++  grep -Eq '^UVM_FATAL *: *[1-9]' "$log" && bad=1
++  [ -f "$OUT/xsim_cc/xsim.codeCov/tb/xsim.CCInfo" ] || bad=1
++  if [ "$bad" != 0 ]; then
++    echo "CODECOV RUN FAIL $label rc=$rc ($( [ -f "$OUT/xsim_cc/xsim.codeCov/tb/xsim.CCInfo" ] && echo 'db present' || echo 'no db'))"
++    fail=$((fail+1)); failed="$failed $label"
++    printf '%s\t%s\t%s\tFAIL\n' "$label" "$elapsed" "$rc" >> "$WORK/timings.tsv"
++  else
++    mkdir -p "$WORK/db/$label/xsim.codeCov"
++    cp -a "$OUT/xsim_cc/xsim.codeCov/tb" "$WORK/db/$label/xsim.codeCov/tb"
++    echo "$WORK/db/$label" >> "$WORK/covdbs.list"
++    pass=$((pass+1))
++    perf=$(grep -E '^BPU_SVA_PERF' "$log" | tail -1 | sed 's/^BPU_SVA_PERF //')
++    echo "CODECOV RUN PASS $label (${elapsed}s)${perf:+: $perf}"
++    printf '%s\t%s\t%s\tPASS\n' "$label" "$elapsed" "$rc" >> "$WORK/timings.tsv"
++  fi
++done
++planned=$(wc -l < "$WORK/tests.list")
++echo "CODECOV RUN summary: $pass passed, $fail failed${failed:+ (failed:$failed)}"
++echo "tests run: $planned (list: $WORK/tests.list)"
++
++if [ "$pass" = 0 ]; then
++  echo "run_xsim_codecov: no passing tests, nothing to merge" >&2
++  exit 1
++fi
++
++# ---- Merge per-test DBs and generate HTML + machine-readable summaries
++ccargs=()
++while IFS= read -r d; do
++  [ -n "$d" ] && ccargs+=(-cc_dir "$d" -cc_db tb)
++done < "$WORK/covdbs.list"
++(
++  cd "$WORK" || exit 2
++  xcrg -merge_cc "${ccargs[@]}" -cc_merge_dir "$WORK/merged" -cc_merge_db merged \
++       -cc_report "$WORK/report" -log "$WORK/xcrg.log"
++) > "$WORK/xcrg.stdout.log" 2>&1
++xcrg_rc=$?
++if [ "$xcrg_rc" != 0 ] || [ ! -f "$WORK/report/files.html" ]; then
++  echo "run_xsim_codecov: xcrg merge/report failed rc=$xcrg_rc (see $WORK/xcrg.log, $WORK/xcrg.stdout.log)" >&2
++  tail -15 "$WORK/xcrg.stdout.log" >&2 || true
++  [ -f "$WORK/report/files.html" ] || exit 2
++fi
++if [ "$xcrg_rc" != 0 ]; then
++  echo "run_xsim_codecov: warning: xcrg returned $xcrg_rc but report/files.html exists; parsing available pages" >&2
++fi
++if [ ! -f "$WORK/merged/xsim.codeCov/merged/xsim.CCInfo" ]; then
++  echo "run_xsim_codecov: merged DB missing" >&2
++  exit 2
++fi
++
++end_ts=$(date +%s)
++cat > "$WORK/run_meta.json" <<EOF
++{
++  "commit": "${head_commit_for_meta:-unknown}",
++  "cc_type": "sbct",
++  "xcrg_rc": ${xcrg_rc},
++  "planned": ${planned},
++  "passed": ${pass},
++  "failed": ${fail},
++  "elapsed_seconds": $((end_ts - START_TS)),
++  "tests_list": "$WORK/tests.list"
++}
++EOF
++python3 "$REPORT_PY" "$WORK/report" --scr1 "$SCR1" --meta "$WORK/run_meta.json" \
++  > "$WORK/report/codecov_summary.txt" || { echo "summary parser failed" >&2; exit 2; }
++cat "$WORK/report/codecov_summary.txt"
++echo "HTML report:    $WORK/report/dashboard.html"
++echo "summary CSV:    $WORK/report/codecov_summary.csv"
++echo "per-file CSV:   $WORK/report/codecov_files.csv"
++echo "summary JSON:   $WORK/report/codecov_summary.json"
++echo "summary MD:     $WORK/report/codecov_summary.md"
++echo "merged DB:      $WORK/merged/xsim.codeCov/merged/xsim.CCInfo"
++echo "run metadata:   $WORK/run_meta.json"
++
++[ "$fail" = 0 ] && [ "$xcrg_rc" = 0 ]
+diff --git a/scr1/sim/xsim_codecov_report.py b/scr1/sim/xsim_codecov_report.py
+new file mode 100755
+index 0000000..a12a691
+--- /dev/null
++++ b/scr1/sim/xsim_codecov_report.py
+@@ -0,0 +1,421 @@
++#!/usr/bin/env python3
++"""Parse xcrg 2023.2 HTML code-coverage report into machine-readable summaries.
++
++xcrg 2023.2 writes HTML only for code coverage (the text format is not
++supported).  Its dashboard/files pages carry scores, while the per-file pages
++carry the exact Total/Covered counts for statement, branch, condition and
++toggle.  This script extracts those counts, classifies files (RTL, BPU, IFU,
++EXU, TB, UVM library) and writes CSV, JSON and Markdown summaries next to the
++HTML report.
++
++Usage:
++  xsim_codecov_report.py <report_dir> --scr1 <repo>/scr1 [--meta run_meta.json]
++
++Scope definitions mirror scr1/sim/codecov_report.py (M6):
++  BPU = bpred + bht + btb + ibtb + ras
++  IFU = scr1_pipe_ifu.sv, EXU = scr1_pipe_exu.sv
++  scope = BPU + IFU + EXU; RTL = all scr1/src/** files.
++"""
++
++import argparse
++import csv
++import html
++import json
++import os
++import re
++import sys
++from collections import OrderedDict
++
++BPU_FILES = [
++    "src/core/pipeline/scr1_pipe_bpred.sv",
++    "src/core/pipeline/scr1_pipe_bht.sv",
++    "src/core/pipeline/scr1_pipe_btb.sv",
++    "src/core/pipeline/scr1_pipe_ibtb.sv",
++    "src/core/pipeline/scr1_pipe_ras.sv",
++]
++IFU_FILES = ["src/core/pipeline/scr1_pipe_ifu.sv"]
++EXU_FILES = ["src/core/pipeline/scr1_pipe_exu.sv"]
++SCOPE_FILES = set(BPU_FILES + IFU_FILES + EXU_FILES)
++
++METRICS = ["stmt", "branch", "cond", "toggle"]
++
++
++def strip_tags(s):
++    s = re.sub(r"<[^>]+>", "", s)
++    return html.unescape(s).replace("\xa0", " ").strip()
++
++
++def parse_files_page(report_dir):
++    """Return rows from files.html: id, path, modules, instances, scores..."""
++    path = os.path.join(report_dir, "files.html")
++    text = open(path, encoding="utf-8", errors="replace").read()
++    rows = []
++    for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", text, re.S):
++        cells = [strip_tags(c) for c in re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S)]
++        if len(cells) >= 10 and cells[0].isdigit():
++            rows.append({
++                "file_id": int(cells[0]),
++                "path": cells[1],
++                "modules": int(cells[2] or 0),
++                "instances": int(cells[3] or 0),
++                "stmt_score": float(cells[4] or 0),
++                "lines": int(cells[5] or 0),
++                "statements": int(cells[6] or 0),
++                "branch_score": float(cells[7] or 0),
++                "cond_score": float(cells[8] or 0),
++                "toggle_score": float(cells[9] or 0),
++            })
++    if not rows:
++        raise SystemExit("xsim_codecov_report: no file rows parsed from %s" % path)
++    return rows
++
++
++def parse_dashboard(report_dir):
++    """Parse the xcrg dashboard aggregate row."""
++    path = os.path.join(report_dir, "dashboard.html")
++    if not os.path.isfile(path):
++        return {}
++    text = open(path, encoding="utf-8", errors="replace").read()
++    rows = []
++    for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", text, re.S):
++        cells = [strip_tags(c) for c in re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S)]
++        if len(cells) >= 7:
++            rows.append(cells)
++    for i, row in enumerate(rows):
++        if row and "Total Files" in row[0]:
++            if i + 1 >= len(rows):
++                return {}
++            v = rows[i + 1]
++            try:
++                return {
++                    "total_files": int(v[0]), "total_modules": int(v[1]),
++                    "total_instances": int(v[2]),
++                    "statement_score": float(v[3]), "branch_score": float(v[4]),
++                    "condition_score": float(v[5]), "toggle_score": float(v[6]),
++                }
++            except (ValueError, IndexError):
++                return {}
++    return {}
++
++
++def table_rows(table_html):
++    rows = []
++    for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", table_html, re.S):
++        cells = [strip_tags(c) for c in re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S)]
++        if cells:
++            rows.append(cells)
++    return rows
++
++
++def parse_detail(file_id, report_dir):
++    """Parse exact covered/total counts from file<id>.html."""
++    path = os.path.join(report_dir, "file%d.html" % file_id)
++    out = {
++        "stmt_total": 0, "stmt_covered": 0,
++        "branch_total": 0, "branch_covered": 0,
++        "cond_total": 0, "cond_covered": 0,
++        "toggle_total": 0, "toggle_covered": 0,
++        "toggle_vars_total": 0, "toggle_vars_covered": 0,
++        "detail_present": False,
++    }
++    if not os.path.isfile(path):
++        return out
++    text = open(path, encoding="utf-8", errors="replace").read()
++    out["detail_present"] = True
++
++    def first_summary(heading):
++        m = re.search(re.escape(heading) + r".*?<table class='fileScoreTable'>(.*?)</table>",
++                      text, re.S)
++        if not m:
++            return None
++        rows = table_rows(m.group(1))
++        return rows[0] if rows else None
++
++    # Statement / Branch / Condition: Total, Covered, Uncovered, Score.
++    for heading, key in (
++        ("Statement Coverage Summary", "stmt"),
++        ("Branch Coverage Summary", "branch"),
++        ("Condition Coverage Summary", "cond"),
++    ):
++        row = first_summary(heading)
++        if row and len(row) >= 3:
++            try:
++                out[key + "_total"] = int(row[0])
++                out[key + "_covered"] = int(row[1])
++            except ValueError:
++                pass
++
++    # Toggle: two summary tables.  First = variables, second = bits
++    # (Total Bits = 2 * signal bits; each bit has 0->1 and 1->0 points).
++    m = re.search(r"Toggle Coverage Summary", text)
++    if m:
++        tables = re.findall(r"<table class='fileScoreTable'>(.*?)</table>",
++                            text[m.start():], re.S)
++        if tables:
++            rows = table_rows(tables[0])
++            if rows and len(rows[0]) >= 3:
++                try:
++                    out["toggle_vars_total"] = int(rows[0][0])
++                    out["toggle_vars_covered"] = int(rows[0][1])
++                except ValueError:
++                    pass
++        if len(tables) >= 2:
++            for row in table_rows(tables[1]):
++                if not row:
++                    continue
++                label = " ".join(row[0].split()).lower()
++                if label.startswith("total bits") and len(row) >= 3:
++                    try:
++                        out["toggle_total"] = int(row[1])
++                        out["toggle_covered"] = int(row[2])
++                    except ValueError:
++                        pass
++    return out
++
++
++def rel_path(path, scr1):
++    try:
++        p = os.path.abspath(path)
++        if p.startswith(scr1 + os.sep):
++            return os.path.relpath(p, scr1)
++    except Exception:
++        pass
++    return path
++
++
++def classify(rel):
++    if rel in SCOPE_FILES:
++        if rel in BPU_FILES:
++            return "BPU"
++        if rel in IFU_FILES:
++            return "IFU"
++        return "EXU"
++    if rel.startswith("src/"):
++        return "RTL_OTHER"
++    if rel.startswith("tb/") or rel.startswith("sim/"):
++        return "TB"
++    return "UVM_LIB"
++
++
++def pct(covered, total):
++    return (100.0 * covered / total) if total else 0.0
++
++
++def agg(rows, pred):
++    sel = [r for r in rows if pred(r)]
++    out = {}
++    for m in METRICS:
++        t = sum(r[m + "_total"] for r in sel)
++        c = sum(r[m + "_covered"] for r in sel)
++        out[m + "_total"] = t
++        out[m + "_covered"] = c
++        out[m + "_pct"] = round(pct(c, t), 4)
++    # xcrg's dashboard Toggle Coverage Score is the unweighted mean of the
++    # per-file toggle scores (verified on the 2-test smoke: 21.9934 -> 21.99),
++    # NOT total covered bits / total bits.  Keep both, explicitly labelled.
++    tg = [pct(r["toggle_covered"], r["toggle_total"]) for r in sel]
++    out["toggle_fileavg_pct"] = round(sum(tg) / len(tg), 4) if tg else 0.0
++    out["toggle_vars_total"] = sum(r["toggle_vars_total"] for r in sel)
++    out["toggle_vars_covered"] = sum(r["toggle_vars_covered"] for r in sel)
++    return out
++
++
++def fmt_num(x):
++    return "%.2f" % x
++
++
++def main():
++    ap = argparse.ArgumentParser()
++    ap.add_argument("report_dir")
++    ap.add_argument("--scr1", default=os.path.abspath("scr1"))
++    ap.add_argument("--meta", default=None)
++    ap.add_argument("--out-dir", default=None)
++    args = ap.parse_args()
++    report_dir = os.path.abspath(args.report_dir)
++    scr1 = os.path.abspath(args.scr1)
++    out_dir = os.path.abspath(args.out_dir or report_dir)
++    os.makedirs(out_dir, exist_ok=True)
++
++    rows = parse_files_page(report_dir)
++    dashboard = parse_dashboard(report_dir)
++    for r in rows:
++        r["rel"] = rel_path(r["path"], scr1)
++        r["group"] = classify(r["rel"])
++        r.update(parse_detail(r["file_id"], report_dir))
++    # If a detail page is absent (xcrg segfault after files.html), keep score
++    # only; totals stay 0 and are flagged in the summary.
++    missing = [r["rel"] for r in rows if not r["detail_present"]]
++
++    groups = OrderedDict()
++    groups["ALL"] = rows
++    groups["RTL"] = [r for r in rows if r["rel"].startswith("src/")]
++    groups["RTL_TB"] = [r for r in rows if r["rel"].startswith("src/") or r["group"] == "TB"]
++    groups["SCOPE"] = [r for r in rows if r["rel"] in SCOPE_FILES]
++    groups["BPU"] = [r for r in rows if r["rel"] in BPU_FILES]
++    groups["IFU"] = [r for r in rows if r["rel"] in IFU_FILES]
++    groups["EXU"] = [r for r in rows if r["rel"] in EXU_FILES]
++    groups["RTL_OTHER"] = [r for r in rows if r["group"] == "RTL_OTHER"]
++    groups["TB"] = [r for r in rows if r["group"] == "TB"]
++    groups["UVM_LIB"] = [r for r in rows if r["group"] == "UVM_LIB"]
++
++    summary = OrderedDict()
++    for name, sel in groups.items():
++        entry = OrderedDict()
++        entry["files"] = len(sel)
++        entry.update(agg(sel, lambda r: True))
++        summary[name] = entry
++
++    meta = None
++    if args.meta and os.path.isfile(args.meta):
++        try:
++            meta = json.load(open(args.meta))
++        except Exception as exc:
++            print("xsim_codecov_report: cannot read meta: %s" % exc, file=sys.stderr)
++
++    # ---- per-file CSV
++    files_csv = os.path.join(out_dir, "codecov_files.csv")
++    with open(files_csv, "w", newline="") as f:
++        w = csv.writer(f)
++        w.writerow(["group", "relative_path", "file_id", "modules", "instances",
++                    "stmt_total", "stmt_covered", "stmt_pct",
++                    "branch_total", "branch_covered", "branch_pct",
++                    "cond_total", "cond_covered", "cond_pct",
++                    "toggle_total", "toggle_covered", "toggle_pct",
++                    "toggle_vars_total", "toggle_vars_covered"])
++        for r in rows:
++            w.writerow([
++                r["group"], r["rel"], r["file_id"], r["modules"], r["instances"],
++                r["stmt_total"], r["stmt_covered"], fmt_num(pct(r["stmt_covered"], r["stmt_total"])),
++                r["branch_total"], r["branch_covered"], fmt_num(pct(r["branch_covered"], r["branch_total"])),
++                r["cond_total"], r["cond_covered"], fmt_num(pct(r["cond_covered"], r["cond_total"])),
++                r["toggle_total"], r["toggle_covered"], fmt_num(pct(r["toggle_covered"], r["toggle_total"])),
++                r["toggle_vars_total"], r["toggle_vars_covered"],
++            ])
++
++    # ---- summary CSV
++    summary_csv = os.path.join(out_dir, "codecov_summary.csv")
++    with open(summary_csv, "w", newline="") as f:
++        w = csv.writer(f)
++        w.writerow(["group", "files",
++                    "stmt_total", "stmt_covered", "stmt_pct",
++                    "branch_total", "branch_covered", "branch_pct",
++                    "cond_total", "cond_covered", "cond_pct",
++                    "toggle_total", "toggle_covered", "toggle_pct",
++                    "toggle_fileavg_pct", "toggle_vars_total", "toggle_vars_covered"])
++        for name, e in summary.items():
++            w.writerow([name, e["files"],
++                        e["stmt_total"], e["stmt_covered"], fmt_num(e["stmt_pct"]),
++                        e["branch_total"], e["branch_covered"], fmt_num(e["branch_pct"]),
++                        e["cond_total"], e["cond_covered"], fmt_num(e["cond_pct"]),
++                        e["toggle_total"], e["toggle_covered"], fmt_num(e["toggle_pct"]),
++                        fmt_num(e["toggle_fileavg_pct"]),
++                        e["toggle_vars_total"], e["toggle_vars_covered"]])
++
++    # ---- JSON
++    js = OrderedDict()
++    js["meta"] = meta
++    js["xcrg_dashboard"] = dashboard
++    js["missing_detail_pages"] = missing
++    js["scope_file_sets"] = {"BPU": BPU_FILES, "IFU": IFU_FILES, "EXU": EXU_FILES}
++    js["groups"] = summary
++    js["files"] = [{
++        "group": r["group"], "path": r["rel"], "file_id": r["file_id"],
++        "modules": r["modules"], "instances": r["instances"],
++        "stmt": {"total": r["stmt_total"], "covered": r["stmt_covered"],
++                 "pct": round(pct(r["stmt_covered"], r["stmt_total"]), 4)},
++        "branch": {"total": r["branch_total"], "covered": r["branch_covered"],
++                   "pct": round(pct(r["branch_covered"], r["branch_total"]), 4)},
++        "cond": {"total": r["cond_total"], "covered": r["cond_covered"],
++                 "pct": round(pct(r["cond_covered"], r["cond_total"]), 4)},
++        "toggle": {"total": r["toggle_total"], "covered": r["toggle_covered"],
++                   "pct": round(pct(r["toggle_covered"], r["toggle_total"]), 4),
++                   "variables_total": r["toggle_vars_total"],
++                   "variables_covered": r["toggle_vars_covered"]},
++    } for r in rows]
++    json_path = os.path.join(out_dir, "codecov_summary.json")
++    with open(json_path, "w") as f:
++        json.dump(js, f, indent=2)
++        f.write("\n")
++
++    # ---- Markdown
++    md = []
++    md.append("# xsim 2023.2 code coverage summary\n")
++    if meta:
++        md.append("Runs: %s passed, %s failed of %s planned; build/design commit `%s`; "
++                  "coverage type `%s`." % (
++                      meta.get("passed", "?"), meta.get("failed", "?"),
++                      meta.get("planned", "?"), meta.get("commit", "?"),
++                      meta.get("cc_type", "sbct")))
++        md.append("")
++    md.append("Scope: RTL = `scr1/src/**`; scope = BPU (bpred+bht+btb+ibtb+ras) + "
++              "IFU (`scr1_pipe_ifu.sv`) + EXU (`scr1_pipe_exu.sv`); TB and UVM library "
++              "are reported separately. Toggle counts are direction-bit points "
++              "(0->1 and 1->0); condition coverage is outcome coverage, not MC/DC; "
++              "FSM and MC/DC are not supported by `--cc_type sbct`.")
++    if dashboard:
++        md.append("xcrg dashboard aggregate: files=%s, modules=%s, instances=%s; "
++                  "statement=%.4f, branch=%.4f, condition=%.4f, toggle=%.2f. "
++                  "The dashboard toggle value is the unweighted mean of per-file "
++                  "toggle scores; the table below also shows bit-weighted toggle "
++                  "coverage (covered toggle bit-directions / total bit-directions)." % (
++                      dashboard.get("total_files"), dashboard.get("total_modules"),
++                      dashboard.get("total_instances"),
++                      dashboard.get("statement_score", 0), dashboard.get("branch_score", 0),
++                      dashboard.get("condition_score", 0), dashboard.get("toggle_score", 0)))
++    md.append("")
++    md.append("| group | files | statement | branch | condition | toggle bits | toggle file-avg |")
++    md.append("|---|---:|---:|---:|---:|---:|---:|")
++    for name, e in summary.items():
++        md.append("| %s | %d | %d/%d (%.2f%%) | %d/%d (%.2f%%) | %d/%d (%.2f%%) | %d/%d (%.2f%%) | %.2f%% |" % (
++            name, e["files"],
++            e["stmt_covered"], e["stmt_total"], e["stmt_pct"],
++            e["branch_covered"], e["branch_total"], e["branch_pct"],
++            e["cond_covered"], e["cond_total"], e["cond_pct"],
++            e["toggle_covered"], e["toggle_total"], e["toggle_pct"],
++            e["toggle_fileavg_pct"]))
++    md.append("")
++    if missing:
++        md.append("**Warning:** %d file detail page(s) missing (scores from files.html "
++                  "only; counts unavailable): %s\n" % (len(missing), ", ".join(missing)))
++    md.append("## Per-file (RTL and scope)\n")
++    md.append("| group | file | statement | branch | condition | toggle |")
++    md.append("|---|---|---:|---:|---:|---:|")
++    for r in rows:
++        if r["rel"].startswith("src/"):
++            md.append("| %s | `%s` | %d/%d (%.2f%%) | %d/%d (%.2f%%) | %d/%d (%.2f%%) | %d/%d (%.2f%%) |" % (
++                r["group"], r["rel"],
++                r["stmt_covered"], r["stmt_total"], pct(r["stmt_covered"], r["stmt_total"]),
++                r["branch_covered"], r["branch_total"], pct(r["branch_covered"], r["branch_total"]),
++                r["cond_covered"], r["cond_total"], pct(r["cond_covered"], r["cond_total"]),
++                r["toggle_covered"], r["toggle_total"], pct(r["toggle_covered"], r["toggle_total"])))
++    md.append("")
++    md_path = os.path.join(out_dir, "codecov_summary.md")
++    with open(md_path, "w") as f:
++        f.write("\n".join(md) + "\n")
++
++    # ---- Console/text summary
++    print("xsim code coverage summary (files: %d; missing detail pages: %d)" % (len(rows), len(missing)))
++    if dashboard:
++        print("xcrg dashboard: files=%s modules=%s instances=%s; stmt=%.4f branch=%.4f cond=%.4f toggle=%.2f (toggle dashboard = per-file mean; bit-weighted ALL=%.2f%%)" % (
++            dashboard.get("total_files"), dashboard.get("total_modules"),
++            dashboard.get("total_instances"), dashboard.get("statement_score", 0),
++            dashboard.get("branch_score", 0), dashboard.get("condition_score", 0),
++            dashboard.get("toggle_score", 0), summary["ALL"]["toggle_pct"]))
++    print("%-10s %5s %16s %16s %16s %16s %10s" % ("group", "files", "statement", "branch", "condition", "toggle bits", "tog-fileavg"))
++    for name, e in summary.items():
++        print("%-10s %5d %7d/%-7d %7d/%-7d %7d/%-7d %7d/%-7d %9.2f%%" % (
++            name, e["files"],
++            e["stmt_covered"], e["stmt_total"],
++            e["branch_covered"], e["branch_total"],
++            e["cond_covered"], e["cond_total"],
++            e["toggle_covered"], e["toggle_total"], e["toggle_fileavg_pct"]))
++        print("%-10s %5s %15.2f%% %15.2f%% %15.2f%% %15.2f%%" % (
++            "", "", e["stmt_pct"], e["branch_pct"], e["cond_pct"], e["toggle_pct"]))
++    print("wrote: %s" % summary_csv)
++    print("wrote: %s" % files_csv)
++    print("wrote: %s" % json_path)
++    print("wrote: %s" % md_path)
++
++
++if __name__ == "__main__":
++    main()
