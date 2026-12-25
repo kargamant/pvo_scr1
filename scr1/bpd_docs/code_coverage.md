@@ -1,6 +1,44 @@
 # M6: Code Coverage (Verilator 5.055)
 
-> **Baseline `171a073` (current, 2026-12-25; INT3):** integrated C31F (5 IRQ/WFI/reset tests
+> **Baseline `71a681a` (current, 2026-12-25; INT4 — COVLINE + COVTOG integrated):** the
+> current tree integrates COVLINE + COVTOG coverage-closure tests and the TB-only memory-model
+> fix ([`proposals/INT4.md`](proposals/INT4.md), [`proposals/COVLINE.md`](proposals/COVLINE.md),
+> [`proposals/COVTOG.md`](proposals/COVTOG.md)): **14 new tests → 83 BPU tests** (69 + 6
+> COVLINE `bpu_tdu_trigger`, `bpu_tdu_dtrigger`, `bpu_illegal_csr`, `bpu_wfi_halt`,
+> `bpu_imem_err`, `bpu_dmem_err` + 8 COVTOG `bpu_btb_toggle`, `bpu_ibtb_toggle`,
+> `bpu_addr_toggle`, `bpu_ras_toggle`, `bpu_data_toggle`, `bpu_straddle_toggle`,
+> `bpu_mret_toggle`, `bpu_trap_csr`); **101 core runs** (71 plain + 30 special); RTL
+> unchanged == `bpd@7781aa6` (`git diff -- scr1/src` empty). Clean code-coverage re-run
+> (`run_codecov.sh --with-isa`): **139/139 L2 PASS** (83 BPU + 56 ISA), Verilator 5.055
+> provisional: BPU **95.45/95.24/92.86/85.54** (42/44, 40/42, 52/56, **3709/4336**), IFU
+> **95.65/96.55/94.44/80.75** (88/92, 140/145, 323/342, 2077/2572), EXU
+> **98.90/98.00/91.23/83.04** (90/91, 98/100, 260/285, 2752/3314), scope (BPU+IFU+EXU)
+> **96.92/96.86/92.97/83.53** (220/227, 278/287, 635/683, 8538/10222); RTL
+> **69.16% (1184/1712) / 62.50% (1230/1968) / 71.04% (1815/2555) / 62.53% (21039/33646)**;
+> all instrumented **70.06/63.55/71.57/61.83** (1416/2021, 1414/2225, 1948/2722, 23077/37326).
+> **Delta vs the 125-test `171a073` baseline:** RTL **+3.51 / +3.46 / +2.90 / +7.32 pp**
+> (+60 line / +68 branch / +74 expr / +2464 toggle); BPU toggle **+33.56 pp**
+> (2254→3709, +1455); IFU **+1.08 / +2.76 / +4.09 / +5.79 pp**; EXU
+> **+7.69 / +10.00 / +9.12 / +5.79 pp**; scope **+3.53 / +4.87 / +5.85 / +17.57 pp**
+> (+8 line / +14 branch / +40 expr / +1796 toggle). `uncovered.txt` sha256
+> `41c543c72852f8b65029de750cc810fc56d4cd6d8be57a5c8ba0ad60747252b8`; `uncovered_toggle.txt`
+> sha256 `b3340fcabfad86d80e5488ee0ae727a094acb0e8afdc00ab0ea90028f448208e` (was
+> `abdb8455…` / `d4588937…`). **Closed (line/branch/expr):** IFU line 477 + branches
+> 477/630/760/908 + 14 expr outcomes; EXU lines 607/612/639/652/653/725/805 + 9 branches +
+> 26 expr outcomes; TDU/LSU/CSR/IDU/top/AHB/RAS toggle (TDU, LSU 100% line, CSR, pipe_top,
+> imem/dmem AHB+router); **closed toggle:** BPU BTB/RAS/IBTB/bpred, IFU/EXU wide PC/data
+> buses and error/trap/TDU/WFI points. **Remaining:** debug/HDU-only paths, IFU discard /
+> `q_full` (needs IMEM wait states; `IMEM_PATTERN=FFFFFFFF`), RAS flush/pop+push structural,
+> BPU toggle residual **627 bits structurally unreachable** (COVTOG §5); IFU 495 / EXU 562
+> toggle bits remain. **§5.3 targets not met** (line 96.92<99, branch 96.86<98,
+> expr 92.97<95, toggle 83.53<90); **FSM/MC-DC not measured** (deferred, not waived).
+> Functional coverage: **709/962 = 73.70%**, Score **86.1011**, **136 proposed / 117
+> remaining**, adjusted **709/826 = 85.84%** — **unchanged** (0 closed/0 new bins; the new
+> COVLINE/COVTOG tests add no functional bins, see [`proposals/WAIVERS_REVIEW.md`](proposals/WAIVERS_REVIEW.md)
+> addendum); optional `-a` equivalent **712/962 = 74.01%**, Score 86.2763, CG-10 44/136,
+> remaining 114, adjusted 86.20%. Artifacts: `/tmp/int4_logs/codecov.log`,
+> `/tmp/int4_codecov/work/`; report [`proposals/INT4.md`](proposals/INT4.md) §4, 4.1–4.3.
+> **Historical — baseline `171a073` (2026-12-25; INT3, 125-test set; superseded by `71a681a`):** integrated C31F (5 IRQ/WFI/reset tests
 > + 4 ISS/TB files with `mtime`/IPIC-16 model) and WTESTS (T-1 `bpu_smc_ibtb_other`, T-3
 > `bpu_ras_early_trained` + special `_mid`); **69 BPU tests**, **87 core runs** (62 plain +
 > 25 special); RTL unchanged == `bpd@7781aa6`. Clean code-coverage re-run
@@ -24,7 +62,24 @@
 > from proposed), W-33 keep with corrected rationale, T-2 config-scoped plan; **not approved**.
 > Artifacts: `/tmp/int3_logs/codecov.log`, `/tmp/int3_codecov/work/`.
 
-> **Interim xsim 2023.2 code coverage (current, baseline `171a073`, 2026-12-25):** flow
+> **Interim xsim 2023.2 code coverage (current, baseline `71a681a`, 2026-12-25):** flow
+> `scr1/sim/run_xsim_codecov.sh` + `xsim_codecov_report.py` (`xelab --cc_type sbct`; `xcrg`
+> merge/report); script test list synchronized with `run_cov.sh` (101 runs); durable
+> [`proposals/XSIM_COV.md`](proposals/XSIM_COV.md). **101/101 PASS**, rc=0, **890 s**
+> (`/tmp/int4_xsim_cc/work101/`). xsim SCOPE (BPU+IFU+EXU) **statement 96.87% / branch 96.90%
+> / condition 96.00% / toggle bits 32.16%** (309/319, 250/258, 72/75, 17202/53488; xcrg per-file
+> avg 50.42%); BPU 92.86/94.74/100/30.17; IFU 96.50/96.72/100/49.68; EXU
+> 99.17/97.96/78.57/63.05; RTL 32 files 75.04/63.64/56.23/34.61; ALL
+> 81.44/66.41/66.88/27.94. Detail: [`proposals/XSIM_COV.md`](proposals/XSIM_COV.md).
+> The previous xsim **87/87** run (baseline `171a073`; SCOPE 94.36/91.86/94.67/6.99, BPU
+> 92.86/94.74/100/3.31, IFU 95.80/93.44/97.96/47.44, EXU 93.33/88.78/78.57/55.26, RTL
+> 68.77/58.99/46.62/15.39, ALL 78.92/63.49/62.11/14.04) and the older 77/77, `-a` 78/78
+> numbers are **historical**. xsim definitions differ from Verilator (toggle includes array
+> bits; condition ≠ MC/DC; `scr1_pipe_ras.sv` conditions not instrumented); keep both sets
+> separately. **FSM/MC-DC not measured** (deferred, not waived); §5.3 targets not met.
+
+> **Interim xsim 2023.2 code coverage — historical baseline `171a073` (2026-12-25; 87 runs,
+> superseded by `71a681a` / 101 runs):** flow
 > `scr1/sim/run_xsim_codecov.sh` + `xsim_codecov_report.py` (`xelab --cc_type sbct`; `xcrg`
 > merge/report); script test list synchronized with `run_cov.sh` (87 runs); durable
 > [`proposals/XSIM_COV.md`](proposals/XSIM_COV.md). **87/87 PASS**, rc=0, **701 s**
@@ -69,11 +124,11 @@
 > (validated in isolation, not in baseline). Backend FPGA measurements: `proposals/BACKEND.md`.
 
 
-> **Owner decision 2026-12-21 (updated for the `171a073` baseline):** **interim tool is xsim 2023.2** —
+> **Owner decision 2026-12-21 (updated for the `71a681a` baseline):** **interim tool is xsim 2023.2** —
 > `xelab --cc_type sbct` (statement, branch, condition, toggle) + `xcrg` report; a tool
 > supporting **FSM and MC/DC will arrive later** (FSM/MC-DC deferred, not waived; interim
 > condition coverage is not a substitute). Numbers below are the **provisional Verilator 5.055**
-> measurements (line/branch/expr/toggle; no MC/DC; FSM experimental/internal error), kept as separate provisional/auxiliary numbers; the xsim flow is implemented/run (current 2026-12-25: baseline `171a073`, default **87/87**, 701 s, SCOPE 94.36/91.86/94.67/6.99%; historical 77/77, `-a` 78/78, SCOPE 94.36/91.86/93.33/6.35%); these Verilator numbers are not waiver-accepted and
+> measurements (line/branch/expr/toggle; no MC/DC; FSM experimental/internal error), kept as separate provisional/auxiliary numbers; the xsim flow is implemented/run (current 2026-12-25: baseline `71a681a`, default **101/101**, 890 s, SCOPE 96.87/96.90/96.00/32.16%; historical 87/87, 701 s, SCOPE 94.36/91.86/94.67/6.99%, and 77/77, `-a` 78/78, SCOPE 94.36/91.86/93.33/6.35%); these Verilator numbers are not waiver-accepted and
 > not final M6 closure. Coverage gaps must be closed with **additional tests**, and exceptions
 > minimized and reviewed as a **separate list** (`owner_decisions.md`). Coverage-closing test
 > plan: bit-toggle patterns for wide address/target/data buses and tables; uncovered
@@ -92,16 +147,18 @@
 
 **Scope:** plan §5.3 / §12.1 M6 code coverage (line, branch, condition/expression,
 toggle, FSM) for BPU predictor blocks + IFU/EXU predictor integration paths.
-**Status (current, baseline `171a073`, fixed RTL):** flow implemented and executed on the
-**current 125-test L2 set (69 BPU + 56 ISA)**: **125/125 L2 PASS** (`run_codecov.sh --with-isa`
-exit 0; log `/tmp/int3_logs/codecov.log`, artifacts `/tmp/int3_codecov/work/`). **Code-coverage
-targets of §5.3 are not fully met.** BPU predictor blocks are fully covered for
-line/branch/expression once the structurally unreachable points are waived, but toggle is
-**51.98%** (2254/4336); IFU is 94.57% line / 93.79% branch / 90.35% expr / **74.96%** toggle;
-EXU 91.21% / 88.00% / **82.11%** expr / **77.25%** toggle; BPU+IFU+EXU scope 93.39% / 91.99% /
-**87.12%** / **65.96%** toggle; RTL 65.65% / 59.04% / 68.14% / 55.21%. Historical (`f9eeb05`,
-118-test L2 set, 62 BPU + 56 ISA): 118/118 PASS; BPU toggle 50.16% (2175/4336); IFU 74.73%;
-EXU 76.83%; scope 64.99%. **Current** FSM
+**Status (current, baseline `71a681a`, fixed RTL):** flow implemented and executed on the
+**current 139-test L2 set (83 BPU + 56 ISA)**: **139/139 L2 PASS** (`run_codecov.sh --with-isa`
+exit 0; log `/tmp/int4_logs/codecov.log`, artifacts `/tmp/int4_codecov/work/`). **Code-coverage
+targets of §5.3 are not met.** BPU predictor blocks: 95.45/95.24/92.86 line/branch/expr and
+toggle **85.54%** (3709/4336; the remaining 627 toggle bits are structurally unreachable, see
+§5.1/COVTOG §5); IFU is 95.65% line / 96.55% branch / 94.44% expr / **80.75%** toggle;
+EXU 98.90% / 98.00% / **91.23%** expr / **83.04%** toggle; BPU+IFU+EXU scope 96.92% / 96.86% /
+**92.97%** / **83.53%** toggle; RTL 69.16% / 62.50% / 71.04% / 62.53%. Historical
+(`171a073`, 125-test L2 set, 69 BPU + 56 ISA): 125/125 PASS; BPU toggle 51.98% (2254/4336);
+IFU 94.57/93.79/90.35/74.96; EXU 91.21/88.00/82.11/77.25; scope 93.39/91.99/87.12/65.96; RTL
+65.65/59.04/68.14/55.21. Historical (`f9eeb05`, 118-test L2 set, 62 BPU + 56 ISA): 118/118
+PASS; BPU toggle 50.16% (2175/4336); IFU 74.73%; EXU 76.83%; scope 64.99%. **Current** FSM
 coverage was not measurable (Verilator internal error, see §3) and MC/DC is not available
 in Verilator 5.055. **Historical detail (114-test C31-baseline run, 58 BPU, pre-fixed-RTL
 package):** 114/114 L2 PASS; relative to the 55-BPU/111-test baseline, the 3 integrated C31
@@ -114,7 +171,7 @@ branch point** in `scr1_pipe_idu.sv` (illegal BRANCH `default`, line 358, via `b
 and the 2 cycle-6 tests (`bpu_straddle_pair`, `bpu_misfetch_q4`) closed no new
 line/branch/expr point and added +11 toggle in scope (historically). All uncovered points
 are listed and triaged in §5 (historical 114-test line numbers; current lists/status are in
-the fixed-RTL notes); closing them needs extra tests/TB hooks and/or waivers (§6).
+the current-baseline notes); closing them needs extra tests/TB hooks and/or waivers (§6).
 
 ## 1. New files and repository state
 
@@ -125,18 +182,21 @@ the fixed-RTL notes); closing them needs extra tests/TB hooks and/or waivers (§
 | `scr1/sim/scr1_ahb_wrapper_cov.c` | copy of the committed Verilator wrapper (`sim/verilator_wrap/scr1_ahb_wrapper.c`) plus `coveragep()->write()` at exit; the committed wrapper is not modified |
 | `scr1/bpd_docs/code_coverage.md` | this report |
 
-No RTL (`scr1/src/**`) and no tests were modified by this documentation sync or by the
-current re-run. **Current run (baseline `171a073`, 2026-12-25):** RTL fixed == `bpd@7781aa6`
-(unchanged); **125 tests = 69 BPU tests + 56 ISA tests**, **125/125 L2 PASS** (logs in
-`/tmp/int3_logs/codecov.log`, one DB per test in `/tmp/int3_codecov/work/`; 125 DB files).
+No RTL (`scr1/src/**`) and no tests were modified by this documentation sync. The integrated
+baseline `71a681a` adds 14 tests (COVLINE + COVTOG) and a TB-only memory-model fix
+(`scr1_memory_tb_ahb.sv`), RTL unchanged == `bpd@7781aa6`.
+**Current run (baseline `71a681a`, 2026-12-25; INT4):** **139 tests = 83 BPU tests + 56 ISA
+tests**, **139/139 L2 PASS** (log `/tmp/int4_logs/codecov.log`, one DB per test in
+`/tmp/int4_codecov/work/`; 139 DB files). **Historical — `171a073` 125-test run:** 69 BPU +
+56 ISA, 125/125 PASS (`/tmp/int3_logs/codecov.log`, `/tmp/int3_codecov/work/`; 125 DB files).
 **Historical:** fixed-RTL `f9eeb05` **118-test run** (62 BPU + 56 ISA, 118/118 PASS,
 `/tmp/fixint_codecov/work/`) and the **114-test C31-baseline
 run** (58 BPU + 56 ISA, data commit `6382ef0`/HEAD `89154fe` + `c31.patch`, RTL baseline
 `bpd@8b25359`; `/tmp/c31int_codecov/`) is described in §4/§5 below; the 111-test run
 (55 BPU + 56 ISA, `c1f4793`/`e08ca8d`), 109-test run (53 BPU + 56 ISA, HEAD `20dada3`,
 `0d7c20a`) and 104-test run (48 BPU + 56 ISA, HEAD `2af5a7b`, `9232b25`) are likewise
-historical. The fixed-RTL delta in the top note compares against that 114-test
-C31-baseline run.
+historical. The current delta in the top note compares against the 125-test `171a073` run;
+the historical fixed-RTL delta compared against the 114-test C31-baseline run.
 
 ## 2. Method
 
@@ -152,26 +212,28 @@ C31-baseline run.
   produces no `coverage.dat`. `run_codecov.sh` compiles the new
   `sim/scr1_ahb_wrapper_cov.c` (identical loop + coverage write at exit), leaving the
   committed wrapper untouched.
-* **Tests (current 125-test set, baseline `171a073`):** all **69 BPU tests** (62 previous
-  + 5 C31F IRQ/WFI/reset tests `bpu_irq_vectored`, `bpu_irq_timer_mtime`, `bpu_irq_ipic`,
-  `bpu_irq_wfi`, `bpu_irq_reset_pending` + 2 WTESTS `bpu_smc_ibtb_other`,
-  `bpu_ras_early_trained`) and all **56 ISA tests** (`--with-isa`), each run through the
-  unmodified strict `sim/bpu_l2/run_l2.sh` gate (full-trap ISS retire-stream compare,
-  final 1 MiB memory compare, TB `OK PASS`, timeout): **125/125 L2 PASS** (logs in
-  `/tmp/int3_codecov/work/logs/`). A separate coverage DB is kept per test
-  (`work/cov/<test>.dat`), so tests are individually attributable; all 69 BPU and 56 ISA
-  DBs are present (125 files). The previous 118-test fixed-RTL run (62 BPU + 56 ISA,
-  `/tmp/fixint_codecov/work/`) and 114-test C31-baseline run (58 BPU + 56 ISA,
+* **Tests (current 139-test set, baseline `71a681a`):** all **83 BPU tests** (69 previous
+  + 6 COVLINE `bpu_tdu_trigger`, `bpu_tdu_dtrigger`, `bpu_illegal_csr`, `bpu_wfi_halt`,
+  `bpu_imem_err`, `bpu_dmem_err` + 8 COVTOG `bpu_btb_toggle`, `bpu_ibtb_toggle`,
+  `bpu_addr_toggle`, `bpu_ras_toggle`, `bpu_data_toggle`, `bpu_straddle_toggle`,
+  `bpu_mret_toggle`, `bpu_trap_csr`) and all **56 ISA tests** (`--with-isa`), each run
+  through the unmodified strict `sim/bpu_l2/run_l2.sh` gate (full-trap ISS retire-stream
+  compare, final 1 MiB memory compare, TB `OK PASS`, timeout): **139/139 L2 PASS** (logs in
+  `/tmp/int4_codecov/work/logs/`). A separate coverage DB is kept per test
+  (`work/cov/<test>.dat`), so tests are individually attributable; all 83 BPU and 56 ISA
+  DBs are present (139 files). The previous **125-test** `171a073` run (69 BPU + 56 ISA,
+  `/tmp/int3_codecov/work/`), the **118-test** fixed-RTL run (62 BPU + 56 ISA,
+  `/tmp/fixint_codecov/work/`) and the **114-test** C31-baseline run (58 BPU + 56 ISA,
   `/tmp/c31int_codecov/`) are historical.
 * **Merge/annotate:**
   `verilator_coverage --write merged.dat cov/*.dat`,
   `--write-info coverage.info merged.dat` (lcov, current run: 37 source files,
-  42 197 BRDA, 6 300 DA), `--annotate work/annotate --annotate-all merged.dat`,
+  42 483 BRDA, 6 337 DA), `--annotate work/annotate --annotate-all merged.dat`,
   `--report summary,hier merged.dat`.
 * **Metrics extraction:** `coverage.dat` records carry `t` = `line` / `branch` /
   `expr` / `toggle` and a hit count. `codecov_report.py` counts hit/total points per
   file; the totals match `verilator_coverage --report summary` exactly (e.g. line
-  1301/2006 = 64.86%). `verilator_coverage --report summary` also gives the same
+  1416/2021 = 70.06% for all instrumented points in the current run). `verilator_coverage --report summary` also gives the same
   scope. `line` points are Verilator statement/block points (a line can have more
   than one point); `branch` points are if/case arms and ternary outcomes; `expr`
   points are condition/expression outcome permutations; `toggle` points are
@@ -182,7 +244,7 @@ C31-baseline run.
 ### Commands
 
 ```bash
-# build instrumented L2 + 69 BPU + 56 ISA (125 tests) through run_l2.sh + merge + report
+# build instrumented L2 + 83 BPU + 56 ISA (139 tests) through run_l2.sh + merge + report
 bash scr1/sim/run_codecov.sh --with-isa
 # expression coverage off (line/toggle/branch only), or custom test set
 CODECOV_EXPR=0 bash scr1/sim/run_codecov.sh -n "bpu_safe bpu_ras bpu_ibtb"
@@ -190,15 +252,19 @@ CODECOV_EXPR=0 bash scr1/sim/run_codecov.sh -n "bpu_safe bpu_ras bpu_ibtb"
 bash scr1/sim/run_codecov.sh --no-run --no-build
 ```
 
-Artifacts for the current `171a073` run (`/tmp/int3_codecov/work/`): `merged.dat`,
-`coverage.info` (37 source files), `annotate/` (per-line annotated RTL),
-`verilator_coverage_report.txt`, `coverage_summary.md`, `file_coverage.csv`,
-`uncovered.txt`, `uncovered_toggle.txt`, `logs/<test>.l2.log`, `cov/<test>.dat` (125
-files); `build_info.txt` records the build HEAD, run time, Verilator 5.055 and the
-coverage flags. `uncovered.txt` sha256 is `abdb8455…` (unchanged vs 118-test baseline);
-`uncovered_toggle.txt` sha256 is `d4588937…` (118-test baseline was `7d5f6ef2…`).
+Artifacts for the current `71a681a` run (`/tmp/int4_codecov/work/`): `merged.dat`,
+`coverage.info` (37 source files, 42 483 BRDA / 6 337 DA), `annotate/` (per-line annotated
+RTL), `verilator_coverage_report.txt`, `coverage_summary.md`, `file_coverage.csv`,
+`uncovered.txt` (102 lines), `uncovered_toggle.txt` (120 signal groups),
+`logs/<test>.l2.log`, `cov/<test>.dat` (139 files); `build_info.txt` records the build HEAD,
+run time, Verilator 5.055 and the coverage flags. `uncovered.txt` sha256 is
+`41c543c72852f8b65029de750cc810fc56d4cd6d8be57a5c8ba0ad60747252b8`; `uncovered_toggle.txt`
+sha256 is `b3340fcabfad86d80e5488ee0ae727a094acb0e8afdc00ab0ea90028f448208e` (125-test
+baseline was `abdb8455…` / `d4588937…`; 118-test baseline `abdb8455…` / `7d5f6ef2…`).
+**Historical `171a073` 125-test run** (`/tmp/int3_codecov/work/`): `logs/` + `cov/` (125
+files), `uncovered.txt` 164 lines, `uncovered_toggle.txt` 154 groups.
 **Historical fixed-RTL 118-test run** (`/tmp/fixint_codecov/work/`, HEAD `f9eeb05`):
-`uncovered_toggle.txt` sha256 `7d5f6ef2…`; **historical C31-baseline run**
+`uncovered.txt` sha256 `abdb8455…`, `uncovered_toggle.txt` sha256 `7d5f6ef2…`; **historical C31-baseline run**
 (`/tmp/c31int_codecov/work/`, 114 tests, HEAD `89154fe`): `uncovered.txt` sha256
 `22d4aa32…` (C31 delta: EXU expr −7 points), `uncovered_toggle.txt` sha256 `bb082249…`,
 `coverage.info` 42 180 BRDA / 6 291 DA.
@@ -222,7 +288,28 @@ version/flag workaround; neither was run here.
 
 ### 4.1 Totals
 
-**Current — baseline `171a073`, 125 tests (69 BPU + 56 ISA), Verilator 5.055 provisional:**
+**Current — baseline `71a681a`, 139 tests (83 BPU + 56 ISA), Verilator 5.055 provisional:**
+
+| Scope | Line | Branch | Expr | Toggle |
+|---|---|---|---|---|
+| All instrumented points (RTL+TB) | 70.06% (1416/2021) | 63.55% (1414/2225) | 71.57% (1948/2722) | 61.83% (23077/37326) |
+| RTL only (`scr1/src/**`) | 69.16% (1184/1712) | 62.50% (1230/1968) | 71.04% (1815/2555) | 62.53% (21039/33646) |
+| BPU predictor blocks (bpred+bht+btb+ibtb+ras) | 95.45% (42/44) | 95.24% (40/42) | 92.86% (52/56) | 85.54% (3709/4336) |
+| IFU (`scr1_pipe_ifu.sv`) | 95.65% (88/92) | 96.55% (140/145) | 94.44% (323/342) | 80.75% (2077/2572) |
+| EXU (`scr1_pipe_exu.sv`) | 98.90% (90/91) | 98.00% (98/100) | 91.23% (260/285) | 83.04% (2752/3314) |
+| BPU+IFU+EXU (plan §5.3 predictor+integration scope) | 96.92% (220/227) | 96.86% (278/287) | 92.97% (635/683) | 83.53% (8538/10222) |
+
+**Delta vs the 125-test baseline (`171a073`):** RTL **+3.51 / +3.46 / +2.90 / +7.32 pp**
+(+60 line / +68 branch / +74 expr / +2464 toggle); all-points +3.09 / +3.20 / +2.78 / +6.46 pp;
+BPU **+0/+0/+0/+33.56 pp** (+1455 toggle, 2254→3709); IFU **+1.08/+2.76/+4.09/+5.79 pp**
+(+1 line / +4 branch / +14 expr / +149 toggle); EXU **+7.69/+10.00/+9.12/+5.79 pp**
+(+7 line / +10 branch / +26 expr / +192 toggle); scope **+3.53/+4.87/+5.85/+17.57 pp**
+(+8 line / +14 branch / +40 expr / +1796 toggle). RTL line/branch/expr gains come from the
+COVLINE trap/TDU/CSR/error tests; toggle gains from COVTOG (BTB/RAS/IBTB/bpred/PC/data) plus
+COVLINE (TDU/CSR/LSU/AHB/HDU); RTL itself was unchanged (== `bpd@7781aa6`). No targets
+become met (see §4.3).
+
+**Historical — baseline `171a073`, 125 tests (69 BPU + 56 ISA), Verilator 5.055 provisional:**
 
 | Scope | Line | Branch | Expr | Toggle |
 |---|---|---|---|---|
@@ -255,7 +342,7 @@ version/flag workaround; neither was run here.
 | EXU (`scr1_pipe_exu.sv`) | 91.21% (83/91) | 88.00% (88/100) | 81.91% (231/282) | 76.81% (2544/3312) |
 | BPU+IFU+EXU (plan §5.3 predictor+integration scope) | 93.36% (211/226) | 91.96% (263/286) | 87.00% (589/677) | 64.78% (6617/10214) |
 
-**Delta vs the 118-test baseline (`f9eeb05`):** RTL **+2.39 / +2.49 / +0.70 / +1.74 pp**
+**Historical delta — 125-test `171a073` vs 118-test `f9eeb05` baseline:** RTL **+2.39 / +2.49 / +0.70 / +1.74 pp**
 (+41 line / +49 branch / +18 expr / +583 toggle); all-points +2.10 / +2.26 / +0.66 / +1.62 pp;
 BPU **+0/+0/+0/+1.82 pp** (+79 toggle, 2175→2254); IFU **+0/+0/+0/+0.23 pp** (+6 toggle,
 1922→1928); EXU **+0/+0/+0/+0.42 pp** (+14 toggle, 2546→2560); scope **+0/+0/+0/+0.97 pp**
@@ -287,7 +374,19 @@ outside the predictor §5.3 scope.
 
 ### 4.2 Per-file (BPU predictor, IFU, EXU)
 
-**Current — baseline `171a073`, 125 tests:**
+**Current — baseline `71a681a`, 139 tests:**
+
+| File | Line % (hit/total) | Branch % (hit/total) | Expr % (hit/total) | Toggle % (hit/total) |
+|---|---|---|---|---|
+| `scr1_pipe_bpred.sv` | 100.00% (6/6) | 100.00% (9/9) | 90.62% (29/32) | 93.54% (565/604) |
+| `scr1_pipe_bht.sv` | 100.00% (11/11) | 100.00% (12/12) | 100.00% (6/6) | 98.75% (79/80) |
+| `scr1_pipe_btb.sv` | 100.00% (8/8) | 100.00% (6/6) | 100.00% (8/8) | 94.69% (2337/2468) |
+| `scr1_pipe_ibtb.sv` | 100.00% (7/7) | 100.00% (5/5) | 100.00% (5/5) | 62.60% (323/516) |
+| `scr1_pipe_ras.sv` | 83.33% (10/12) | 80.00% (8/10) | 80.00% (4/5) | 60.63% (405/668) |
+| `scr1_pipe_ifu.sv` | 95.65% (88/92) | 96.55% (140/145) | 94.44% (323/342) | 80.75% (2077/2572) |
+| `scr1_pipe_exu.sv` | 98.90% (90/91) | 98.00% (98/100) | 91.23% (260/285) | 83.04% (2752/3314) |
+
+**Historical — baseline `171a073`, 125 tests:**
 
 | File | Line % (hit/total) | Branch % (hit/total) | Expr % (hit/total) | Toggle % (hit/total) |
 |---|---|---|---|---|
@@ -325,7 +424,16 @@ outside the predictor §5.3 scope.
 
 ### 4.3 Target assessment (plan §5.3: line ≥99%, branch ≥98%, condition ≥95%, toggle ≥90%, FSM 100%)
 
-**Current — baseline `171a073`, 125 tests:**
+**Current — baseline `71a681a`, 139 tests:**
+
+| Scope | Line | Branch | Expr | Toggle | FSM | Verdict |
+|---|---|---|---|---|---|---|
+| BPU predictor blocks | 95.45 → 100% after waiving 2 unreachable RAS lines | 95.24 → 100% after waiving 2 unreachable RAS branches | 92.86 → 100% after waiving 4 unreachable expr points | **85.54%** | n/a | line/branch/expr closable by unreachable waiver; **toggle not met** (627 bits structurally unreachable, COVTOG §5) |
+| IFU | 95.65% | 96.55% | 94.44% | **80.75%** | n/a | **not met** (debug pbuf, discard/q_full, BPU steer corners, §5) |
+| EXU | 98.90% | 98.00% | 91.23% | **83.04%** | n/a | **not met** (debug/HDU, WFI/TDU corners, §5) |
+| BPU+IFU+EXU | 96.92% | 96.86% | 92.97% | **83.53%** | n/a | **not met** |
+
+**Historical — baseline `171a073`, 125 tests:**
 
 | Scope | Line | Branch | Expr | Toggle | FSM | Verdict |
 |---|---|---|---|---|---|---|
@@ -343,24 +451,37 @@ as well. FSM and MC/DC were not measured in any run.
 
 Full machine-readable lists: `work/uncovered.txt` (lines, branches, expressions) and
 `work/uncovered_toggle.txt` (untoggled signal groups); annotated RTL under
-`work/annotate/`. **Current `171a073` 125-test lists** (`/tmp/int3_codecov/work/`):
-`uncovered.txt` sha256 `abdb8455…` (164 lines, BPU/IFU/EXU only; unchanged),
-`uncovered_toggle.txt` sha256 `d4588937…` (154 signal groups). **Historical fixed-RTL
-118-test lists** (`/tmp/fixint_codecov/work/`): same `uncovered.txt` sha256 `abdb8455…`,
-`uncovered_toggle.txt` sha256 `7d5f6ef2…` (156 groups). **Historical C31-baseline 114-test run:**
+`work/annotate/`. **Current `71a681a` 139-test lists** (`/tmp/int4_codecov/work/`):
+`uncovered.txt` sha256 `41c543c72852f8b65029de750cc810fc56d4cd6d8be57a5c8ba0ad60747252b8`
+(102 lines, BPU/IFU/EXU only), `uncovered_toggle.txt` sha256
+`b3340fcabfad86d80e5488ee0ae727a094acb0e8afdc00ab0ea90028f448208e` (120 signal groups).
+**Historical `171a073` 125-test lists** (`/tmp/int3_codecov/work/`): `uncovered.txt` sha256
+`abdb8455…` (164 lines), `uncovered_toggle.txt` sha256 `d4588937…` (154 signal groups).
+**Historical fixed-RTL 118-test lists** (`/tmp/fixint_codecov/work/`): same `uncovered.txt`
+sha256 `abdb8455…`, `uncovered_toggle.txt` sha256 `7d5f6ef2…` (156 groups). **Historical
+C31-baseline 114-test run:**
 `uncovered.txt` sha256 `22d4aa32…` (vs `6e73a966…` at the 55-BPU baseline): the 3 C31 IRQ
 tests closed **7 EXU expr points** (IRQ/trap-related expression outcomes) in
 `scr1_pipe_exu.sv`, and added new line/branch/expr hits in `scr1_ipic.sv` and
 `scr1_pipe_csr.sv`; IFU and BPU line/branch/expr points were unchanged;
 `uncovered_toggle.txt` sha256 `bb082249…` (C31 adds BPU +2, EXU +8 toggle; IFU unchanged).
-**The point-level line numbers in §5.1–§5.4 are from that pre-fix C31-baseline RTL and the
-114-test run and are retained as historical analysis.** After the fixed RTL (BTB flush on
-`fence.i`, D-01 early-steer change) line numbers shifted and BPU BTB gained 1 line/1
-branch/3 expr points; the classes of uncovered points are unchanged (BPU: RAS pop+push,
-bpred constant parameters; IFU: discard/IMEM-error/WFI/debug-pbuf; EXU: TDU/debug/WFI/
-illegal-CSR/IMEM-error). Uncovered mapping from `uncovered.txt` (historical `f9eeb05`; the current 125-test baseline keeps these classes, see top/current sections): IFU lines
-450/471/477/555/630/760/908/913/927; EXU lines 597/607/612/639/640/644/652/653/725/803/805;
-RAS 54/61 and bpred expr 76/81/83 are unchanged.
+**The current 139-test lists:** **closed (line/branch/expr)** IFU line 477 + branches
+477/630/760/908 + 14 expr outcomes; EXU lines 607/612/639/652/653/725/805 + branches
+607(case)/612(case)/639(case)/640(cond_then+cond_else)/644(cond_else)/652(case)/653(case)/
+725(if)/805(case) + 26 expr outcomes; TDU/LSU/CSR/IDU/top/AHB/RAS toggle (TDU/LSU/CSR RTL
+line/branch/expr gains; TDU 26→58 line, LSU →100% line, CSR 124→127 line, IDU 132→133,
+top expr 30→32, AHB/router line gains). **Remaining:** IFU line 450/471/913/927, branches
+450/471/555/913/927, 19 expr (discard/error/queue + debug pbuf + BPU steer corners
+1053/1243/1301); EXU line 803, branches 597/803, 25 expr (debug/HDU-only, WFI corners
+683/826/842, TDU); RAS 54/61 and bpred expr 76/81/83 (unchanged structural).
+**The point-level line numbers in §5.1–§5.4** include pre-fix C31-baseline RTL line numbers
+retained as historical analysis; current line numbers are given in the current paragraphs
+below. After the fixed RTL (BTB flush on `fence.i`, D-01 early-steer change) line numbers
+shifted and BPU BTB gained 1 line/1 branch/3 expr points; the classes of uncovered points
+are unchanged (BPU: RAS pop+push, bpred constant parameters; IFU: discard/IMEM-error/WFI/
+debug-pbuf; EXU: TDU/debug/WFI/illegal-CSR/IMEM-error). Uncovered mapping from historical
+`uncovered.txt` (`f9eeb05`): IFU lines 450/471/477/555/630/760/908/913/927; EXU lines
+597/607/612/639/640/644/652/653/725/803/805; RAS 54/61 and bpred expr 76/81/83 are unchanged.
 
 ### 5.1 BPU predictor blocks
 
@@ -380,19 +501,22 @@ RAS 54/61 and bpred expr 76/81/83 are unchanged.
   both parameters tied to `1'b1` (`scr1_pipe_ifu.sv:1195-1196`), so these outcomes
   are constant-unreachable. → **waiver candidate**.
 * `scr1_pipe_bht.sv`, `scr1_pipe_btb.sv`, `scr1_pipe_ibtb.sv`: 100% line/branch/expr.
-* **Toggle (current baseline `171a073`, 125 tests: BPU 51.98%, 2254/4336; BTB 43.31%,
-  1069/2468; IBTB 55.62%, 287/516; RAS 38.92%, 260/668; bpred 559/604; BHT 79/80):**
-  All untoggled points are wide storage/data/address bits not exercised by the short
-  tests: BTB arrays `safe_q[]` 230/512, `is_cond_q[]` 243/512, `rvclo_q[]` 81/512,
-  `valid_q[]` 258/512; IBTB `valid_q[]` 62/128, `ibtb_target_o[]` 28/64, tag/pc buses;
-  RAS `stack_q/d[].ra[]` 89/256 each, `ras_flush_i` 0/2 (still tied `1'b0` in IFU, line
-  1313); high address bits of PC/target buses (small programs live in low 64 KiB);
-  `rst_n` 1/2 (reset only pulled once). `gshare_hash[]` is 0/20 because gshare is
-  compiled out (`SCR1_BP_GSHARE` commented, A-09). `btb_flush_i` (D-02 fix) is fully
-  toggled by the SMC tests. → toggle cannot reach 90% without long/random programs
-  covering the full address space and more table entries, or explicit exclusions for
-  storage arrays and tied/config nets (plan §5.3 allows high-fanout config/ifdef nets
-  and exclusions with justification).
+* **Toggle (current baseline `71a681a`, 139 tests: BPU 85.54%, 3709/4336; BTB 94.69%,
+  2337/2468; IBTB 62.60%, 323/516; RAS 60.63%, 405/668; bpred 565/604; BHT 79/80):**
+  COVTOG closed the wide storage/address toggle points: BTB arrays `safe_q[]`,
+  `is_cond_q[]`, `rvclo_q[]`, `valid_q[]` are all 512/512 each; IBTB `valid_q` 64/128
+  (no invalidation mechanism except reset), target/tag/pc at reachable maxima; RAS
+  `stack_q/d[].ra[]` 152/256 each, `ras_data` 38/64, `ras_flush_i` 0/2 (tied `1'b0` in
+  IFU); IFU/EXU PC/address/data buses at reachable maxima; `gshare_hash[]` 0/20 because
+  gshare is compiled out (`SCR1_BP_GSHARE` commented, A-09); `rst_n` 1/2. **The remaining
+  627 BPU toggle bits are structurally unreachable** (COVTOG §5: bpred 39, BHT 1, BTB 131,
+  IBTB 193, RAS 263 — bit 0/upper address bits outside the 1 MiB address space,
+  `ras_flush_i` tied 0, `rst_n`, no IBTB invalidation); toggle therefore cannot reach 90%
+  in this configuration/TB and would need explicit exclusions with justification
+  (plan §5.3 allows high-fanout config/ifdef nets and justified exclusions).
+  **Historical baseline `171a073`, 125 tests:** BPU 51.98%, 2254/4336; BTB 43.31%,
+  1069/2468; IBTB 55.62%, 287/516; RAS 38.92%, 260/668; bpred 559/604; BHT 79/80; all
+  untoggled points were wide storage/data/address bits not exercised by the short tests.
   **Historical fixed-RTL 118-test run:** BPU 50.16% (2175/4336), BTB 40.52% (1000/2468),
   IBTB 55.43% (286/516), RAS 251/668; **historical C31-baseline 114-test run, BPU 49.70%, 2153/4332:** the 5 cycle-4/5
   tests added +14 BPU toggle points (BTB `rvclo_q[]` 65→67/512, `safe_q[]`
@@ -400,16 +524,24 @@ RAS 54/61 and bpred expr 76/81/83 are unchanged.
   `ibtb_target_o[]` 26→28/64); the 2 cycle-6 tests added **+10** (BTB 967→977/2464);
   C31 adds **+2** (BTB 977→979/2464); IBTB/RAS/bpred unchanged.
 
-### 5.2 IFU (`scr1_pipe_ifu.sv`) — 5 line points, 9 branches, 33 expr points
+### 5.2 IFU (`scr1_pipe_ifu.sv`) — current 4 line points, 5 branches, 19 expr points (historical 5/9/33)
 
-The current `171a073` 125-test run leaves **5 line / 9 branch / 33 expr** IFU points
-uncovered (same counts as the 114/118-test runs; fixed-RTL line numbers 450/471/477/555/630/
-760/908/913/927 — see the §5 intro mapping); the directed tests exercise no wait-state,
-IMEM-error, WFI or debug-pbuf path (note: `bpu_irq_wfi` exercises WFI at core/UVM level,
-not the IFU discard/IMEM-error paths). IFU toggle is **74.96%** (1928/2572) on the current
-run; historical: 74.73% (118-test), 74.51% (48-BPU set) → 74.67% at 53 BPU → 74.71% at
-55 BPU (unchanged at 58 BPU; 1920/2570). `imem_resp_discard_cnt[]` stays 0/6,
-`hdu2ifu_pbuf_*` and `pipe2ifu_stop_fetch_i` stay untoggled.
+**Current (`71a681a`, 139 tests):** **4 line / 5 branch / 19 expr** IFU points remain
+uncovered: lines **450** (else `discard_req=1`), **471** (`SCR1_IFU_INSTR_NONE` case),
+**913/927** (debug pbuf); branches **450 else, 471 case, 555 default, 913 if, 927 if**;
+expr **393/450/656/657** (discard), **732/776** (`q_full`, 7 terms), **748**
+(`ok && discard`), **769 ×3** (`discard_cnt`), **1053/1243/1301** (BPU steering corners).
+COVLINE closed line 477 (error branch), branches 477/630/760/908 and 14 expr outcomes
+(437/489/611/613/630/655/657/659/748/904/908/909). IFU toggle is **80.75%** (2077/2572),
+up from 74.96% (1928/2572); remaining 495 bits are debug/HDU pbuf, discard/`q_full`
+(need IMEM wait states; the standard coverage run uses `IMEM_PATTERN=FFFFFFFF`), and
+unattainable high PC/address bits.
+
+**Historical (`171a073`, 125 tests)** left **5 line / 9 branch / 33 expr** IFU points
+uncovered (fixed-RTL line numbers 450/471/477/555/630/760/908/913/927); IFU toggle was
+**74.96%** (1928/2572); historical: 74.73% (118-test), 74.51% (48-BPU set) → 74.67% at
+53 BPU → 74.71% at 55 BPU (unchanged at 58 BPU; 1920/2570). `imem_resp_discard_cnt[]`
+stays 0/6, `hdu2ifu_pbuf_*` and `pipe2ifu_stop_fetch_i` stay untoggled.
 
 | Point | Reason / classification |
 |---|---|
@@ -429,18 +561,28 @@ run; historical: 74.73% (118-test), 74.51% (48-BPU set) → 74.67% at 53 BPU →
 into the coverage model and contributes nothing to the denominator. CFG-16
 (no-decode) is excluded by F18; it is not covered by this report.
 
-### 5.3 EXU (`scr1_pipe_exu.sv`) — 8 line points, 12 branches, 51 expr points
+### 5.3 EXU (`scr1_pipe_exu.sv`) — current 1 line point, 2 branches, 25 expr points (historical 8/12/51)
 
-The current `171a073` 125-test run leaves **8 line / 12 branch / 51 expr** EXU points
-uncovered (same counts as the 114/118-test runs; fixed-RTL line numbers 597/607/612/639/640/
-644/652/653/725/803/805 — see the §5 intro mapping). The 3 C31 IRQ tests had closed
-**7 EXU expr points** (IRQ entry / `exu2csr_take_irq_o` / `csr2exu_ip_ie_i` /
-trap-vector expressions); on the current run EXU toggle is **77.25%** (2560/3314), up
-+14 toggle points from the 118-test run (76.83%, 2546/3314); debug/TDU/WFI signals remain
-untoggled (WFI is exercised by `bpu_irq_wfi` but not the EXU halt/run toggles in this
-coverage build's path, see §5.3 table). The table below keeps the pre-fix line numbers
-(historical). All remaining EXU misses are non-predictor features that the BPU/ISA/IRQ
-set does not exercise; the predictor train/mispredict/redirect paths
+**Current (`71a681a`, 139 tests):** **1 line / 2 branch / 25 expr** EXU points remain
+uncovered: line **803** (`dbg_run_start_npbuf`); branches **597** (`hdu2exu_dbg_halt2run_i`)
+and **803**; expr are debug/HDU-only (380/391/597/683/690/770/826/842/1099/1199/1250 —
+`hdu2exu_*`, `dbg_run_start_npbuf`, `no_commit`, `pc_advmt_dsbl`), WFI corners (683/826/842)
+and TDU trigger corners. COVLINE closed lines **607/612/639/652/653/725/805**, 9 branches
+(607/612/639/640×2/644/652/653/725/805) and 26 expr outcomes (incl. `csr2exu_rw_exc_i`,
+`exu2hdu_ibrkpt_hw_o`, `tdu2exu_ibrkpt_exc_req_i`, `instr_fault_rvi_hi`, WFI halt/run
+paths). EXU toggle is **83.04%** (2752/3314), up from 77.25% (2560/3314); remaining 562
+bits are debug/HDU (`hdu2exu_dbg_new_pc_i` 64), TDU/WFI, `ialu_addr_op1` high bits,
+`lsu_exc_code`, `dmem2exu_resp_i`, `init_pc_v`, `rst_n`.
+
+**Historical (`171a073`, 125 tests)** left **8 line / 12 branch / 51 expr** EXU points
+uncovered (fixed-RTL line numbers 597/607/612/639/640/644/652/653/725/803/805); EXU toggle
+was **77.25%** (2560/3314), up +14 toggle points from the 118-test run (76.83%,
+2546/3314). The 3 C31 IRQ tests had closed **7 EXU expr points** (IRQ entry /
+`exu2csr_take_irq_o` / `csr2exu_ip_ie_i` / trap-vector expressions). The table below keeps
+the pre-fix line numbers and describes the historical 125-test state (historical
+analysis); COVLINE closed most TDU/CSR/error/WFI points listed there (see current
+paragraph above). All remaining EXU misses are non-predictor features
+that the BPU/ISA/IRQ set does not exercise; the predictor train/mispredict/redirect paths
 (`bp_mispredict`, `bp_recover_seq`, `bp_mispred_*`) are covered (they are exercised
 by the BPU tests and appear hit in the branch/expr data).
 
@@ -462,38 +604,44 @@ core reset via the TB only for the core, not the per-block signal `rst_n` in thi
 coverage model — the reset behavior itself is verified functionally and formally
 FV-012). `ras_flush_i` is tied to `1'b0` in the IFU instance (fixed-RTL line 1313) and
 never toggles. The new `btb_flush_i` (D-02 fix) is driven by `exu2ifu_fencei_i` and is
-fully toggled by the SMC tests. These reset/tied points are unchanged in the historical 114-test and 118-test
-runs and in the current 125-test run.
+fully toggled by the SMC tests. These reset/tied points are unchanged in the historical
+114/118/125-test runs and in the current 139-test run (the 627 structurally unreachable
+BPU toggle bits include `ras_flush_i` 2 and `rst_n` 1 per block).
 
 ## 6. Conclusion for M6 and remaining work
 
-1. **Coverage flow is reproducible** (`run_codecov.sh`), and the current **125-test run**
-   (69 BPU + 56 ISA) completed on the **`171a073`** tree (integrated C31F + WTESTS, RTL
-   unchanged == `bpd@7781aa6`; log `/tmp/int3_logs/codecov.log`, artifacts
-   `/tmp/int3_codecov/work/`): **125/125 L2 PASS**, exit 0, 125 per-test DBs merged,
-   Verilator 5.055 line/branch/expr/toggle instrumentation, lcov/annotated sources and
-   per-file/uncovered reports written. The committed wrapper was not modified (new
-   `scr1_ahb_wrapper_cov.c` is used). RTL totals are 65.65%/59.04%/68.14%/55.21%
-   (line/branch/expr/toggle); BPU+IFU+EXU scope 93.39%/91.99%/87.12%/65.96%; BPU
-   95.45/95.24/92.86/51.98, IFU 94.57/93.79/90.35/74.96, EXU 91.21/88.00/82.11/77.25.
-   Delta vs the historical 118-test fixed-RTL run: RTL +2.39/+2.49/+0.70/+1.74 pp,
-   scope toggle +0.97 pp (BPU toggle +1.82, IFU +0.23, EXU +0.42). Historical runs:
-   118-test fixed-RTL (62 BPU + 56 ISA, `f9eeb05`: RTL 63.26/56.55/67.44/53.47, scope
-   64.99 toggle; `/tmp/fixint_logs/codecov.log`) and 114-test C31-baseline (58 BPU + 56 ISA,
-   `6382ef0` = `89154fe` + `c31.patch`) — both PASS; C31 added +23 line/+28 branch/+25
-   expr/+283 toggle in RTL.
-2. **§5.3 targets are not fully met** with the current tests:
+1. **Coverage flow is reproducible** (`run_codecov.sh`), and the current **139-test run**
+   (83 BPU + 56 ISA) completed on the **`71a681a`** tree (COVLINE + COVTOG + TB-only
+   memory-model fix integrated, RTL unchanged == `bpd@7781aa6`; log
+   `/tmp/int4_logs/codecov.log`, artifacts `/tmp/int4_codecov/work/`): **139/139 L2 PASS**,
+   exit 0, 139 per-test DBs merged, Verilator 5.055 line/branch/expr/toggle
+   instrumentation, lcov/annotated sources and per-file/uncovered reports written. The
+   committed wrapper was not modified (new `scr1_ahb_wrapper_cov.c` is used). RTL totals
+   are 69.16%/62.50%/71.04%/62.53% (line/branch/expr/toggle); BPU+IFU+EXU scope
+   96.92%/96.86%/92.97%/83.53%; BPU 95.45/95.24/92.86/85.54, IFU 95.65/96.55/94.44/80.75,
+   EXU 98.90/98.00/91.23/83.04. Delta vs the 125-test `171a073` run: RTL
+   +3.51/+3.46/+2.90/+7.32 pp, scope toggle +17.57 pp (BPU toggle +33.56, IFU +5.79, EXU
+   +5.79). Historical runs: 125-test `171a073` (69 BPU + 56 ISA: RTL 65.65/59.04/68.14/55.21,
+   scope toggle 65.96; `/tmp/int3_logs/codecov.log`), 118-test fixed-RTL
+   (`f9eeb05`: RTL 63.26/56.55/67.44/53.47, scope toggle 64.99;
+   `/tmp/fixint_logs/codecov.log`) and 114-test C31-baseline (58 BPU + 56 ISA, `6382ef0` =
+   `89154fe` + `c31.patch`) — all PASS; C31 added +23 line/+28 branch/+25 expr/+283
+   toggle in RTL, C31F/WTESTS added +41 line/+49 branch/+18 expr/+583 toggle, COVLINE+COVTOG
+   added +60 line/+68 branch/+74 expr/+2464 toggle.
+2. **§5.3 targets are still not met** with the current tests:
    * BPU predictor blocks: after unreachable waivers (RAS simultaneous pop+push 2
      lines/2 branches/1 expr; bpred constant-parameter expr 3), line/branch/expr are
-     100%; **toggle is 51.98%** (storage arrays, wide buses, tied `ras_flush_i`,
-     `rst_n`, gshare-out signals) and does not meet 90%.
-   * IFU: 94.57% line / 93.79% branch / 90.35% expr / **74.96%** toggle. Remaining
-     points are: dead/unreachable (`SCR1_IFU_INSTR_NONE` case and `q_wr_size` default),
-     IMEM error paths unreachable in the TB, discard paths needing a wait-state
-     pattern, WFI stop-fetch, debug pbuf.
-   * EXU: 91.21% line / 88.00% branch / **82.11%** expr / **77.25%** toggle — TDU
-     trigger, debug, WFI, illegal CSR and IMEM error paths not exercised (IRQ entry
-     covered by C31).
+     100%; **toggle is 85.54%** (3709/4336). The remaining 627 bits are structurally
+     unreachable in this configuration/TB (COVTOG §5: bpred 39, BHT 1, BTB 131, IBTB 193,
+     RAS 263 — bit 0/upper address bits, tied `ras_flush_i`, `rst_n`, no IBTB
+     invalidation, gshare out), so 90% is not reachable without justified exclusions.
+   * IFU: 95.65% line / 96.55% branch / 94.44% expr / **80.75%** toggle. Remaining
+     points: dead/unreachable (`SCR1_IFU_INSTR_NONE` case and `q_wr_size` default),
+     debug pbuf, discard/`q_full` needing IMEM wait states (the standard run uses
+     `IMEM_PATTERN=FFFFFFFF`), BPU steering corners.
+   * EXU: 98.90% line / 98.00% branch / **91.23%** expr / **83.04%** toggle — debug/HDU,
+     WFI corners and TDU trigger corners remain (COVLINE closed the main TDU/CSR/error/WFI
+     paths).
    * **FSM coverage not measured** (`--coverage-fsm` internal error; see §3) and
      **MC/DC not available** in Verilator 5.055. Per owner decision these are
      **deferred until a tool supporting FSM and MC/DC arrives — not waived**.
@@ -503,27 +651,31 @@ runs and in the current 125-test run.
    * **The current numbers are provisional Verilator 5.055 measurements**; the agreed
      interim tool is **xsim 2023.2** (`xelab --cc_type sbct` + `xcrg`, statement/
      branch/condition/toggle only); **xsim flow implemented and run 2026-12-25** on baseline
-     `171a073` (`proposals/XSIM_COV.md`: default **87/87**, 701 s; SCOPE 94.36/91.86/94.67/6.99%;
-     FSM/MC-DC not measured; historical 77/77, `-a` 78/78, SCOPE 94.36/91.86/93.33/6.35%).
+     `71a681a` (`proposals/XSIM_COV.md`: default **101/101**, 890 s; SCOPE
+     96.87/96.90/96.00/32.16%; FSM/MC-DC not measured; historical 87/87, 701 s, SCOPE
+     94.36/91.86/94.67/6.99%, and 77/77, `-a` 78/78, SCOPE 94.36/91.86/93.33/6.35%).
 3. **To close M6 code coverage** (recommended, in order):
    * interim **xsim 2023.2** code-coverage flow (`xelab --cc_type sbct` + `xcrg`) is
-     implemented and was run 2026-12-25 on the current 69-test/87-run core suite (default
-     **87/87**, 701 s; SCOPE 94.36/91.86/94.67/6.99%; `proposals/XSIM_COV.md`); keep FSM/MC-DC
-     explicitly deferred until a supporting tool is available (not a waiver);
+     implemented and was run 2026-12-25 on the current 83-test/101-run core suite (default
+     **101/101**, 890 s; SCOPE 96.87/96.90/96.00/32.16%; `proposals/XSIM_COV.md`); keep
+     FSM/MC-DC explicitly deferred until a supporting tool is available (not a waiver);
    * add a wait-state coverage run (`IMEM_PATTERN`/`DMEM_PATTERN` sweep, e.g.
-     `55555555`/`7FFFFFFF`) to cover the IFU discard path;
-   * add/execute tests for WFI sleep/wake (current `bpu_irq_wfi` covers WFI with an
-     already-pending locally-enabled IRQ; the sleep/timer-wake path, debug
-     program-buffer fetch, TDU triggers and illegal CSR access remain uncovered); add an
-     IMEM error-injection hook to the L2 TB for `imem_resp_er` (currently impossible:
-     `imem_hresp` always OKAY);
+     `55555555`/`7FFFFFFF`) to cover the IFU discard/`q_full` paths; COVLINE's
+     `IMEM_PATTERN=FFFFFFF0` experiment closed part of the discard points but is not in
+     the official standard run;
+   * the TDU trigger / illegal CSR / WFI halt / IMEM-DMEM error injection tests are now
+     integrated (`bpu_tdu_trigger`, `bpu_tdu_dtrigger`, `bpu_illegal_csr`, `bpu_wfi_halt`,
+     `bpu_imem_err`, `bpu_dmem_err`; error injection default off, auto-enabled in
+     `run_l2.sh` for the two error tests); debug program-buffer fetch and debug-mode/icount
+     entries remain out of reach from M-mode without a DM/JTAG driver;
    * prepare a **separate, revised and minimized waiver/exclusion list** with
      justification for unreachable points (RAS pop+push in IFU, `SCR1_IFU_INSTR_NONE`/
      `q_wr_size` default, constant-parameter bpred expr) and toggle exclusions for
-     storage arrays/tied/config nets, per plan §5.3/§5.5; the **136 proposed / 117
-     remaining waivers are not approved** and must be reviewed/reduced by the owner
-     (W-35/W-37 covered and removed from proposed; N-3 candidate 137/116/85.94% optional,
-     not approved; T-2 config-scoped plan; W-33 keep corrected);
+     storage arrays/tied/config nets (incl. the 627 structurally unreachable BPU toggle
+     bits), per plan §5.3/§5.5; the **136 proposed / 117 remaining waivers are not
+     approved** and must be reviewed/reduced by the owner (W-35/W-37 covered and removed
+     from proposed; N-3 candidate 137/116/85.94% optional, not approved; T-2 config-scoped
+     plan; W-33 keep corrected);
    * for FSM and as a cross-check, run xsim code coverage (`xelab --cc_type sbct` +
      xcrg) on the core UVM suite; do not treat Verilator `--coverage-fsm` (broken
      `scr1_memory_tb_ahb.sv:55` 4-state `1'bx` internal error) as closure.

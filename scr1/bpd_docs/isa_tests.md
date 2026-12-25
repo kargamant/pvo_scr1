@@ -4,8 +4,8 @@
 |---|---|
 | **Scope** | 56 self-checking RISC-V ISA pretests (`rv32ui` / `rv32mi` / `rv32um` / `rv32uc`) |
 | **Plan refs** | §4.3 T-C26, §12.1 M3; BPU-F-019/024 (L2 architectural equivalence) |
-| **Result** | **56/56 PASS, 0 mismatches, 0 failed memory compares** on the **baseline `171a073`** (clean run 2026-12-25: **14 592 instructions, 68 trap records, 56/56 memory images**; same 56 ISA tests and identical counts as before; log `/tmp/int3_logs/isa.log`; BPU L2 on the same tree **69/69**, imem **414/414**, dmem **414/414**, core UVM **87/87**). Historical: fixed-RTL `f9eeb05` (2026-12-24, log `/tmp/fixint_logs/isa.log`): 56/56, BPU L2 62/62, imem/dmem 372/372; C31-baseline 58-test/72-run re-run (2026-12-20, data commit `6382ef0`, log `/tmp/c31int_isa_run.log`): 56/56, 31 s, 14 592 instr, 68 trap, 56/56 memory; 48-test set — 48/48 (`0e6c52c`/`914889b`); 53-test set — 53/53 (`2a91266`; M6/C29 re-run `0d7c20a`); 58-test set — 58/58 (including the 3 C31 IRQ tests `bpu_irq_soft/ext/timer`; cycle 6 — 55/55 on data commit `e08ca8d`) |
-| **Verified build** | Current: baseline `171a073` (fixed RTL unchanged == `bpd@7781aa6`; integrated C31F: 4 ISS/TB files with `mtime`/IPIC-16 model + 5 tests; WTESTS: T-1/T-3 + `run_cov.sh`), clean run 2026-12-25. Historical: fixed RTL `f9eeb05` (`bpd` `7c15546`/`7781aa6`, merge `b91cee9`), clean run 2026-12-24; ISS/scripts committed in `02f6327`; ISA 56/56 and BPU 41/41 verified at `484eee4`; C31-baseline re-run 2026-12-20 (`89154fe` + `c31.patch`: ISS IRQ model + 3 tests; RTL baseline unchanged) |
+| **Result** | **56/56 PASS, 0 mismatches, 0 failed memory compares** on the **baseline `71a681a`** (clean run 2026-12-25: **14 592 instructions, 68 trap records, 56/56 memory images**; same 56 ISA tests and identical counts as before; log `/tmp/int4_logs/isa.log`; BPU L2 on the same tree **83/83**, imem **498/498**, dmem **498/498**, core UVM **101/101**). Historical: `171a073` (2026-12-25, log `/tmp/int3_logs/isa.log`): 56/56, BPU L2 69/69, imem/dmem 414/414, core 87/87; fixed-RTL `f9eeb05` (2026-12-24, log `/tmp/fixint_logs/isa.log`): 56/56, BPU L2 62/62, imem/dmem 372/372; C31-baseline 58-test/72-run re-run (2026-12-20, data commit `6382ef0`, log `/tmp/c31int_isa_run.log`): 56/56, 31 s, 14 592 instr, 68 trap, 56/56 memory; 48-test set — 48/48 (`0e6c52c`/`914889b`); 53-test set — 53/53 (`2a91266`; M6/C29 re-run `0d7c20a`); 58-test set — 58/58 (including the 3 C31 IRQ tests `bpu_irq_soft/ext/timer`; cycle 6 — 55/55 on data commit `e08ca8d`) |
+| **Verified build** | Current: baseline `71a681a` (fixed RTL unchanged == `bpd@7781aa6`; integrated COVLINE + COVTOG: 14 new tests + TB-only memory-model fix `scr1_memory_tb_ahb.sv`), clean run 2026-12-25 on build `872b1f1` (RTL/TB identical; `71a681a` adds docs only). Historical: `171a073` (C31F + WTESTS), clean run 2026-12-25; fixed RTL `f9eeb05` (`bpd` `7c15546`/`7781aa6`, merge `b91cee9`), clean run 2026-12-24; ISS/scripts committed in `02f6327`; ISA 56/56 and BPU 41/41 verified at `484eee4`; C31-baseline re-run 2026-12-20 (`89154fe` + `c31.patch`: ISS IRQ model + 3 tests; RTL baseline unchanged) |
 | **Toolchain** | `riscv-none-elf-gcc` 15.2.0 (xpack), riscv-tests at `5f8a4918c6482e65c67a2b7decd5c2af3e3fe0e5` |
 
 ## 1. What was added
@@ -58,8 +58,10 @@ Defaults and environment:
   `$BUILD/iss_main` and recompiles it if the ISS sources are newer.
 - Evidence binding (same as `run_l2.sh`): the build commit in `$BUILD/verification_commit.txt` must equal the
   worktree HEAD. `ALLOW_COMMIT_MISMATCH=1` bypasses it for docs-only commits; the historical final run used a fresh
-  `build_l2.sh` build at `63d875c`; the current clean run uses a fresh build at `171a073`
-  (`/tmp/int3_l2`, log `/tmp/int3_logs/isa.log`, no override needed); the historical fixed-RTL
+  `build_l2.sh` build at `63d875c`; the current clean run uses a fresh build at `872b1f1`
+  (RTL/TB identical to `71a681a`, which adds docs only; `/tmp/int4_l2b`, log `/tmp/int4_logs/isa.log`,
+  no override needed); the historical `171a073` clean run used a fresh build at `171a073`
+  (`/tmp/int3_l2`, log `/tmp/int3_logs/isa.log`); the historical fixed-RTL
   clean run used a fresh build at `f9eeb05` (log `/tmp/fixint_logs/isa.log`). The verification
   edits themselves were initially uncommitted working-tree changes (no commits were made in that task).
 
@@ -131,12 +133,13 @@ stores are immediately visible to the ISS fetch, so the self-modifying `fence_i`
   compare, so handler-side checks (`mcause`, `mepc`, `mtval`) and the trap-vector path are also compared instruction
   by instruction.
 
-## 5. Results (final run, build commit `63d875c`; revalidated on baseline `171a073`)
+## 5. Results (final run, build commit `63d875c`; revalidated on baseline `71a681a`)
 
 Command: `./scr1/sim/bpu_l2/run_isa.sh` — **56 passed, 0 failed**, 14,592 instructions compared, 0 mismatches,
-56/56 memory images identical (262,144 words each). **Revalidated clean on baseline `171a073`**
-(2026-12-25, `/tmp/int3_l2` build, log `/tmp/int3_logs/isa.log`): **56/56 PASS, 14,592 instructions, 68 trap
-records, 56/56 memory images — identical totals.** Historical: fixed-RTL `f9eeb05` revalidation (2026-12-24,
+56/56 memory images identical (262,144 words each). **Revalidated clean on baseline `71a681a`**
+(2026-12-25, `/tmp/int4_l2b` build, log `/tmp/int4_logs/isa.log`): **56/56 PASS, 14,592 instructions, 68 trap
+records, 56/56 memory images — identical totals.** Historical: `171a073` revalidation (2026-12-25,
+log `/tmp/int3_logs/isa.log`) and fixed-RTL `f9eeb05` revalidation (2026-12-24,
 log `/tmp/fixint_logs/isa.log`) gave the same totals. Per-test numbers in the tables below are from the
 original `63d875c` run and are unchanged by the revalidations. Totals by trap activity: `ma_addr` 10 trap records
 (9 misaligned load/store traps + final pass `ecall`); `illegal`, `sbreak`, `shamt` 2 each (exception + final pass
@@ -220,16 +223,21 @@ original `63d875c` run and are unchanged by the revalidations. Totals by trap ac
 
 ### BPU L2 regression
 
-Current baseline (`171a073`, 69 BPU tests): `./scr1/sim/bpu_l2/run_l2.sh` — **69/69 PASS**
-(full-trap + 1 MiB memory; log `/tmp/int3_logs/l2_full.log`), including the 7 new tests
-(5 C31F `bpu_irq_vectored/timer_mtime/ipic/wfi/reset_pending` + `bpu_smc_ibtb_other` +
-`bpu_ras_early_trained`); I-side wait sweep **414/414** (6 patterns × 69) and D-side sweep
-**414/414** (logs `/tmp/int3_logs/sweep_imem_clean.log`, `sweep_dmem.log`). Historical fixed-RTL
-`f9eeb05` (62 BPU tests): 62/62, imem/dmem 372/372; C31-baseline 58/58 (imem 345/348 then because
-D-01 was open); original run **41 passed, 0 failed**; 48-test set 48/48, 53-test set 53/53. No BPU
-test or expectation was changed. Note: the first imem-sweep log `/tmp/int3_logs/sweep_imem.log` is
-a bad-run artifact (wrong nested 6×6 command + concurrent workdir race); the canonical clean rerun
-is `sweep_imem_clean.log` (**414/414**, `IMEM_RC=0`).
+Current baseline (`71a681a`, 83 BPU tests): `./scr1/sim/bpu_l2/run_l2.sh` — **83/83 PASS**
+(full-trap + 1 MiB memory; log `/tmp/int4_logs/l2_full.log`), including the 14 new tests
+(6 COVLINE `bpu_tdu_trigger`, `bpu_tdu_dtrigger`, `bpu_illegal_csr`, `bpu_wfi_halt`,
+`bpu_imem_err`, `bpu_dmem_err` + 8 COVTOG `bpu_btb_toggle`, `bpu_ibtb_toggle`,
+`bpu_addr_toggle`, `bpu_ras_toggle`, `bpu_data_toggle`, `bpu_straddle_toggle`,
+`bpu_mret_toggle`, `bpu_trap_csr`); I-side wait sweep **498/498** (6 patterns × 83) and
+D-side sweep **498/498** (logs `/tmp/int4_logs/sweep_imem.log`,
+`/tmp/int4_logs/sweep_dmem.log`). Historical `171a073` (69 BPU tests): 69/69, imem/dmem
+414/414; fixed-RTL `f9eeb05` (62 BPU tests): 62/62, imem/dmem 372/372; C31-baseline 58/58
+(imem 345/348 then because D-01 was open); original run **41 passed, 0 failed**; 48-test
+set 48/48, 53-test set 53/53. No BPU test or expectation was changed. Note: the first
+imem-sweep log `/tmp/int3_logs/sweep_imem.log` is a bad-run artifact (wrong nested 6×6
+command + concurrent workdir race); the canonical `171a073` clean rerun is
+`sweep_imem_clean.log` (**414/414**, `IMEM_RC=0`). On the current baseline the canonical
+sweep logs are `/tmp/int4_logs/sweep_imem.log` and `sweep_dmem.log` (**498/498** each).
 
 ## 6. Negative controls ("teeth") executed on the final logs
 
@@ -282,8 +290,14 @@ These are properties of the standard 56-test set under this RV32IMC configuratio
   future tests writing MMIO would require excluding those addresses from memory compare.
 - **Wait-state sweep**: the ISA run used `imem_pattern=dmem_pattern=FFFFFFFF`. A wait-state sweep of the ISA set
   was not performed: the existing `run_l2_sweep.sh` calls `run_l2.sh` in envelope mode, so sweeping the ISA tests
-  would need a full-trap-aware sweep wrapper. (The BPU set was swept 6×6 on the current baseline: imem 414/414,
-  dmem 414/414; C31F reports its 5 new tests passed a 6×6 sweep in isolation.)
+  would need a full-trap-aware sweep wrapper. (The BPU set was swept 6×6 on the current baseline: imem 498/498,
+  dmem 498/498; `171a073` 414/414 each; C31F reported its 5 new tests passed a 6×6 sweep in isolation.)
+- **New BPU directed tests (outside the 56 ISA pretests):** COVLINE adds
+  `bpu_illegal_csr`, `bpu_tdu_trigger`, `bpu_tdu_dtrigger`, `bpu_wfi_halt`, `bpu_imem_err`,
+  `bpu_dmem_err`, and COVTOG adds 8 toggle tests; they exercise some of the classes listed
+  above (illegal CSR access, TDU triggers, WFI halt/wake, access faults) at the BPU-test
+  level, but they are not part of this 56-test ISA pretest set and do not change its
+  exclusions.
 - **UVM core scoreboard** still uses the legacy ISS mode/envelope logic (out of this task's edit scope:
   `scr1/tb/uvm/**`); its ISS is source-compatible and unchanged in behaviour unless it calls
   `rv32_set_full_traps`.
@@ -291,8 +305,8 @@ These are properties of the standard 56-test set under this RV32IMC configuratio
 ## 8. Remaining work
 
 1. Lead/owner to review and commit the verification changes above (historical: not committed at the time of
-   the original task; the fixed-RTL verification collateral is committed in `f9eeb05`, and C31F/WTESTS
-   are integrated in `171a073`).
+   the original task; the fixed-RTL verification collateral is committed in `f9eeb05`, C31F/WTESTS in
+   `171a073`, and COVLINE/COVTOG + TB-only memory-model fix in `71a681a`).
 2. Optional: extend the standard set or add directed tests for CSR illegal/privilege accesses (`csrrw cycle`,
    `sstatus` from U, `medeleg`/unimplemented CSRs), RVC-disabled misaligned fetch, and `mcycle`/`minstret` writes to
    close the coverage gaps listed in §7.

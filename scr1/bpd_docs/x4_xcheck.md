@@ -9,7 +9,35 @@
 internal X benign). RTL `scr1/src/**`, общие доки, `tb_top.sv`, `run_cov.sh` и
 существующие тесты не изменялись; новые файлы — только в зоне x4-задачи (см. §8).
 
-> **Baseline `171a073` (current, 2026-12-25; INT3):** baseline is fixed RTL unchanged
+> **Baseline `71a681a` (current, 2026-12-25; INT4 — COVLINE + COVTOG integrated;
+> [`proposals/INT4.md`](proposals/INT4.md)):** baseline
+> is fixed RTL unchanged == `bpd@7781aa6`, with integrated COVLINE + COVTOG collateral
+> (**83 BPU tests**, 101 core runs, 71 plain + 30 special; 14 new tests). Full re-run:
+> `./scr1/sim/run_x4.sh all --build --jobs 4 --out-base /tmp/x4_int4`: **L1 130/0**
+> (`BPU_X_LEAF_SUMMARY checks=130 fail=0`, `BPU_SVA_SUMMARY L1 failures=0`); **core
+> 90/90 PASS** = **74 plain + 16 special** (82 unique non-stress tests from 83;
+> `bpu_stress` excluded; 8 COVTOG, `bpu_wfi_halt` and `bpu_trap_csr` are plain; 5 new
+> trap/error specials — `bpu_tdu_trigger`, `bpu_tdu_dtrigger`, `bpu_illegal_csr`
+> (`SB_FULL_TRAPS`) and `bpu_imem_err`, `bpu_dmem_err` (`SB_FULL_TRAPS` + env/plusargs
+> `9000..9004`) — run special-only), `X4_MONITOR xfail=0` in all 90, `inject=1` (90/90),
+> `BPU_SVA_SUMMARY CORE failures=0` (90/90), 0 mismatches; `X4 RESULT CORE: pass=90
+> fail=0`. Totals: **127 142** instructions, **820** trap-tail records, **153 764**
+> cycles, **1 529 805** X-checks, **153 968** injection cycles (BHT 131 132 / BTB 126 917 /
+> IBTB 144 884 / RAS 145 354), gated-benign X BTB 116 946 / IBTB 142 722 / BTF 0.
+> Logs `/tmp/x4_int4/summary.txt`, `/tmp/x4_int4/logs/`, plan `/tmp/x4_int4/tests.list`;
+> build stamp `872b1f1` (RTL/TB identical to `71a681a`; `71a681a` adds docs only). The
+> previous 76/76 (`171a073`, 69 tests), 69/69 (`f9eeb05`) and 64/64 (C31-baseline) are
+> **historical**. The X4 default list still does **not** include the mid/late specials
+> (`bpu_irq_reset_pending_mid/late`, `bpu_ras_early_trained_mid`), which are only in the
+> core UVM `run_cov.sh`/`run_xsim_codecov.sh` sets; therefore 90, not 93 — a default-list
+> limitation, not a FAIL. Scope: this document covers C29/CFG-14/TP-057 (simulation
+> 4-state X); B10/TP-064 are integrated/closed elsewhere, and the C31 follow-up, RAS flush
+> on `fence.i`, and formal (4-state/unbounded) are **not covered here** — see
+> [`verification_report.md`](verification_report.md) and
+> [`proposals/FIXINT.md`](proposals/FIXINT.md). Основной текст ниже (69/64 прогона) —
+> historical; текущие числа — в этом блоке и в §3.2/§5.
+
+> **Historical — baseline `171a073` (2026-12-25; INT3, 69-test set):** baseline is fixed RTL unchanged
 > == `bpd@7781aa6` with integrated C31F + WTESTS verification collateral (**69 BPU
 > tests**, 87 core runs, 62 plain + 25 special). Full re-run:
 > `./scr1/sim/run_x4.sh all --build --jobs 4 --out-base /tmp/x4_int3`: **L1 130/0**
@@ -72,29 +100,35 @@ internal X benign). RTL `scr1/src/**`, общие доки, `tb_top.sv`, `run_co
 X-монитора с машинным гейтом по всему набору и отчёта; `CFG-14` числился «Not run»
 в [`config_matrix.md`](config_matrix.md), а T-C29 — «Open».
 
-**Current-set note (baseline `171a073`, 2026-12-25):** the X-sweep is re-executed on the
-**current 69-test BPU set**: **76 core runs = 65 plain + 11 special**, **68 unique
-non-stress hex** + L1 X-bench; **76/76 PASS**, `X4 RESULT CORE: pass=76 fail=0`,
-`X4 RESULT L1 PASS`. The 11 special runs = 8 special-plusarg runs (7 non-special repeats
-of a plain-set test + `bpu_overlap_rvi_imemwait0` with `IMEM_STALL=00000000`) + the 3
+**Current-set note (baseline `71a681a`, 2026-12-25):** the X-sweep is re-executed on the
+**current 83-test BPU set**: **90 core runs = 74 plain + 16 special**, **82 unique
+non-stress hex** + L1 X-bench; **90/90 PASS**, `X4 RESULT CORE: pass=90 fail=0`,
+`X4 RESULT L1 PASS`. The 16 special runs = 8 special-plusarg runs (7 non-special repeats
+of a plain-set test + `bpu_overlap_rvi_imemwait0` with `IMEM_STALL=00000000`) + 3
 special-only misaligned tests (`bpu_trap_misalign_t2/other`,
-`bpu_trap_store_misalign`, run once each with `SB_ALLOW_DUT_TRAP`). `bpu_stress` remains
-excluded (500 us core UVM timeout; passes in L2 and with `run_cov.sh -a`/
-`TEST_TIMEOUT_NS=4000000`). The 7 new tests (5 C31F + T-1 + T-3) are in the plain set.
+`bpu_trap_store_misalign`, `SB_ALLOW_DUT_TRAP`) + 5 new special-only trap/error tests
+(`bpu_tdu_trigger`, `bpu_tdu_dtrigger`, `bpu_illegal_csr` with `SB_FULL_TRAPS`;
+`bpu_imem_err`, `bpu_dmem_err` with `SB_FULL_TRAPS` + env/plusargs `9000..9004`).
+`bpu_stress` remains excluded (500 us core UVM timeout; passes in L2 and with
+`run_cov.sh -a`/`TEST_TIMEOUT_NS=4000000`). The 14 new tests: 8 COVTOG, `bpu_wfi_halt`
+and `bpu_trap_csr` are plain; 5 are special-only (above).
 
-**Historical fixed-RTL set note (`f9eeb05`, 2026-12-24):** **69 core runs = 58 plain +
-11 special**, **61 unique non-stress hex**; **69/69 PASS**. **Historical:** the C31-baseline 58-test sweep was **64 core
+**Historical `171a073` set note (2026-12-25; INT3):** **76 core runs = 65 plain +
+11 special**, **68 unique non-stress hex**, **76/76 PASS** (69-test set; 7 new tests
+5 C31F + T-1 + T-3 in plain). The 11 special runs = 8 special-plusarg + 3 special-only
+misaligned tests (`SB_ALLOW_DUT_TRAP`). **Historical fixed-RTL set note (`f9eeb05`,
+2026-12-24):** **69 core runs = 58 plain + 11 special**, **61 unique non-stress hex**;
 runs = 54 plain + 10 special**, **57 unique non-stress hex**, **64/64 PASS** (data commit
 `6382ef0`, RTL `bpd@8b25359`); the 53-test sweep (**59 runs = 49 plain + 10 special,
 52/53 hex**, build `20dada3`/`0d7c20a`, `/tmp/x4_m6c`) and the 48-test sweep
 (54 runs = 44 plain + 10 special, 47/48 hex, build `5312897`) are historical. The 2 I-side
-wait specials are part of the current coverage default (87-run set), and the 76-run
-X-sweep includes `bpu_overlap_rvi_imemwait0`.
+wait specials are part of the current coverage default (101-run set), and the 90-run
+X-sweep includes `bpu_overlap_rvi_imemwait0` (historical 87-run default / 76-run sweep).
 
 **D-01/OI-11 note (fixed in `bpd` `7c15546`, merged `b91cee9`):** the X-sweep runs on the
 default I-side plus the special `bpu_overlap_rvi_imemwait0`; D-01 is fixed on the current
-baseline, where the full I-side wait sweep is **414/414** (6 patterns × 69) and the X-sweep
-is **76/76**.
+baseline, where the full I-side wait sweep is **498/498** (6 patterns × 83) and the X-sweep
+is **90/90** (historical `171a073`: 414/414 and 76/76; `f9eeb05`: 372/372 and 69/69).
 **Historically** the 64/64 C31-baseline sweep did not cover D-01/OI-11 (safe-class BTB
 steer при `entered_high=1` под I-side wait): `bpu_overlap_rvi` passed the X-sweep but
 failed 3/6 I-side wait patterns (imem **345/348**). The cycle-6 tests
@@ -107,10 +141,10 @@ flush on `fence.i`, and formal 4-state/unbounded proofs are **not covered here**
 4-state xsim, «directed set in 4-state mode» + X monitor. Отдельной сборки CFG-14 не
 требует: это та же all-on сборка (параметры CFG-01), запущенная на 4-state xsim с
 X-монитором. В текущем re-run используется all-on default build (BHT 1024/10, BTB 256/8,
-IBTB 64/6, RAS 4, Q4, RVC on) и **76-прогонный набор** (65 обычных + 11 специальных; 68 уникальных non-stress тестов из
-69); все 69 hex из `scr1/build/bpu_tests` кроме `bpu_stress` (он не укладывается в 500 us
-таймаут core UVM и исключён и в X-sweep, и в default coverage-регрессии) — 68 уникальных
-тестов; 3 mid/late specials в X4 default не входят.
+IBTB 64/6, RAS 4, Q4, RVC on) и **90-прогонный набор** (74 обычных + 16 специальных; 82 уникальных non-stress теста из
+83); все 83 hex из `scr1/build/bpu_tests` кроме `bpu_stress` (он не укладывается в 500 us
+таймаут core UVM и исключён и в X-sweep, и в default coverage-регрессии) — 82 уникальных
+теста; 3 mid/late specials в X4 default не входят.
 
 ## 2. Методика X-инъекции и X-монитора
 
@@ -253,34 +287,48 @@ A031[tag_miss=12]`. Итого: 130 явных X-проверок, 0 ошибо�
 X-update не изменили valid-состояние; валидные чтения/предсказания совпали с эталоном;
 mid-run reset с X на всех входах очистил состояние.
 
-### 3.2 Core: 69-прогонный all-on sweep с `+X_INJECT` и X-монитором
+### 3.2 Core: 90-прогонный all-on sweep с `+X_INJECT` и X-монитором
 
-**Current — baseline `171a073` (2026-12-25):** команда
-`./scr1/sim/run_x4.sh all --build --jobs 4 --out-base /tmp/x4_int3`; сборка ядра
-привязана к `171a073` (RTL unchanged == `bpd@7781aa6`), per-run `xsim.dir` snapshot +
-plusarg-гейт по `# xsim` command line; логи — `/tmp/x4_int3/logs/`, сводка —
-`/tmp/x4_int3/summary.txt`, план — `/tmp/x4_int3/tests.list`. Все 76 прогонов прошли
-plusarg-гейт.
+**Current — baseline `71a681a` (2026-12-25; INT4):** команда
+`./scr1/sim/run_x4.sh all --build --jobs 4 --out-base /tmp/x4_int4`; сборка ядра
+привязана к `872b1f1` (RTL/TB unchanged == `bpd@7781aa6`; `71a681a` adds docs only),
+per-run `xsim.dir` snapshot + plusarg-гейт по `# xsim` command line; логи —
+`/tmp/x4_int4/logs/`, сводка — `/tmp/x4_int4/summary.txt`, план —
+`/tmp/x4_int4/tests.list`. Все 90 прогонов прошли plusarg-гейт.
 
-- **76 прогонов = 65 обычных + 11 специальных**, **68 уникальных non-stress тестов** из
-  69 `scr1/build/bpu_tests` (новые 5 C31F + `bpu_smc_ibtb_other` + `bpu_ras_early_trained`
-  входят как plain): 8 special-plusarg (`bpu_ras_dmemwait`, `bpu_reset_trained_mid`,
+- **90 прогонов = 74 обычных + 16 специальных**, **82 уникальных non-stress теста** из
+  83 `scr1/build/bpu_tests`: 8 special-plusarg (`bpu_ras_dmemwait`, `bpu_reset_trained_mid`,
   `bpu_reset_steered_mid`, `bpu_reset_early`, `bpu_reset_midclean`, `bpu_late_trained`,
   `bpu_late_steered`, `bpu_overlap_rvi_imemwait0`) + 3 special-only misaligned
   (`bpu_trap_misalign_t2`, `bpu_trap_misalign_other`, `bpu_trap_store_misalign`,
-  `SB_ALLOW_DUT_TRAP`). Исключён только `bpu_stress` (500 us core-таймаут; в L2 проходит и
-  в `run_cov.sh -a` с `TEST_TIMEOUT_NS=4000000`). 3 mid/late specials
+  `SB_ALLOW_DUT_TRAP`) + 5 new special-only trap/error tests (`bpu_tdu_trigger`,
+  `bpu_tdu_dtrigger`, `bpu_illegal_csr` with `SB_FULL_TRAPS`; `bpu_imem_err`,
+  `bpu_dmem_err` with `SB_FULL_TRAPS` + env/plusargs `9000..9004`). The 8 COVTOG tests,
+  `bpu_wfi_halt` and `bpu_trap_csr` are plain. Исключён только `bpu_stress` (500 us
+  core-таймаут; в L2 проходит и в `run_cov.sh -a` с `TEST_TIMEOUT_NS=4000000`).
+  3 mid/late specials
   (`bpu_irq_reset_pending_mid/late`, `bpu_ras_early_trained_mid`) в X4 default не входят
   (они только в core UVM `run_cov.sh`/`run_xsim_codecov.sh`); это ограничение списка X4,
   не FAIL.
-- **76/76 PASS**; на всех 76: `X4_MONITOR ... xfail=0`, `inject=1`,
+- **90/90 PASS**; на всех 90: `X4_MONITOR ... xfail=0`, `inject=1`,
   `BPU_SVA_SUMMARY CORE failures=0`, `UVM_ERROR : 0`, `UVM_FATAL : 0`, `[TEST] PASS`,
   L2/ISS — 0 mismatches; L1 X-bench **130/0**.
-- Агрегат по 76 прогонам (baseline `171a073`): **120 935** сравненных инструкций (774
-  trap-tail записи), **143 328** тактов, **1 435 489** X-проверок монитора, **0** ошибок
-  X/SVA/UVM/ISS; инъекция активна **143 504** тактов: BHT 121 727, BTB 117 659,
-  IBTB 135 266, RAS 135 355; gated-benign X наблюдён на BTB 108 441 и IBTB 134 177
-  тактах, BTFN в core — 0.
+- Агрегат по 90 прогонам (baseline `71a681a`; из `/tmp/x4_int4/summary.txt`): **127 142**
+  сравненных инструкции (**820** trap-tail записей), **153 764** такта, **1 529 805**
+  X-проверок монитора, **0** ошибок X/SVA/UVM/ISS; инъекция активна **153 968** тактов:
+  BHT 131 132, BTB 126 917, IBTB 144 884, RAS 145 354; gated-benign X наблюдён на BTB
+  116 946 и IBTB 142 722 тактах, BTFN в core — 0.
+- Проверка evidence по 5 новым specials: `bpu_imem_err`/`bpu_dmem_err` — в логах
+  `MEM_ERR: IMEM/DMEM error range [00009000,00009004)`, `SB_FULL_TRAPS` в командной
+  строке xsim, 118/125 instructions compared, 0 mismatches; `bpu_tdu_trigger` 105,
+  `bpu_tdu_dtrigger` 141, `bpu_illegal_csr` 170 инструкций, 0 mismatches, xfail=0.
+
+**Historical — `171a073` 76-прогонный sweep (69-test set, 2026-12-25; INT3):** команда
+`./scr1/sim/run_x4.sh all --build --jobs 4 --out-base /tmp/x4_int3`; **76/76 PASS** =
+65 plain + 11 special (68 unique non-stress tests); агрегат: 120 935 инструкций
+(774 trap-tail), 143 328 тактов, 1 435 489 X-проверок, инъекция 143 504 тактов
+(BHT 121 727 / BTB 117 659 / IBTB 135 266 / RAS 135 355), gated BTB 108 441 /
+IBTB 134 177, BTFN 0.
 
 **Historical — fixed RTL `f9eeb05` 69-прогонный sweep (62-test set, 2026-12-24):** команда
 `./scr1/sim/run_x4.sh all --build --jobs 4 --out-base /tmp/x4_fixint`; сборка ядра
@@ -305,7 +353,7 @@ build `89154fe`; pre-fixed RTL):** `./scr1/sim/run_x4.sh all --build --jobs 4
 инструкций, 143 883 такта, 1 425 835 X-проверок, 144 029 inj-тактов). Исторические
 агрегаты 59-прогонного (`20dada3`) и 54-прогонного (`5312897`) sweep — в §7.
 
-Выборочно (baseline `171a073`; полные строки — в `/tmp/x4_int3/summary.txt`):
+Выборочно (baseline `71a681a`; полные строки — в `/tmp/x4_int4/summary.txt`; строки до `bpu_ras_early_trained` — те же значения, что в 76-прогонном `171a073` sweep):
 
 | Прогон | Инстр. | Такты | X-проверок | xfail | inj_cycles | inj BHT/BTB/IBTB/RAS | gated BTB/IBTB |
 |---|---|---|---|---|---|---|---|
@@ -346,9 +394,22 @@ build `89154fe`; pre-fixed RTL):** `./scr1/sim/run_x4.sh all --build --jobs 4
 | `bpu_irq_reset_pending` (C31F, new) | 1 150 | 1 184 | 13 248 | 0 | 1 186 | 654/655/1186/1185 | 658/1184 |
 | `bpu_smc_ibtb_other` (T-1, new) | 82 | 117 | 982 | 0 | 119 | 116/112/116/117 | 117/116 |
 | `bpu_ras_early_trained` (T-3, new) | 5 | 20 | 143 | 0 | 22 | 22/19/21/21 | 20/20 |
+| `bpu_tdu_trigger` (COVLINE special) | 105 | 131 | 1 163 | 0 | 133 | 122/128/133/132 | 131/131 |
+| `bpu_tdu_dtrigger` (COVLINE special) | 141 | 180 | 1 634 | 0 | 182 | 165/176/182/181 | 179/180 |
+| `bpu_illegal_csr` (COVLINE special) | 170 | 221 | 2 028 | 0 | 223 | 198/218/223/222 | 221/221 |
+| `bpu_imem_err` (COVLINE special, IMEM_ERR 9000..9004) | 118 | 154 | 1 300 | 0 | 156 | 144/151/154/155 | 154/154 |
+| `bpu_dmem_err` (COVLINE special, DMEM_ERR 9000..9004) | 125 | 164 | 1 473 | 0 | 166 | 151/161/166/165 | 164/164 |
+| `bpu_btb_toggle` (COVTOG) | 1 353 | 2 410 | 22 202 | 0 | 2 412 | 1897/1635/2412/2411 | 1082/2410 |
+| `bpu_ibtb_toggle` (COVTOG) | 862 | 2 055 | 18 446 | 0 | 2 057 | 2050/2042/1289/1672 | 2030/269 |
+| `bpu_addr_toggle` (COVTOG) | 1 140 | 1 181 | 11 124 | 0 | 1 183 | 1173/1159/1183/1182 | 1138/1181 |
+| `bpu_ras_toggle` (COVTOG) | 378 | 617 | 5 308 | 0 | 619 | 609/525/543/552 | 456/512 |
+| `bpu_data_toggle` (COVTOG) | 1 044 | 1 384 | 13 548 | 0 | 1 386 | 1057/1239/1386/1385 | 1226/1384 |
+| `bpu_straddle_toggle` (COVTOG) | 351 | 470 | 4 580 | 0 | 472 | 394/389/472/471 | 277/470 |
+| `bpu_mret_toggle` (COVTOG) | 272 | 419 | 3 735 | 0 | 421 | 398/393/421/420 | 397/419 |
+| `bpu_trap_csr` (COVTOG, 46 trap-tail) | 55 | 157 | 1 315 | 0 | 159 | 156/152/159/157 | 157/157 |
 
-Во всех строках `inject=1`, SVA failures=0, 0 mismatches. Остальные 39 прогонов
-(76 − 37 строк таблицы) — PASS с теми же гейтами (включая `bpu_entered_high`,
+Во всех строках `inject=1`, SVA failures=0, 0 mismatches. Остальные 40 прогонов
+(90 − 50 строк таблицы) — PASS с теми же гейтами (включая `bpu_entered_high`,
 `bpu_fencei`, `bpu_rand1..12`, `bpu_rvclo*`, `bpu_straddle`, `bpu_ibtb`, `bpu_trap_*`,
 `bpu_reset_steered*`, оставшиеся reset/late-reset/`SB_ALLOW_DUT_TRAP` специальные).
 
@@ -356,8 +417,8 @@ build `89154fe`; pre-fixed RTL):** `./scr1/sim/run_x4.sh all --build --jobs 4
 
 Чтобы отделить эффект инъекции от обычного 4-state прогона, в историческом 54-прогонном
 sweep тот же build был прогнан на `bpu_safe` без `+X_INJECT` (отдельный out-base
-`/tmp/x4_base`); в текущем 76-прогонном re-run (baseline `171a073`) baseline-прогон также
-не повторялся (значения `bpu_safe` совпадают с историческими):
+`/tmp/x4_base`); в текущем 90-прогонном re-run (baseline `71a681a`) baseline-прогон также
+не повторялся (значения `bpu_safe` совпадают с историческими; historical 76-run: 7201/497/697):
 
 ```
 X4_MONITOR cycles=697 xchecks=7201 xfail=0 inject=0 inj_cycles=0 inj[bht=0 btb=0 ibtb=0 ras=0]
@@ -379,18 +440,19 @@ BPU_SVA_SUMMARY CORE failures=0
 | Core default `bpu_safe` (штатный `run.sh`, без hook) | `OUT=/tmp/x4_core_def scr1/tb/uvm/core/run.sh build` + `run bpu_safe.hex PRELOAD` | **PASS: 667 instructions**; `[BP_PRED] 698 cycles, 19857 checks, 0 mismatches`; SVA CORE failures=0; UVM_ERROR=0; L2 667 instr, 0 mismatches |
 | Core `bpu_safe` с X-монитором без инъекции | `/tmp/x4_base` | PASS, 19857 checks, xfail=0 (см. §3.3) |
 
-L1 default регрессии на `171a073` **не перезапускались** (RTL и `scr1/tb/uvm/bp` не
+L1 default регрессии на `71a681a` **не перезапускались** (RTL и `scr1/tb/uvm/bp` не
 менялись; historical fixed-RTL `f9eeb05`: `bp_smoke` 2568, `bp_loop_directed` 2688,
 `bp_pattern_directed` 2939, `bp_callret_directed` 2801, `bp_alias_directed` 2744,
 `bp_reset_directed` 2717, `bp_random_test` 6357, `bp_stress_test` 14935 checks — все PASS,
 0 mismatches, `BPU_SVA_SUMMARY L1 failures=0`, логи `/tmp/fixint_logs/l1_*.log`). L1
-X-bench на `171a073` — **130/0** (`BPU_SVA_SUMMARY L1 failures=0`); FIXINT reports L1
-**9/9** as these 8 default tests + `bp_trace_replay`. L2/ISA-наборы на `171a073`
-перепроверены отдельно: L2 **69/69** (config matrix CFG-01/02/09/12 69/69, codecov
-125/125), imem **414/414**, dmem **414/414**, ISA **56/56**, core UVM **87/87**
+X-bench на `71a681a` — **130/0** (`BPU_SVA_SUMMARY L1 failures=0`); FIXINT reports L1
+**9/9** as these 8 default tests + `bp_trace_replay`. L2/ISA-наборы на `71a681a`
+перепроверены отдельно: L2 **83/83** (config matrix CFG-01/02/09/12 83/83, codecov
+139/139), imem **498/498**, dmem **498/498**, ISA **56/56**, core UVM **101/101**
 (см. [`verification_report.md`](verification_report.md),
-[`proposals/FIXINT.md`](proposals/FIXINT.md)); X-sweep покрывает 68 из 69 hex
-(`bpu_stress` исключён). Исторически на C31-baseline: L2 58/58, imem 345/348 (D-01 тогда
+[`proposals/INT4.md`](proposals/INT4.md)); X-sweep покрывает 82 из 83 hex
+(`bpu_stress` исключён). Исторически `171a073`: L2 69/69, imem/dmem 414/414, codecov
+125/125, core 87/87, X-sweep 76/76 (68/69 hex); на C31-baseline: L2 58/58, imem 345/348 (D-01 тогда
 открыт), codecov 114/114, ISA 56/56, X-sweep 64/64 (57/58 hex); fixed-RTL `f9eeb05`:
 L2 62/62, imem/dmem 372/372, codecov 118/118, core 77/77, X-sweep 69/69 (61/62 hex).
 
@@ -419,7 +481,9 @@ L2 62/62, imem/dmem 372/372, codecov 118/118, core 77/77, X-sweep 69/69 (61/62 h
    проверяются `predict_taken/is_branch=0`, в core на нормальном исполнении — 0
    таких тактов).
 4. **`bpu_stress` не входит в core sweep** (500 us таймаут core UVM; исключён и в
-   `run_cov.sh`). В 76-прогонный набор входят 68/69 hex (65 plain + 11 special). Три
+   `run_cov.sh`). В 90-прогонный набор входят 82/83 hex (74 plain + 16 special). Пять
+   новых trap/error-тестов (COVLINE) входят как special-only с `SB_FULL_TRAPS` (+ env
+   `9000..9004` для `bpu_imem_err`/`bpu_dmem_err`). Три
    mid/late specials (`bpu_irq_reset_pending_mid/late`, `bpu_ras_early_trained_mid`)
    в X4 default не входят (они только в core UVM `run_cov.sh`/`run_xsim_codecov.sh`) —
    ограничение default-списка X4, не FAIL.
@@ -439,8 +503,8 @@ L2 62/62, imem/dmem 372/372, codecov 118/118, core 77/77, X-sweep 69/69 (61/62 h
 
 | Пункт | Статус после этой работы | Остаток / оговорка |
 |---|---|---|
-| **C29** (T-C29: programs in xsim 4-state, X monitor) | **Закрыто (simulation, 4-state xsim)**: формализованный X-injection sweep + X-монитор; **76 core-прогонов all-on (68/69 тестов) + L1 X-bench; 0 X-ошибок** | Остаётся только вне-симуляционная часть (formal 4-state, FV-012) и оговорки §4 (scope инъекции, `bpu_stress`, mid/late specials); historical 69/69 (61/62), 64/64 (57/58) |
-| **CFG-14** (4-state X run, all on) | **Закрыто для all-on 4-state прогона + X-монитора**: **76/76 PASS (68/69 тестов; `bpu_stress` исключён; 65 plain + 11 special)**, X monitor `xfail=0` | `bpu_stress` (таймаут core UVM); 3 mid/late specials в X4 default; 4-state других CFG; formal 4-state |
+| **C29** (T-C29: programs in xsim 4-state, X monitor) | **Закрыто (simulation, 4-state xsim)**: формализованный X-injection sweep + X-монитор; **90 core-прогонов all-on (82/83 тестов) + L1 X-bench; 0 X-ошибок** | Остаётся только вне-симуляционная часть (formal 4-state, FV-012) и оговорки §4 (scope инъекции, `bpu_stress`, mid/late specials); historical 76/76 (68/69), 69/69 (61/62), 64/64 (57/58) |
+| **CFG-14** (4-state X run, all on) | **Закрыто для all-on 4-state прогона + X-монитора**: **90/90 PASS (82/83 тестов; `bpu_stress` исключён; 74 plain + 16 special)**, X monitor `xfail=0` | `bpu_stress` (таймаут core UVM); 3 mid/late specials в X4 default; 4-state других CFG; formal 4-state |
 | **TP-057** (X-propagation: no X на выходах; gated X benign) | **Закрыто на уровне 4-state симуляции**: A-001..004, RM-01 knownness, strict 4-state scoreboard, X-монитор (0 X на валидных/архитектурных выходах); gated X (BTB/IBTB payload при `hit=0`, BTFN target при `vd=0`) продемонстрирован и benign | Формальное доказательство X-propagation (FV-012 4-state) — открыто (M4) |
 
 Не закрывается этой работой: C31 follow-up C31F (vectored `mtvec`, `mtime`, IPIC-16,
@@ -465,8 +529,8 @@ T-B01/T-B09 (reset/X-free на L1) подтверждаются прогонам
 работать.
 
 ```bash
-# Полный воспроизводимый sweep: L1 X-bench + 76 core-прогонов (+X_INJECT + X-монитор)
-./scr1/sim/run_x4.sh all --build --jobs 4 --out-base /tmp/x4_int3
+# Полный воспроизводимый sweep: L1 X-bench + 90 core-прогонов (+X_INJECT + X-монитор)
+./scr1/sim/run_x4.sh all --build --jobs 4 --out-base /tmp/x4_int4
 
 # Только L1 X-bench / только core (переиспользуя сборку)
 ./scr1/sim/run_x4.sh l1 --build
@@ -476,9 +540,9 @@ T-B01/T-B09 (reset/X-free на L1) подтверждаются прогонам
 ./scr1/sim/run_x4.sh core --no-build --inject \
   --tests "bpu_safe bpu_misfetch bpu_trap bpu_reset_trained bpu_trap_illegal_raw0"
 
-# Baseline без инъекции, но с X-монитором (отдельный base, чтобы сохранить 76-сводку)
-mkdir -p /tmp/x4_base && cp -a /tmp/x4_int3/uvm /tmp/x4_base/uvm \
-  && cp /tmp/x4_int3/verification_commit.txt /tmp/x4_base/
+# Baseline без инъекции, но с X-монитором (отдельный base, чтобы сохранить 90-сводку)
+mkdir -p /tmp/x4_base && cp -a /tmp/x4_int4/uvm /tmp/x4_base/uvm \
+  && cp /tmp/x4_int4/verification_commit.txt /tmp/x4_base/
 ./scr1/sim/run_x4.sh core --no-build --no-inject --tests "bpu_safe" --out-base /tmp/x4_base
 
 # Штатные регрессии (без hook; отдельные OUT в /tmp)
@@ -489,12 +553,13 @@ OUT=/tmp/x4_core_def ./scr1/tb/uvm/core/run.sh build
 OUT=/tmp/x4_core_def ./scr1/tb/uvm/core/run.sh run "$PWD/scr1/build/bpu_tests/bpu_safe.hex" PRELOAD
 ```
 
-Артефакты текущего re-run (эфемерные, в `/tmp`): сборки `/tmp/x4_int3/l1`,
-`/tmp/x4_int3/uvm`; логи `/tmp/x4_int3/logs/l1_x_leaf.log`,
-`/tmp/x4_int3/logs/core_<label>.log`; сводка `/tmp/x4_int3/summary.txt`, список
-прогонов `/tmp/x4_int3/tests.list`; отметка сборки
-`/tmp/x4_int3/verification_commit.txt` = `171a073`. Исторические артефакты:
-`/tmp/x4_fixint/*` — 69-прогонный sweep на 62 тестах (`f9eeb05`);
+Артефакты текущего re-run (эфемерные, в `/tmp`): сборки `/tmp/x4_int4/l1`,
+`/tmp/x4_int4/uvm`; логи `/tmp/x4_int4/logs/l1_x_leaf.log`,
+`/tmp/x4_int4/logs/core_<label>.log`; сводка `/tmp/x4_int4/summary.txt`, список
+прогонов `/tmp/x4_int4/tests.list`; отметка сборки
+`/tmp/x4_int4/verification_commit.txt` = `872b1f1` (RTL/TB identical to `71a681a`).
+Исторические артефакты: `/tmp/x4_int3/*` — 76-прогонный sweep на 69 тестах
+(`171a073`); `/tmp/x4_fixint/*` — 69-прогонный sweep на 62 тестах (`f9eeb05`);
 `/tmp/x4_c31int/*` — 64-прогонный sweep на 58 тестах (`6382ef0`/`89154fe`);
 `/tmp/x4_m6c/*` — 59-прогонный sweep на 53 тестах (`20dada3`/`0d7c20a`);
 `/tmp/x4_fix/*` — 54-прогонный sweep на 48 тестах (`5312897`); `/tmp/x4_base/uvm`,
@@ -510,17 +575,25 @@ RTL/TB не менялись).
 чужие plusargs (7/54 логов не совпали с планом; прежние агрегаты/строки были
 недостоверны). В `5312897` это исправлено: каждый прогон копирует собственный снимок
 `xsim.dir`, а `run.log` проверяется plusarg-гейтом (все ожидаемые `-testplusarg` и ни одного
-лишнего `MID_RESET/LATE_RESET/DMEM_STALL/IMEM_STALL/SB_ALLOW_DUT_TRAP`). Исторический
+лишнего `MID_RESET/LATE_RESET/DMEM_STALL/IMEM_STALL/SB_ALLOW_DUT_TRAP`, плюс с INT4
+учитываются `SB_FULL_TRAPS`, `IMEM_ERR_*`, `DMEM_ERR_*` и evidence
+`MEM_ERR: IMEM/DMEM error range`). Исторический
 54-прогонный sweep на `5312897` дал `X4 RESULT CORE: pass=54 fail=0` (47/48 тестов).
 
-**Текущий re-run (baseline `171a073`, 2026-12-25):**
-`./scr1/sim/run_x4.sh all --build --jobs 4 --out-base /tmp/x4_int3` — сборка core
-привязана к `171a073` (`/tmp/x4_int3/verification_commit.txt`; RTL unchanged ==
-`bpd@7781aa6`); **76 прогонов (65 plain + 11 special; 68/69 non-stress тестов,
-`bpu_stress` исключён)**, `X4 RESULT CORE: pass=76 fail=0`, `X4 RESULT L1 PASS`;
-0 X/SVA/UVM/ISS ошибок; агрегаты — top note и §3.2. 8 special-plusarg прогонов включают
-7 повторов plain-тестов и `bpu_overlap_rvi_imemwait0`; 3 special-only misaligned теста
-идут с `SB_ALLOW_DUT_TRAP`. 3 mid/late specials в X4 default не входят.
+**Текущий re-run (baseline `71a681a`, 2026-12-25; INT4):**
+`./scr1/sim/run_x4.sh all --build --jobs 4 --out-base /tmp/x4_int4` — сборка core
+привязана к `872b1f1` (`/tmp/x4_int4/verification_commit.txt`; RTL/TB unchanged ==
+`bpd@7781aa6`, `71a681a` adds docs only); **90 прогонов (74 plain + 16 special;
+82/83 non-stress тестов, `bpu_stress` исключён)**, `X4 RESULT CORE: pass=90 fail=0`,
+`X4 RESULT L1 PASS`; 0 X/SVA/UVM/ISS ошибок; агрегаты — top note и §3.2. 8
+special-plusarg прогонов включают 7 повторов plain-тестов и `bpu_overlap_rvi_imemwait0`;
+3 special-only misaligned теста идут с `SB_ALLOW_DUT_TRAP`; 5 новых trap/error specials —
+с `SB_FULL_TRAPS` (+ env `9000..9004` для imem/dmem). 3 mid/late specials в X4 default
+не входят.
+
+**Historical `171a073` re-run (69-test set, 2026-12-25; INT3):**
+`./scr1/sim/run_x4.sh all --build --jobs 4 --out-base /tmp/x4_int3` — 76 прогонов
+(65 plain + 11 special; 68/69 non-stress тестов), `X4 RESULT CORE: pass=76 fail=0`.
 
 **Historical fixed-RTL `f9eeb05` re-run (62-test set, 2026-12-24):**
 `./scr1/sim/run_x4.sh all --build --jobs 4 --out-base /tmp/x4_fixint` — 69 прогонов
@@ -538,29 +611,34 @@ command line `# xsim` содержит ровно плановые plusargs и �
 cycle-6 re-run (`e08ca8d`, 55 тестов), 59-прогонный (`0d7c20a`/`20dada3`, 53 теста,
 `/tmp/x4_m6c`) и 54-прогонные агрегаты (`/tmp/x4_fix`, 48 тестов).
 
-## 7. Синхронизация с общими доками (текущий baseline `171a073`; historical fixed-RTL/C31-baseline ниже)
+## 7. Синхронизация с общими доками (текущий baseline `71a681a`; historical `171a073`/fixed-RTL/C31-baseline ниже)
 
 - [`verification_plan.md`](verification_plan.md): `BPU-T-C29` — closed по симуляции;
   `BPU-TP-057` — simulation-часть закрыта, formal 4-state остаётся; `BPU-CFG-14` —
-  **76 прогонов all-on 4-state с X-монитором (68/69 non-stress тестов, `bpu_stress`
-  исключён; 65 plain + 11 special)**; §4.3/§9 ссылаются на `x4_xcheck.md`.
-- [`config_matrix.md`](config_matrix.md): `CFG-14` — выполнено (76/76 PASS, 68/69 тестов,
+  **90 прогонов all-on 4-state с X-монитором (82/83 non-stress тестов, `bpu_stress`
+  исключён; 74 plain + 16 special)**; §4.3/§9 ссылаются на `x4_xcheck.md`.
+- [`config_matrix.md`](config_matrix.md): `CFG-14` — выполнено (90/90 PASS, 82/83 тестов,
   агрегаты §3.2); оговорки `bpu_stress`/3 mid/late specials/formal 4-state сохранены.
 - [`verification_checklist.md`](verification_checklist.md) и
   [`verification_report.md`](verification_report.md): C29/CFG-14/TP-057 обновлены до
-  **76/76 (68/69 тестов)** и агрегатов §3.2; формальный 4-state оставлен открытым.
+  **90/90 (82/83 тестов)** и агрегатов §3.2; формальный 4-state оставлен открытым.
 - [`assertions.md`](../tb/uvm/bp/docs/assertions.md) и
   [`bp_coverage.md`](../tb/uvm/bp/docs/tb/bp_coverage.md): CG-11 `x_free` — coverage-бина,
   твёрдые X-гейты — A-001..004, RM-01 knownness, `!==` scoreboard и X-монитор (ссылка
   на `x4_xcheck.md`).
-- **Числа для синхронизации (текущий re-run, baseline `171a073`, 69 тестов):**
-  76 прогонов / 68 различных non-stress тестов (69 hex минус `bpu_stress`; 65 plain +
-  11 special); 120 935 инструкций (774 trap-tail); 143 328 тактов; 1 435 489
-  X-проверок; 0 X/SVA/UVM/ISS-ошибок; инъекция 143 504 тактов (BHT 121 727 / BTB
-  117 659 / IBTB 135 266 / RAS 135 355); gated X BTB 108 441 / IBTB 134 177; L1
+- **Числа для синхронизации (текущий re-run, baseline `71a681a`, 83 теста):**
+  90 прогонов / 82 различных non-stress теста (83 hex минус `bpu_stress`; 74 plain +
+  16 special); 127 142 инструкции (820 trap-tail); 153 764 такта; 1 529 805
+  X-проверок; 0 X/SVA/UVM/ISS-ошибок; инъекция 153 968 тактов (BHT 131 132 / BTB
+  126 917 / IBTB 144 884 / RAS 145 354); gated X BTB 116 946 / IBTB 142 722; L1
   X-bench 130 проверок / 0 fail / SVA 0; `bpu_safe` 7 201 X-проверка монитора; the
   `run.sh` default `bpu_safe` RM-01 sample on `f9eeb05` was 19 857 checks (unchanged
-  RTL/TB; the default L1/core `run.sh` regressions were not re-run on `171a073`).
+  RTL/TB; the default L1/core `run.sh` regressions were not re-run on `71a681a`).
+- **Historical `171a073` (69 tests; INT3):** 76 прогонов / 68 различных non-stress
+  тестов (69 hex минус `bpu_stress`; 65 plain + 11 special); 120 935 инструкций
+  (774 trap-tail); 143 328 тактов; 1 435 489 X-проверок; инъекция 143 504 тактов
+  (BHT 121 727 / BTB 117 659 / IBTB 135 266 / RAS 135 355); gated X BTB 108 441 /
+  IBTB 134 177.
 - **Historical fixed-RTL (`f9eeb05`, 62 tests):** 69 прогонов / 61 различный non-stress
   тест (58 plain + 11 special); 117 416 инструкций; 138 905 тактов; 1 390 854 X-проверки;
   инъекция 139 067 тактов (BHT 118 451 / BTB 114 353 / IBTB 130 867 / RAS 130 960);

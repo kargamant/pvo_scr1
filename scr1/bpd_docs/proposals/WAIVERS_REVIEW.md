@@ -1,9 +1,12 @@
 # WAIVERS_REVIEW — пересмотр и минимизация исключений покрытия BPU
 
-> **Актуальный статус — baseline `171a073` (2026-12-25; INT3):** C31F + WTESTS
-> интегрированы: **69 BPU tests / 87 core runs** (62 plain + 25 special); RTL unchanged
-> == `bpd@7781aa6`. Default coverage: **709/962 = 73.70%**, xcrg Score **86.1011**,
-> **proposed waivers 136 / remaining 117**, adjusted **709/826 = 85.84%**.
+> **Актуальный статус — baseline `71a681a` (2026-12-25; INT4 — COVLINE + COVTOG):**
+> интегрированы COVLINE + COVTOG: **83 BPU tests / 101 core runs** (71 plain + 30
+> special); RTL unchanged == `bpd@7781aa6`. Default coverage: **709/962 = 73.70%**, xcrg
+> Score **86.1011**, **proposed waivers 136 / remaining 117**, adjusted **709/826 =
+> 85.84%** — **functional bins не изменились** (0 closed / 0 new; новые COVLINE/COVTOG
+> тесты не закрыли и не добавили functional-бинов: `cg_err_neg` уже 13/13, TDU/access-fault
+> bins вне модели `bp_cov_pkg`; см. Addendum 3).
 > **W-35 (`other×hit`) и W-37 (`hit×btb_wins`) — COVERED** тестом `bpu_smc_ibtb_other`
 > (T-1; оба hit=1) и **удалены из proposed** (138→136); CG-13 37/38, единственный
 > uncovered — W-36 `miss×ibtb_wins`. **W-33 (`early×trained`) — keep с исправленным
@@ -641,3 +644,29 @@ Addendum 2026-12-25 (WTESTS)); в baseline не интегрированы (base
 - **Not approved:** all 136 proposed waivers, N-3 (137), CG-09 3 cross. §0–§9 above
   describe the historical 77-run baseline (707/962, 138/117, 85.80%) and are not
   rewritten; current numbers are in this addendum and the top block.
+
+---
+
+## Addendum 3 — 2026-12-25: baseline `71a681a` (COVLINE + COVTOG integrated; functional bins unchanged)
+
+- **Baseline:** `71a681a`; **83 BPU tests / 101 core runs** (71 plain + 30 special);
+  RTL unchanged == `bpd@7781aa6`. Clean regression: L2 **83/83**, imem **498/498**,
+  dmem **498/498**, ISA **56/56**, core **101/101**; Verilator codecov **139/139**;
+  xsim codecov **101/101** (890 s); X4 L1 **130/0**, core **90/90**; CFG **52/52**
+  (273 s); CG-09 **13/13 → 31/34**.
+- **Functional coverage unchanged:** merged **709/962 = 73.70%**, xcrg Score
+  **86.1011**; uncovered **253** = **136 proposed + 117 remaining**; adjusted
+  **709/826 = 85.84%**. Comparison of uncovered bins before/after
+  (`/tmp/int4_logs/cov_diff.txt`) gives **0 closed / 0 new bins**; per-CG uncovered rows
+  identical. **W-35/W-37 remain covered** (hit=1, removed from proposed); **W-33** keep
+  corrected rationale; **W-36** keep structural; **N-3** candidate not approved
+  (137/116/85.94%); **T-2** config-scoped plan; N-1/N-2 remain remaining.
+- **Why the new tests add no functional bins:** `cg_err_neg` is already **13/13**
+  (TDU/illegal-CSR/access-fault/uftrap classes); the coverage model `bp_cov_pkg` has no
+  separate bins for TDU triggers, access faults (`mcause=1/5/7`), WFI-halt or toggle
+  patterns; the new COVLINE tests close **code-coverage** points only, and COVTOG tests
+  are toggle-oriented. Hence no waiver arithmetic change.
+- **`-a` equivalent** (101 + `wl_stress`): **712/962 = 74.01%**, Score **86.2763**,
+  CG-10 **44/136**, remaining **114**, adjusted **86.20%** — also unchanged.
+- **Not approved:** all 136 proposed waivers, N-3 (137), CG-09 3 cross. Historical
+  77-run 138/117 text above is retained and not rewritten.

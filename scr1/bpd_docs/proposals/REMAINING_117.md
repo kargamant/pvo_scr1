@@ -1,9 +1,12 @@
 # Remaining 117 bins — классификация, реалистичность закрытия, тесты
 
-> **Актуальный статус — baseline `171a073` (2026-12-25; INT3):** C31F + WTESTS
-> интегрированы (69 BPU tests / 87 core runs, RTL unchanged == `bpd@7781aa6`).
+> **Актуальный статус — baseline `71a681a` (2026-12-25; INT4 — COVLINE + COVTOG):**
+> интегрированы COVLINE + COVTOG: **83 BPU tests / 101 core runs** (71 plain + 30
+> special, RTL unchanged == `bpd@7781aa6`).
 > Covered **709/962 = 73.70%**, Score **86.1011**; **136 proposed waivers / 117
-> remaining** (не одобрены); adjusted **709/826 = 85.84%**. **117 remaining не
+> remaining** (не одобрены); adjusted **709/826 = 85.84%** — **functional bins не
+> изменились** (0 closed/0 new; новые COVLINE/COVTOG тесты не закрыли/не добавили
+> functional-бинов; см. Addendum 3). **117 remaining не
 > изменилось** (253 uncovered − 136 proposed): CG-10 95 + CG-09 default-run 19 + CG-08
 > `imem×yes` 1 + CG-04 1 + CG-06 1. **T-1** (`bpu_smc_ibtb_other`) и **T-3**
 > (`bpu_ras_early_trained`) интегрированы в baseline (69/87); T-1 закрыл W-35/W-37
@@ -264,3 +267,21 @@ CG-09 19) — не тестовые пробелы, а scope/конфигура�
   remaining 114, adjusted 86.20%.
 - **Not approved:** all 136 proposed waivers, N-3, CG-09 3 cross. Historical 77-run text
   above is retained and not rewritten.
+
+---
+
+## Addendum 3 — 2026-12-25: baseline `71a681a` (COVLINE + COVTOG integrated; 117 unchanged)
+
+- **Baseline:** `71a681a`; 83 BPU tests / 101 core runs (71 plain + 30 special); RTL
+  unchanged == `bpd@7781aa6`.
+- **Coverage unchanged:** 709/962 = 73.70%, Score 86.1011; **136 proposed / 117
+  remaining**; adjusted 709/826 = 85.84% (253 uncovered = 136 + 117). 0 closed / 0 new
+  functional bins; per-CG uncovered identical.
+- **The 117 remain:** CG-10 95 + CG-09 default-run 19 + CG-08 `imem×yes` 1 +
+  CG-04 `rvc×p1×rviun_straddle` 1 + CG-06 `steer_misfetch×halfword` 1.
+- **New tests do not close functional bins:** COVLINE/COVTOG add code-coverage only;
+  `cg_err_neg` already 13/13; TDU/access-fault/WFI/toggle classes have no separate bins
+  in the current model. T-1/T-3/T-4/T-2 statuses unchanged (T-1/T-3 integrated, T-4
+  N-3 candidate not approved, T-2 plan).
+- **`-a` equivalent:** 712/962 = 74.01%, Score 86.2763, CG-10 44/136, remaining 114,
+  adjusted 86.20%.

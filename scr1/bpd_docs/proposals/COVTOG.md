@@ -1,5 +1,18 @@
 # Q10 «добить тесты»: рост toggle-покрытия Verilator (BPU / IFU / EXU)
 
+> **INTEGRATED in `71a681a` (2026-12-25; INT4, [`INT4.md`](INT4.md)).** The 8 tests
+> (.S/.ld) are integrated: **83 BPU tests / 101 core runs** (69 + 6 COVLINE + 8 COVTOG;
+> 71 plain + 30 special), RTL unchanged == `bpd@7781aa6`. Integrated results (logs
+> `/tmp/int4_logs/*`): Verilator codecov **139/139** — BPU toggle **85.54** (3709/4336;
+> BTB 94.69, IBTB 62.60, RAS 60.63, bpred 93.54, BHT 98.75), IFU 95.65/96.55/94.44/**80.75**,
+> EXU 98.90/98.00/91.23/**83.04**, scope 96.92/96.86/92.97/**83.53**, RTL 69.16/62.50/71.04/62.53;
+> xsim **101/101** (890 s); X4 L1 **130/0**, core **90/90**; L2 **83/83**, imem/dmem
+> **498/498**, ISA **56/56**; CFG **52/52** (CFG-13 **44/44**; CFG-01/02/09/12 83/83);
+> **functional coverage unchanged** (709/962, 136/117). A **TB-only fix**
+> (`scr1_memory_tb_ahb.sv` pipelined SIM_IRQ read, found by `bpu_data_toggle` under random
+> dmem ack) was required for the clean dmem sweep; RTL unchanged. See
+> [`COVLINE.md`](COVLINE.md) and [`WAIVERS_REVIEW.md`](WAIVERS_REVIEW.md) Addendum 3.
+
 Дата: 2026-12-25. База: `/home/toast/pvo_covtog` @ `872b1f1` (baseline 69 BPU-тестов, 125 L2-тестов с 56 ISA; RTL == bpd@7781aa6). RTL/TB/скрипты не изменялись; коммитов/push нет; новые worktree не создавались. Все числа ниже — фактические результаты прогонов (логи `/tmp/covtog_*`), без оценок и без waiver'ов.
 
 ## 1. Итог

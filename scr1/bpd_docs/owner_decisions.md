@@ -228,11 +228,12 @@
 
 ## 2026-12-25 (4) — интеграция C31F/WTESTS, re-baseline 69/87, FORMAL4
 
-> Ранние записи (2026-12-21, 2026-12-22, 2026-12-25 (1)–(3)) — **исторические снимки** на свои
-> даты/хеши; не переписываются. Актуальный baseline — **`171a073`** (branch `verif_bpd`,
-> 2026-12-25); RTL `scr1/src/**` **не менялся** (== `bpd@7781aa6`, fixes `7c15546`+`7781aa6`,
-> merge `b91cee9`, collateral `f9eeb05`). Durable-отчёты: [`proposals/INT3.md`](proposals/INT3.md),
-> [`proposals/FORMAL4.md`](proposals/FORMAL4.md).
+> Ранние записи (2026-12-21, 2026-12-22, 2026-12-25 (1)–(4)) — **исторические снимки** на свои
+> даты/хеши; не переписываются. Актуальный baseline (запись (5) ниже) — **`71a681a`** (branch
+> `verif_bpd`, 2026-12-25); RTL `scr1/src/**` **не менялся** (== `bpd@7781aa6`, fixes
+> `7c15546`+`7781aa6`, merge `b91cee9`, collateral `f9eeb05`). Durable-отчёты: `INT4.md` для
+> `71a681a`; [`proposals/INT3.md`](proposals/INT3.md), [`proposals/FORMAL4.md`](proposals/FORMAL4.md)
+> — historical for `171a073`.
 
 - **Интегрировано в baseline `171a073` (2026-12-25):**
   - **C31F** (`proposals/c31f.patch`): 4 tracked ISS/TB files (`sim/bpu_l2/iss_main.c`,
@@ -310,3 +311,77 @@
   выполнялся (нет инструмента); ASIC synthesis/STA/power не выполнялись; backend FPGA
   заново не измерялся (только прочитан durable-отчёт); финальный clean-tree regression на
   release commit, review и sign-off не выполнялись; коммитов/push нет (doc-sync snapshot).
+
+## 2026-12-25 (5) — COVLINE + COVTOG интеграция, 83/101, codecov/xsim, TB fix
+
+> Ранние записи (2026-12-21, 2026-12-22, 2026-12-25 (1)–(4)) — **исторические снимки** на свои
+> даты/хеши; не переписываются. Актуальный baseline — **`71a681a`** (branch `verif_bpd`,
+> 2026-12-25); RTL `scr1/src/**` **не менялся** (== `bpd@7781aa6`, fixes `7c15546`+`7781aa6`,
+> merge `b91cee9`, collateral `f9eeb05`). Durable-отчёты: [`proposals/INT4.md`](proposals/INT4.md),
+> [`proposals/COVLINE.md`](proposals/COVLINE.md), [`proposals/COVTOG.md`](proposals/COVTOG.md).
+
+- **Интегрировано в baseline `71a681a` (2026-12-25):**
+  - **COVLINE** (`proposals/COVLINE.md`, `covline.patch`): ISS/TB error-injection
+    (`IMEM_ERR_LO/HI`, `DMEM_ERR_LO/HI`; default off; `rv32_set_mem_err`, env/plusargs,
+    `scr1_memory_tb_ahb.sv`), TDU/trigger ISS model (CSRs `tselect/tdata*/tinfo`, 4 mcontrol,
+    icount; exec/load/store), опциональный `+SB_FULL_TRAPS` (default off, UVM scoreboard),
+    `run_l2.sh` auto env `9000..9004` для `bpu_imem_err`/`bpu_dmem_err`, BPU-A-028 exception
+    для остановки fetch по IMEM error; 6 тестов `bpu_tdu_trigger`, `bpu_tdu_dtrigger`,
+    `bpu_illegal_csr`, `bpu_wfi_halt`, `bpu_imem_err`, `bpu_dmem_err`.
+  - **COVTOG** (`proposals/COVTOG.md`, `covtog.patch`): 8 directed тестов `bpu_btb_toggle`,
+    `bpu_ibtb_toggle`, `bpu_addr_toggle`, `bpu_ras_toggle`, `bpu_data_toggle`,
+    `bpu_straddle_toggle`, `bpu_mret_toggle`, `bpu_trap_csr` (только тесты/`.ld`).
+  - **Core UVM / X4 / CFG:** 5 новых special-записей (TDU/illegal/error: `SB_FULL_TRAPS` +
+    env `9000..9004` для imem/dmem_err; special-only), plain — 8 COVTOG + `bpu_wfi_halt` +
+    `bpu_trap_csr`; X4 — 5 новых specials (90 прогонов = 74 plain + 16 special); CFG-13
+    (RVC-free) исключает 2 RVC-зависимых новых теста (`bpu_imem_err`, `bpu_mret_toggle`).
+  - **TB-only fix** (`scr1/tb/uvm/core/scr1_memory_tb_ahb.sv`, сверх COVLINE-патча):
+    COVTOG выявил при random ack (`DMEM_PATTERN=00000000`) баг TB — pipelined SIM_IRQ read в
+    DATA-ветке уходил в IDLE → мастер сэмплировал `HRESP=ERROR` → load access fault
+    (`mcause=5`, `bpu_data_toggle`: dut=1075 vs ref=1043). Исправлено TB-only (preload
+    `dmem_hrdata_l`, остаться в DATA); **RTL/ISS не менялись**; 10/10 изолированно,
+    498/498 sweep PASS. (Отдельный workdir race в `/tmp/int4_l2` — не RTL; канон `/tmp/int4_l2b`.)
+  - **Baseline: 83 BPU tests** (71 hand-written = 57 baseline + 6 COVLINE + 8 COVTOG; + 12
+    random), **101 core runs** (71 plain + 30 special), **56 ISA**.
+- **Clean regression 2026-12-25 (логи `/tmp/int4_logs/*`; durable — `proposals/INT4.md`):**
+  L2 **83/83**; imem **498/498** (6×83) + dmem **498/498** (6×83); ISA **56/56**; core UVM
+  **101/101** (0 UVM_ERROR/FATAL/SVA/mismatches); functional coverage **709/962 = 73.70%**,
+  Score **86.1011**, **136 proposed/117 remaining**, adjusted **85.84%** — **без изменений**
+  (0 closed/0 new bins, 253 uncovered идентичны; TDU/access-fault/WFI классы без отдельных
+  бинов; `cg_err_neg` уже 13/13); `-a`-эквивалент (101 + `wl_stress`): **712/962 = 74.01%**,
+  Score **86.2763**, CG-10 44/136, remaining 114, adjusted 86.20%; X4 L1 **130/0** + core
+  **90/90** (74 plain + 16 special; `xfail=0`, SVA0; 5 новых trap/error specials с
+  env/SB_FULL_TRAPS); CFG **52/52** (`failures=0`, `micro_bad=0`, `repeat_match=yes`, **273 s**;
+  CFG-01/02/09/12 **83/83**, CFG-13 **44/44**, CFG-15 37×6/6); CG-09 **13/13 → 31/34**;
+  formal re-run leaf 59 covers/4-4 mut, EXU 32/32+7/7, IFU 17/17+2/2; M5 unchanged (CFG-01
+  cycles 696; aggregates 227980/580591; P01–P05 −20.67%, +stress −24.60%).
+- **Code coverage Verilator 139/139** (83 BPU + 56 ISA; provisional): RTL 69.16/62.50/71.04/62.53
+  (line/branch/expr/toggle; was 65.65/59.04/68.14/55.21); BPU 95.45/95.24/92.86/**85.54**
+  (toggle +33.56 pp; BTB 94.69, IBTB 62.60, RAS 60.63, bpred 93.54, BHT 98.75); IFU
+  95.65/96.55/94.44/**80.75**; EXU 98.90/98.00/91.23/**83.04**; scope 96.92/96.86/92.97/**83.53**
+  (toggle 65.96→83.53, +17.57 pp); `uncovered` sha `41c543c7…`, toggle sha `b3340fca…`;
+  закрыты IFU/EXU error/trap/TDU/WFI line/branch/expr; остались debug/HDU-only, IFU
+  discard/q_full (при `IMEM=FFFFFFFF`), RAS flush/pop+push structural; **§5.3 targets NOT met**
+  (line 96.92<99, branch 96.86<98, expr 92.97<95, toggle 83.53<90; FSM 100% not measured);
+  FSM/MC-DC deferred. **xsim code coverage 101/101 PASS, rc=0, 890 s** (`work101`): SCOPE
+  **96.87/96.90/96.00/32.16%** (309/319, 250/258, 72/75, 17202/53488; fileavg 50.42), BPU
+  92.86/94.74/100/30.17, IFU 96.50/96.72/100/49.68, EXU 99.17/97.96/78.57/63.05, RTL
+  75.04/63.64/56.23/34.61, ALL 81.44/66.41/66.88/27.94; §5.3 not met; тесты на закрытие
+  toggle (BPU/IFU/EXU toggle <90) остаются.
+- **Waivers — не утверждены (без изменений):** **136 proposed / 117 remaining**; W-35/W-37
+  covered/removed; W-33 keep corrected rationale; N-3 candidate; N-1/N-2 candidates; T-2 plan;
+  CG-09 3 structural cross; review 118/11/9 not approved (recount for T-1); functional coverage
+  unchanged COVLINE+COVTOG.
+- **Статусы на `71a681a`:** **M2 OPEN** (709/962; 136/117 not approved; `-a` 712/962);
+  **M3 PARTIAL** (functional scope integrated; 83/83, TB fix; owner acceptance of C31
+  limitations + M4 formal remain); **M4 OPEN** (unchanged: FORMAL4 progress; default-unbounded/
+  FV-016/4-state open); **M5 MET** (unchanged); **M6 PARTIAL** (codecov improved 139/139, xsim
+  101/101; §5.3 targets not met; FSM/MC-DC deferred; coverage-closing tests partially done —
+  BPU toggle 85.54, IFU 80.75, EXU 83.04, scope 83.53; remaining toggle/debug; waivers/CG-09
+  3 cross not approved); **M7 OPEN / NOT READY** (backend unchanged, FPGA measured; ASIC open;
+  final clean-tree regression/review/sign-off pending). **Not sign-off.**
+- **Что не делалось:** RTL не менялся; functional coverage bins не изменились; waiver list и
+  CG-09 3 cross не утверждались; FSM/MC-DC не измерялись; backend ASIC не перепроверялся;
+  `run_perf.sh` и L1 leaf/replay не перезапускались (RTL/TB L1 не менялись); формальный
+  4-state не выполнялся; `-a` полным 102-run циклом `run_cov.sh` не запускался (эквивалент
+  merged 101 + `wl_stress`); коммитов/push нет (doc-sync snapshot).

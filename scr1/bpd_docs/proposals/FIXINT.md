@@ -8,11 +8,11 @@
 | **Design (RTL) baseline** | `bpd@8b25359` + fixed-RTL commits **`7c15546`** (`1 defect early`) and **`7781aa6`** (`2 flush table`); merged into the verification branch by **`b91cee9`**. `git diff origin/bpd..HEAD -- scr1/src` is empty: RTL in `f9eeb05` **is** `bpd@7781aa6` |
 | **Approval** | Project owner, 2026-12-22: RTL fixes committed to branch `bpd`; contract changes (steerability gating / BTB flush on `fence.i`) approved |
 | **Logs** | `/tmp/fixint_logs/*`, `/tmp/fixint_*`, `/tmp/x4_fixint`, `/tmp/fixint_cg09`, `/tmp/fixint_cfg` — **ephemeral `/tmp` artifacts; this tracked report is the durable record**. Raw logs may disappear; key numbers are reproduced here and in [`verification_report.md`](../verification_report.md) |
-| **Status** | Clean regression **all executed gates PASS** on `f9eeb05`; D-01/OI-11 and D-02/OI-13 **Fixed / Closed (verified)**. Release is **NOT READY FOR SIGN-OFF** (M2 waiver approval, C31 follow-up, stronger formal, backend ASIC sign-off, coverage-closing tests, final clean-tree release regression and owner sign-off remain open — see §6). **Snapshot note:** this is the clean-regression report at `f9eeb05` (2026-12-25); later 2026-12-25 work is recorded in `verification_report.md`/`owner_decisions.md`: RAS check done, interim xsim flow run (77/77, `-a` 78/78), waiver review prepared (118/11/9; not approved), C31F/WTESTS proposals validated in isolation, backend FPGA core-cluster measured (`proposals/BACKEND.md`; fixed vs pre-fix; ASIC sign-off open, no PDK/OpenSTA/SAIF; raw Vivado utilization/power reports not preserved) |
+| **Status** | Clean regression **all executed gates PASS** on `f9eeb05`; D-01/OI-11 and D-02/OI-13 **Fixed / Closed (verified)**. Release is **NOT READY FOR SIGN-OFF** (M2 waiver approval, C31 follow-up, stronger formal, backend ASIC sign-off, coverage-closing tests, final clean-tree release regression and owner sign-off remain open — see §6). **Snapshot note:** this is the clean-regression report at `f9eeb05` (2026-12-25); **actual baseline is `71a681a`** (83 tests/101 runs, 709/962/136/117; COVLINE+COVTOG integrated; codecov 139/139, xsim 101/101; see `INT4.md`; earlier `171a073` 69/87 see `INT3.md`); later 2026-12-25 work is recorded in `verification_report.md`/`owner_decisions.md`: RAS check done, interim xsim flow run (now 101/101, 890 s; SCOPE 96.87/96.90/96.00/32.16%), waiver review prepared (118/11/9; not approved), C31F/WTESTS integrated in `171a073`, backend FPGA core-cluster measured (`proposals/BACKEND.md`; fixed vs pre-fix; ASIC sign-off open, no PDK/OpenSTA/SAIF; raw Vivado utilization/power reports not preserved) |
 
 > **SNAPSHOT NOTE (2026-12-25, added at baseline `171a073`).** This document is a **snapshot at
 > `f9eeb05` / 62 tests / 77 core runs / 67 hex** and its numbers are **historical** after the
-> integration of C31F + WTESTS into **`171a073`**. **Actual baseline is `171a073`** — **69 BPU
+> integration of C31F + WTESTS into **`171a073`**. **Actual baseline at the time of this note was `171a073`** — **69 BPU
 > tests / 87 core runs (62 plain + 25 special) / 74 unique hex**, with RTL unchanged
 > (`== bpd@7781aa6`): L2 **69/69**, ISA **56/56**, dmem/imem **414/414** (6×69), core **87/87 →
 > 709/962 = 73.70%**, Score **86.1011**, **136 proposed / 117 remaining**, adjusted **85.84%**;
@@ -28,6 +28,24 @@
 > formally proven, variant B proposal). **Backend:** unchanged (RTL identical); FPGA core-cluster
 > measured 2026-12-25 (`BACKEND.md`), **ASIC sign-off remains open** (no PDK/OpenSTA/SAIF).
 > **M4 OPEN; M7 NOT READY.**
+>
+> **Snapshot note update (2026-12-25, after baseline `71a681a`).** This document remains a
+> **snapshot at `f9eeb05` / 62 tests / 77 runs**; its numbers are historical. **Actual baseline is
+> `71a681a`** — COVLINE + COVTOG integrated (14 new tests): **83/101 — 83 BPU tests / 101 core runs
+> (71 plain + 30 special) / 56 ISA** — L2 **83/83**, imem/dmem **498/498** (6×83), ISA **56/56**,
+> core **101/101 → 709/962 = 73.70%** (functional coverage **unchanged**; 0 closed/0 new bins),
+> Score 86.1011, **136 proposed/117 remaining**, adjusted 85.84%; `-a`-equivalent **712/962 =
+> 74.01%**, Score 86.2763, CG-10 44/136, 114 remaining, 86.20%; X L1 **130/0** + core **90/90**
+> (74 plain + 16 special); CFG **52/52** (CFG-01/02/09/12 83/83, CFG-13 44/44, 273 s); CG-09
+> **13/13 → 31/34**; Verilator codecov **139/139** (RTL 69.16/62.50/71.04/62.53; BPU
+> 95.45/95.24/92.86/85.54; IFU 95.65/96.55/94.44/80.75; EXU 98.90/98.00/91.23/83.04; scope
+> 96.92/96.86/92.97/83.53; targets §5.3 not met); xsim **101/101** (890 s; SCOPE
+> 96.87/96.90/96.00/32.16%); formal re-run unchanged; **TB-only fix** in
+> `scr1_memory_tb_ahb.sv` (pipelined SIM_IRQ read; 10/10 isolated, 498/498 sweeps; RTL/ISS
+> unchanged); M5 unchanged (CFG-01 cycles 696; aggregates 227980/580591). Durable reports:
+> [`INT4.md`](INT4.md), [`COVLINE.md`](COVLINE.md), [`COVTOG.md`](COVTOG.md). Earlier `171a073`
+> 69/87 (709/962/86.1011/136/117/85.84%, codecov 125/125, xsim 87/87, X 76/76) is also historical
+> (`INT3.md`).
 >
 > **Scope note.** This report records one clean regression run of the fixed-RTL baseline
 > (`b91cee9` + collateral `f9eeb05`) executed 2026-12-25. It is **not** a sign-off and does not

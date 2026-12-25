@@ -1,8 +1,10 @@
 # Revised exception list (waivers) — BPU functional coverage
 
-> **Актуальный список — baseline `171a073` (2026-12-25; INT3):** **136 proposed
-> waivers / 117 remaining**; covered **709/962 = 73.70%**, Score **86.1011**, adjusted
-> **709/826 = 85.84%**. **W-35 (`other×hit`) и W-37 (`hit×btb_wins`) — COVERED**
+> **Актуальный список — baseline `71a681a` (2026-12-25; INT4 — COVLINE + COVTOG):**
+> **136 proposed waivers / 117 remaining**; covered **709/962 = 73.70%**, Score
+> **86.1011**, adjusted **709/826 = 85.84%** — **functional bins не изменились** после
+> интеграции COVLINE/COVTOG (0 closed/0 new; `cg_err_neg` уже 13/13, TDU/access-fault
+> bins вне модели). **W-35 (`other×hit`) и W-37 (`hit×btb_wins`) — COVERED**
 > тестом `bpu_smc_ibtb_other` (T-1, интегрирован в `171a073`; hit=1) и **удалены из
 > proposed**; CG-13 `cg_ibtb` 37/38, остаётся только **W-36 `miss×ibtb_wins`**.
 > **N-3 (`imem×yes`, T-4) — кандидат** (структурно недостижим, RTL rationale), не
@@ -231,3 +233,20 @@ uncovered = 253 = **136 + 117**; W-35/W-37 получили hit=1 и удале�
   remaining 114, adjusted 86.20%.
 - **Waivers and CG-09 3 cross are not approved.** Historical 77-run 138-list values
   (707/962, 85.8847, 138/117, 85.80%) are retained above and not rewritten.
+
+---
+
+## Addendum 2 — 2026-12-25: baseline `71a681a` (COVLINE + COVTOG integrated)
+
+- **136 proposed / 117 remaining**; covered **709/962 = 73.70%**, Score **86.1011**;
+  adjusted **709/826 = 85.84%**; uncovered **253** (= 136 + 117). **Functional bins
+  unchanged** after the 14 new COVLINE/COVTOG tests: 0 closed / 0 new bins
+  (`/tmp/int4_logs/cov_diff.txt`); per-CG uncovered identical; `cg_err_neg` already
+  13/13; TDU/access-fault classes are outside the `bp_cov_pkg` model.
+- **W-35/W-37** remain covered/removed; **W-36** keep; **W-33** keep corrected
+  rationale; **N-3** candidate not approved (137/116/85.94%); **T-2** config-scoped
+  plan (not implemented). Waivers and CG-09 3 cross **not approved**.
+- **`-a` equivalent** (101 + `wl_stress`): 712/962 = 74.01%, Score 86.2763,
+  CG-10 44/136, remaining 114, adjusted 86.20%.
+- The historical 77-run 138-list above is retained and not rewritten; the 136-list
+  section (with W-35/W-37 marked COVERED/removed) remains the current list.

@@ -1,5 +1,20 @@
 # COVLINE — закрытие uncovered точек IFU/EXU (Q10 «добить тесты»)
 
+> **INTEGRATED in `71a681a` (2026-12-25; INT4, [`INT4.md`](INT4.md)).** The 6 tests and
+> ISS/TB/run_cov/run_l2 changes are integrated; **83 BPU tests / 101 core runs** (71 plain
+> + 30 special; 69 + 6 COVLINE + 8 COVTOG), RTL unchanged == `bpd@7781aa6`. Integrated
+> results (logs `/tmp/int4_logs/*`): L2 **83/83**, imem **498/498**, dmem **498/498**,
+> ISA **56/56**, core **101/101**; Verilator codecov **139/139** — BPU
+> 95.45/95.24/92.86/**85.54**, IFU **95.65/96.55/94.44/80.75**, EXU
+> **98.90/98.00/91.23/83.04**, scope **96.92/96.86/92.97/83.53**, RTL
+> 69.16/62.50/71.04/62.53; xsim codecov **101/101** (890 s); X4 L1 **130/0**, core
+> **90/90**; CFG **52/52** (273 s, CFG-13 **44/44** — `bpu_imem_err`/`bpu_mret_toggle`
+> excluded as RVC-semantic; CFG-01/02/09/12 83/83). **Functional coverage unchanged**:
+> 709/962, 136 proposed/117 remaining (COVLINE adds no functional bins). A TB-only fix
+> (`scr1_memory_tb_ahb.sv` pipelined SIM_IRQ read) was also integrated after COVTOG found
+> it under random dmem ack; RTL unchanged. See also [`COVTOG.md`](COVTOG.md) and
+> [`WAIVERS_REVIEW.md`](WAIVERS_REVIEW.md) Addendum 3.
+
 Рабочая копия: `/home/toast/pvo_covline`, HEAD `872b1f1` (baseline 69 BPU-тестов / 87 прогонов,
 RTL == `bpd@7781aa6`). RTL `scr1/src/**` не изменялся (проверка: `grep -c '^diff --git a/scr1/src/' covline.patch == 0`).
 Коммитов/push нет; другие worktree не затрагивались.
