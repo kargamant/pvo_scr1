@@ -222,3 +222,6 @@ CG-09 19) — не тестовые пробелы, а scope/конфигура�
   implies q≤7. Add **N-3** waiver with RTL rationale (was remaining candidate).
 - **T-2 CG-07 `x_bht_n_btb_n`** (6 bins): BHT16/BTB256 legal; needs CFG build + covdb merge +
   directed alias test (sketch in `WTESTS.md`); fallback config-scoped waiver.
+
+
+> **Status update 2026-12-25:** T-1 implemented/validated (closes 2 CG-13 bins); T-3 test implemented but `early×trained` unreachable; T-4 `imem×yes` structurally unreachable — see Addendum above and `WTESTS.md`. T-2 remains plan-only.

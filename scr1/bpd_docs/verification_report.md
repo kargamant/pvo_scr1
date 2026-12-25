@@ -43,7 +43,7 @@
 > модель `mtime`, прочие входы IPIC, NMI/debug/WFI/late-reset с ожидающим IRQ,
 > детерминированность timing); **RAS flush на `fence.i`** — **проверено 2026-12-25**: архитектурной ошибки нет (stale RAS prediction исправляется EXU по `ras_hit`; `ras_miss=2`; RTL не менялся; directed test `bpu_ras_fencei` — proposal; optional blanket flush не принят; [`proposals/RAS_CHECK.md`](proposals/RAS_CHECK.md)); **формальные —
 > сильнее** (штатные размеры, снять FV-016 limitation, 4-state); **backend** (синтез/timing/
-> area/power) — нужен; **waivers** — отдельный пересмотренный/минимизированный список
+> area/power) — **FPGA core-cluster измерен 2026-12-25 (`proposals/BACKEND.md`); ASIC sign-off открыт (нет PDK/OpenSTA/SAIF)**; **waivers** — отдельный пересмотренный/минимизированный список
 > **подготовлен** (`proposals/WAIVERS_REVIEW.md`, `WAIVERS_LIST.md`, `REMAINING_117.md`: 0 устаревших; 118 keep / 11 reclassify / 9 drop→test; рекомендация 129 (−9) или 131; **не утверждены**, текущие 138/117 остаются; тесты T-1..T-4 не запускались); **код-покрытие** — interim **xsim** (`--cc_type sbct`) **flow реализован и прогнан 2026-12-25** (default 77/77, `-a` 78/78; SCOPE 94.36/91.86/93.33/6.35% toggle bits; [`proposals/XSIM_COV.md`](proposals/XSIM_COV.md)); FSM/MC-DC не измеряются — инструмент позже (deferred, не waiver); тесты на закрытие пробелов ещё не добавлены;
 > TP-071/F-026 profile counters, P06/P07/P09 — out-of-scope; `bpsim` dropped (final).
 >

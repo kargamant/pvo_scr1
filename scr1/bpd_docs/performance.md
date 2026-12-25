@@ -324,8 +324,7 @@ bash sim/bpu_l2/run_isa.sh -b build/perf/l2_on -t build/isa_tests
   на fixed RTL не перезапускался (RTL identical измеренному fixed RTL; CFG-01 row совпал).
 - RTL baseline `scr1/src/**` и существующие тесты/скрипты не изменялись в M5; BPU-off baseline —
   build-local копия `src` с 7 закомментированными макросами (см. `build/perf/src_off.patch`).
-- **Backend (синтез/timing/area/power) не выполнялся** (owner 2026-12-21: обязателен для
-  sign-off); claims о кремнии/частоте не проверялись.
+- **Backend:** FPGA core-cluster измерен 2026-12-25 (`proposals/BACKEND.md`: Vivado 2023.2 post-route `scr1_top_axi`, Nexys4DDR 30 MHz, fixed vs pre-fix; durable Vivado/Yosys логи); **ASIC-синтез/STA/area/power с целевой PDK не выполнялся** (owner 2026-12-21: обязателен для sign-off; нет PDK/OpenSTA/SAIF); claims о кремнии/частоте не проверялись.
 
 ## 9. Вывод для M5
 
