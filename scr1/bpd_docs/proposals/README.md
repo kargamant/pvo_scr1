@@ -22,7 +22,7 @@
 > coverage flow done 2026-12-25 (77/77, `-a` 78/78); waiver review prepared (118 keep / 11
 > reclassify / 9 drop→test; recommended 129/131; not approved). Still open: stronger formal
 > (M4 OPEN; owner does not accept bounded/small-config as-is), coverage-closing tests and
-> waiver approval (138/117 not approved), C31 follow-up, backend (M7 NOT READY). Owner 2026-12-21: `bpsim` not needed (final), TP-071/P06/P07/P09 out of scope.
+> waiver approval (138/117 not approved), C31 follow-up, backend ASIC sign-off (M7 NOT READY; FPGA core-cluster measured 2026-12-25). Owner 2026-12-21: `bpsim` not needed (final), TP-071/P06/P07/P09 out of scope.
 
 > **2026-12-22 (historical):** RTL-правки двух дефектов закоммичены в ветку `bpd` коммитами `1 defect early`
 > (`7c15546`) и `2 flush table` (`7781aa6`); `origin/bpd` обновлён. На тот момент ветка верификации

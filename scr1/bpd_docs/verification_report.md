@@ -1382,7 +1382,7 @@ Vivado xsim 2023.2 `--cc_type sbct`: default **77/77 PASS**, `-a` **78/78 PASS**
    чек-листа — **Fixed/Closed (verified)**; старые proposal-разделы помечены historical
    («не применён» — только pre-fix история); `performance.md` §4 переведён на fixed RTL,
    старые числа — §4a historical; добавлен [`proposals/FIXINT.md`](proposals/FIXINT.md).
-   Owner-required items: C31 follow-up open; RAS check done 2026-12-25; xsim flow done 2026-12-25; formal stronger/backend/waivers approval/tests/FSM-MC-DC/final sign-off open; out-of-scope TP-071/P06/P07/P09; bpsim dropped; TP-064 closed — отражены в статусах.
+   Owner-required items: C31 follow-up open; RAS check done 2026-12-25; xsim flow done 2026-12-25; formal stronger / backend ASIC sign-off (FPGA measured 2026-12-25) / waivers approval/tests/FSM-MC-DC/final sign-off open; out-of-scope TP-071/P06/P07/P09; bpsim dropped; TP-064 closed — отражены в статусах.
 
 
 ---
@@ -1464,13 +1464,13 @@ Vivado xsim 2023.2 `--cc_type sbct`: default **77/77 PASS**, `-a` **78/78 PASS**
 | M4 Formal closure | **OPEN** | Re-run 2026-12-25 PASSED bounded/small-config: leaf 59 covers, mut 4/4; IFU d8 covers 17/17 depth 10, mut 2/2; EXU d4/d5 covers 32/32, mut 7/7; FV-001..006/013 unbounded только малые конфигурации; FV-016 limitation (не закрыт), default sizes/4-state/FV-014 unbounded/assumptions open; **owner 2026-12-21 требует сильнее** (default sizes, снять FV-016 limitation, 4-state) |
 | M5 Performance closure | **MET (in-scope)** | Fixed RTL: P01–P05 **−20.67%**, +stress **−24.60%** (`lfsr` 51598, `mix` 26049, `stress` 352611); IPC 0.775/0.825; CG-10 41/136 default 77 (`-a` 44/136); CFG-12 waiver pending; claims unconfirmed; P06/P07/P09 out-of-scope (P09 partial) |
 | M6 Coverage closure — **owner 2026-12-21: interim xsim (`--cc_type sbct`); инструмент для FSM/MC-DC позже (deferred, не waiver); закрытие покрытия тестами; исключения пересмотреть/минимизировать** | **PARTIAL** | Fixed RTL: matrix **52/52** (CFG-01/02/09/12 **62/62**, CFG-13 **30/30**, 206 s, `failures=0`); CG-09 **31/34** (13/13 PASS; 3 structural proposed; default-run 12/34); codecov **118/118** (62 BPU + 56 ISA; BPU 95.45/95.24/92.86/**50.16**, IFU 94.57/93.79/90.35/74.73, EXU 91.21/88.00/82.11/76.83, scope 93.39/91.99/87.12/64.99; +1/+1/+6/+28 vs C31-baseline); targets §5.3 not met; FSM/MC-DC не измерены (deferred); interim xsim flow implemented/run 2026-12-25 (77/77, `-a` 78/78; SCOPE 94.36/91.86/93.33/6.35%); waivers/exclusions not approved (review 118/11/9 prepared; T-1/T-3/T-4 implemented/analyzed in `proposals/WTESTS.md`: T-1 closes 2 bins -> 709/962 on 64-test run, T-3/T-4 not reachable -> W-33/N-3 rationale; not integrated); CFG-14 4-state **69/69** executed |
-| M7 Release sign-off | **OPEN (D-01/D-02 fixed; owner-required follow-ups + backend + final regression pending)** | CO-01/plan approved 2026-12-21; RTL fixes + contracts approved 2026-12-22; clean regression 2026-12-25 PASS ([`proposals/FIXINT.md`](proposals/FIXINT.md)); owner-required: C31 follow-up (tests/models validated in isolation: `proposals/C31F.md`; integration pending), stronger formal, waivers approval/minimized list + tests (T-1 closes 2 bins; `proposals/WTESTS.md`), coverage-closing tests; RAS check and interim xsim flow done 2026-12-25; backend FPGA measurements done (`proposals/BACKEND.md`; FPGA core-cluster only, ASIC target/PDK still absent); final clean-tree regression + review + sign-off pending |
+| M7 Release sign-off | **OPEN (D-01/D-02 fixed; owner-required follow-ups + backend ASIC sign-off (FPGA measured 2026-12-25) + final regression pending)** | CO-01/plan approved 2026-12-21; RTL fixes + contracts approved 2026-12-22; clean regression 2026-12-25 PASS ([`proposals/FIXINT.md`](proposals/FIXINT.md)); owner-required: C31 follow-up (tests/models validated in isolation: `proposals/C31F.md`; integration pending), stronger formal, waivers approval/minimized list + tests (T-1 closes 2 bins; `proposals/WTESTS.md`), coverage-closing tests; RAS check and interim xsim flow done 2026-12-25; backend FPGA measurements done (`proposals/BACKEND.md`; FPGA core-cluster only, ASIC target/PDK still absent); final clean-tree regression + review + sign-off pending |
 
 ### 7.2 Exit checklist (§12.2)
 
 | # | Критерий | Статус | Evidence | Gap / action / owner |
 |---|---|---|---|---|
-| 1 | Feature list frozen; все P1 features verified | **PARTIAL** | §6.1 | CO-01/Rev. 1.1 approved 2026-12-21; D-01/D-02 fixed/verified; owner 2026-12-21: C31 follow-up, stronger formal, backend, waiver approval/minimize exceptions (review 118/11/9 done 2026-12-25, tests pending); RAS check and xsim flow done 2026-12-25; F-023 CG-09, CG-06/CG-10 остатки; owner/lead |
+| 1 | Feature list frozen; все P1 features verified | **PARTIAL** | §6.1 | CO-01/Rev. 1.1 approved 2026-12-21; D-01/D-02 fixed/verified; owner 2026-12-21: C31 follow-up, stronger formal, backend (FPGA measured 2026-12-25; ASIC sign-off open), waiver approval/minimize exceptions (review 118/11/9 done 2026-12-25, tests pending); RAS check and xsim flow done 2026-12-25; F-023 CG-09, CG-06/CG-10 остатки; owner/lead |
 | 2 | Coverage 100% bins or approved waivers (waiver log) | **OPEN** | **707/962 (73.49%); adjusted 85.80%** (77 прогонов); 138 proposed + **117 remaining** (`-a`: 710/962, CG-10 44/136, 114 remaining, 86.17%); CG-09 matrix 31/34, 3 structural proposed; 3 remaining-кандидата — не proposed | Approve/close 138 with separate revised/minimized list + close 117 or change order; lead + design owner |
 | 3 | Code coverage targets met; exclusions reviewed/signed | **OPEN** | BPU 95.45/95.24/92.86/**50.16**; IFU 94.57/93.79/90.35/74.73; EXU 91.21/88.00/82.11/76.83; scope 93.39/91.99/87.12/64.99 (**118/118** tests; Verilator provisional); FSM/MC-DC not measured | Close toggle/IFU/EXU gaps with tests; interim xsim flow done 2026-12-25 (77/77, `-a` 78/78; SCOPE 94.36/91.86/93.33/6.35%); FSM/MC-DC tool later (deferred, not waiver); exclusions minimized/reviewed; lead + design owner |
 | 4 | All SVA fail-free; cover properties hit | **MET (cover fallback)** | **37 ID**, 0 failures; A-016 hits=1; A-035 directed gap закрыт; A-028 hold-ветка exercised (`req_no_ack>0`, fails=0); **A-037** suppressed=1455/steer=30112, fails=0; cover fallback | Принять cover-fallback (процедурные счётчики); lead |
@@ -1521,7 +1521,7 @@ Vivado xsim 2023.2 `--cc_type sbct`: default **77/77 PASS**, `-a` **78/78 PASS**
   counters, P06/P07/P09 — out-of-scope (owner); RM-02 `bpsim` dropped (final); TP-064
   verified. L2 engineer + lead.
 - **(f) Final clean-tree regression at release commit** — выполняется **после** закрытия
-  owner-required работ (C31 follow-up, stronger formal, backend, coverage-closing tests,
+  owner-required работ (C31 follow-up, stronger formal, backend ASIC sign-off (FPGA measured 2026-12-25), coverage-closing tests,
   waivers approval/minimized list; RAS check и interim xsim flow выполнены 2026-12-25). Текущая clean-регрессия на fixed-RTL baseline `b91cee9`+`f9eeb05`
   (`proposals/FIXINT.md`, 2026-12-25): **62 теста / 77 прогонов / 67 hex** — L1 9/9, L2
   **62/62**, ISA **56/56**, dmem **372/372**, imem **372/372**, config **52/52** (CFG-01/02/09/12
@@ -1615,7 +1615,7 @@ cd scr1/bpd_docs/formal && ./run_formal.sh
 |---|---|---|---|
 | Prepared by — verification lead, SCR1 BPU | Verification BPU SCR1 | 2026-12-25 | Отчёт обновлён (fixed-RTL baseline, clean regression 2026-12-25; **не sign-off**); D-01/D-02 fixed/verified |
 | Reviewed by — verification reviewer | — | — | **Pending** (условие (g)) |
-| Design owner / project owner | — | — | **Pending** (final waiver list/tests, C31 follow-up, formal stronger, backend, coverage-closing tests, release sign-off; RAS check и xsim flow выполнены 2026-12-25) |
+| Design owner / project owner | — | — | **Pending** (final waiver list/tests, C31 follow-up, formal stronger, backend ASIC sign-off (FPGA measured 2026-12-25), coverage-closing tests, release sign-off; RAS check и xsim flow выполнены 2026-12-25) |
 | Formal engineer | — | — | **Pending** (M4 disposition: default sizes, FV-016 limitation, 4-state) |
 
 **Заявление.** Отчёт обновлён verification lead и фиксирует фактические результаты на

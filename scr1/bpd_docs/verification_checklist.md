@@ -121,8 +121,9 @@ CG-09 13/13 → 31/34, codecov 118/118 (provisional), X-sweep 69/69. Code-covera
 - [ ] **Report review** + baseline документов на release-хеше — §7.4(g)
 
 **Итог M7: OPEN. Sign-off recommendation: DO NOT SIGN OFF.** D-01/D-02 fixed/verified и
-clean-регрессия на `f9eeb05` пройдена; открыты M2, M4, M6, M7 (backend, C31 follow-up,
-waivers list, xsim/FSM-MC-DC, final release regression).
+clean-регрессия на `f9eeb05` пройдена; открыты M2, M4, M6, M7 (backend ASIC sign-off
+(FPGA core-cluster measured 2026-12-25), C31 follow-up, waivers list, tests/FSM-MC-DC,
+final release regression).
 
 ---
 

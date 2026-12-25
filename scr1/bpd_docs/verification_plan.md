@@ -48,7 +48,7 @@ NMI/debug/WFI/late-reset with pending IRQ, deterministic timing); **RAS check on
 checked 2026-12-25: architectural correctness verified (stale RAS mispredict corrected by EXU;
 `ras_miss=2`; no RTL change; test `bpu_ras_fencei` proposed; optional blanket flush not adopted;
 `proposals/RAS_CHECK.md`)**; **formal — stronger required** (default sizes, remove FV-016 limitation,
-4-state); **backend (synthesis/STA/area/power) — required**; **waivers — separate revised/
+4-state); **backend (synthesis/STA/area/power) — FPGA core-cluster measured 2026-12-25 (`proposals/BACKEND.md`); ASIC sign-off open (no PDK/OpenSTA/SAIF)**; **waivers — separate revised/
 minimized list** (138 proposed/117 remaining not approved); **code coverage — interim xsim 2023.2
 `--cc_type sbct`**, FSM/MC-DC tool later (deferred, not waiver), tests to close; **TP-071/F-026
 profile counters and P06/P07/P09 — out of scope**; **`bpsim`/RM-02 dropped (final)**; TP-064
@@ -137,8 +137,9 @@ predictor must not require rewriting this plan.
 
 **Out of scope**
 
-- Synthesis, static timing, area/power closure — **owner 2026-12-21: backend is required for
-  sign-off (open work; not yet performed)**; the plan requires the design to be parameterizable
+- Synthesis, static timing, area/power closure — **owner 2026-12-21: required for sign-off;
+  FPGA core-cluster measured 2026-12-25 (`proposals/BACKEND.md`); ASIC target/PDK/STA/power 
+  sign-off open**; the plan requires the design to be parameterizable
   and buildable in all matrix configurations, and backend evidence (synthesis/STA/area/power) is
   tracked as an open sign-off item, not part of functional verification.
   requires the design to be parameterizable and buildable in all matrix configurations).
@@ -450,7 +451,8 @@ implemented and verified on the fixed-RTL baseline (`f9eeb05` == `bpd@7781aa6`);
 (safe/rvc_low steer gated by `~entered_high`; A-037) and D-02/OI-13 (BTB flush on `fence.i`) are
 **Fixed/Closed (verified)**. Open coverage/formal gaps remain for M2/M4/M6 (see §12, report
 [`verification_report.md`](verification_report.md) §7); C31 IRQ follow-up, RAS check completed 2026-12-25 and
-backend are owner-required open work. F-026: trace/replay verified; optional profile counters
+backend ASIC sign-off remains owner-required open work (FPGA core-cluster measured
+2026-12-25, `proposals/BACKEND.md`). F-026: trace/replay verified; optional profile counters
 (TP-071) out of scope.
 
 ---
@@ -1165,8 +1167,8 @@ included.
 **−20.67%**, +stress **−24.60%**; `lfsr` 51598 (−15.62%), `mix` 26049 (−15.54%), `stress`
 352611 (−26.94%); all 7 workloads −15.54…−31.36%; IPC 0.775/0.825; MPKI 61.8/61.9; DUT-proxy
 direction accuracy 77.3%/77.7% vs 29.6%/27.5% always-NT; historical pre-fix numbers — report
-§4a / `performance.md` §4a; P06/P07/P09 out of scope (P09 partial micro sweep); backend not
-performed.
+§4a / `performance.md` §4a; P06/P07/P09 out of scope (P09 partial micro sweep); backend
+FPGA core-cluster measured 2026-12-25 (`proposals/BACKEND.md`); ASIC sign-off open (no PDK/OpenSTA/SAIF).
 
 ### 8.6 Reporting
 
@@ -1403,7 +1405,7 @@ them; the 138 proposed / 117 remaining are not approved. D-01/D-02 were fixed, n
 | `OI-15` | **Backend** (synthesis, STA/timing, area, power) | Design owner + verification | **Open — required for sign-off** (owner 2026-12-21); not yet performed |
 | `OI-16` | **Code-coverage closure**: interim xsim flow (`--cc_type sbct`), directed/random tests to close toggle/IFU/EXU, FSM/MC-DC later tool, separate revised/minimized exclusion list | Verification + design owner | **Open** (owner 2026-12-21); FSM/MC-DC deferred, not waived; Verilator provisional; 118/118 tests; targets §5.3 not met |
 | `OI-17` | **Waiver/exclusion list**: 138 proposed functional waivers, 117 remaining, 3 remaining candidates (`rvc×p1×rviun_straddle`, `steer_misfetch×halfword`, `imem×yes`); code-coverage exclusions and CFG-12 queue-2 waiver | Verification lead + design owner | **Open** — separate revised/minimized list required (owner 2026-12-21); not approved |
-| `OI-18` | **Final release sign-off**: clean-tree regression at release commit (after C31 follow-up, formal stronger, backend, coverage-closing tests, waivers; RAS check done 2026-12-25, xsim flow done 2026-12-25), report review, document baseline hash | Verification lead + owner | **Open** — M7 NOT READY FOR SIGN-OFF |
+| `OI-18` | **Final release sign-off**: clean-tree regression at release commit (after C31 follow-up, formal stronger, backend ASIC sign-off (FPGA measured 2026-12-25), coverage-closing tests, waivers; RAS check done 2026-12-25, xsim flow done 2026-12-25), report review, document baseline hash | Verification lead + owner | **Open** — M7 NOT READY FOR SIGN-OFF |
 Dependencies: xsim 2023.2 environment; SymbiYosys/Z3; microbenchmark images; clean checkout of the
 baseline commit; design owner for specification decisions.
 
