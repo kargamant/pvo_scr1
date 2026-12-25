@@ -445,7 +445,7 @@ Generic `synth` (без Xilinx-примитивов) даёт «сырой» gat
 | Vivado fixed reports | `scr1/build/backend/vivado_fixed/reports/` |
 | Vivado prefix reports | `scr1/build/backend/vivado_prefix/reports/` |
 | Yosys fixed/prefix logs | `scr1/build/backend/yosys_{fixed,prefix}/` и `/tmp/backend_yosys_*_{fixed,prefix}.log` |
-| Vivado логи | `/tmp/backend_vivado_{fixed,prefix}.log`, `/tmp/backend_vivado_{fixed,prefix}_console.log` |
+| Vivado логи | durable copy: `scr1/bpd_docs/backend/logs/vivado_{fixed,prefix}.log` (включают Post Routing Timing Summary WNS 2.578/1.664, WHS 0.054/0.074); ephemeral `/tmp/backend_vivado_{fixed,prefix}_console.log` |
 
 **Проверка патча.** `backend.patch` — diff от `04e6324` только на новые
 файлы (7 files): `BACKEND_REPORT.md` + 6 файлов `scr1/bpd_docs/backend/`
@@ -458,3 +458,15 @@ Generic `synth` (без Xilinx-примитивов) даёт «сырой» gat
 **rc=0**; после применения `scr1/src/**` побайтно совпадает с
 `/home/toast/pvo_backend/scr1/src`. RTL-файлы в патч не входят; коммитов/push
 не было.
+
+
+**Durability note (2026-12-25).** Worktree `/home/toast/pvo_backend` с
+`scr1/build/backend/vivado_{fixed,prefix}/reports/` и `yosys_{fixed,prefix}/`
+был удалён после копирования артефактов в основной репозиторий. Durable:
+этот отчёт (`proposals/BACKEND.md`), `proposals/backend.patch`, скрипты
+`scr1/bpd_docs/backend/`, полные Vivado-логи `scr1/bpd_docs/backend/logs/`
+(`vivado_fixed.log`, `vivado_prefix.log`; содержат итоговые WNS/WHS/route
+timing summaries). Сырые per-metric отчёты (`timing_route_summary.rpt`,
+`utilization_route.rpt`, `power_route.rpt`, Yosys stat logs) в репозиторий не
+копировались; они воспроизводятся скриптами (`run_vivado.sh fixed|prefix`,
+`run_yosys.sh`) при наличии Vivado 2023.2/платы/времени (~20 мин на вариант).
