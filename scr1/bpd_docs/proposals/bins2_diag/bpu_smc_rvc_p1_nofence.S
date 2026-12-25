@@ -2,14 +2,14 @@
 // NOT part of the baseline test set (do not integrate without owner contract decision).
 // bpu_smc_rvc_p1.S - CG-04 x_rvc_pc1_class: rvc x p1 x rviun_straddle.
 //
-// Reaches the bin by SELF-MODIFYING CODE + FENCE.I, keeping the architectural
+// Reaches the bin by SELF-MODIFYING CODE WITHOUT fence.i (out-of-contract), keeping the architectural
 // flow exact so the test is a valid PASS (no stale-target divergence):
 //   1) Word W=0x2000 initially holds at 0x2002 an RVI JAL to T_old=0x2440
 //      (the JAL straddles W+2..W+5).  Executing it once trains the per-word
 //      BTB entry of W as safe=0, rvclo=0, is_cond=0, target=T_old (class
 //      rviun_straddle; stored bht_index=(0x2002)[10:1]).
 //   2) At T_old the code stores a new word at W: low half c.nop, high half
-//      c.jr a2 (RVC indirect jump to T_old; a2 is held at T_old), then FENCE.I.
+//      c.jr a2 (RVC indirect jump to T_old; a2 is held at T_old); NO FENCE.I is issued.
 //   3) A two-execution helper J at 0x1F40 (RVI JAL to 0x2002, reached through
 //      the NOP at 0x1F3C) first trains its own BTB entry, then on the second
 //      pass is fetched sequentially and steers the fetch to 0x2002: word W is
@@ -20,7 +20,7 @@
 //   Architectural flow: the new c.jr a2 jumps to T_old, exactly the address
 //   the stale straddle steer targets, so fetch and execute agree; on the 2nd
 //   c.jr the trained I-BTB also predicts T_old.  T_old dispatches by s1:
-//   1 = store+fence, 2 = loop to helper, 3 = pass (a0=0, SIM_EXIT).
+//   1 = store (no fence), 2 = loop to helper, 3 = pass (a0=0, SIM_EXIT).
 #include "riscv_macros.h"
 
     .option norvc

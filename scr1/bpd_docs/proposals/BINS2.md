@@ -1,3 +1,5 @@
+> **Post-review comment fix (2026-12-25):** comments in `bins2_diag/bpu_smc_rvc_p1_nofence.S` (no fence.i), `bpu_smc_misfetch_half_fence.S` (in-contract WITH fence.i) and `bpu_smc_misfetch_half.S` (0x0001C009) were corrected to match code; diagnostics and hit evidence unchanged (`bins2.patch` regenerated).
+
 # BINS2 — достижимость CG-04 `rvc×p1×rviun_straddle` (N-1) и CG-06 `steer_misfetch×halfword` (N-2)
 
 > **ANALYSIS committed in `0b76537` (2026-12-25; branch `verif_bpd`, current tree

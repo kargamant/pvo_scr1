@@ -351,7 +351,7 @@ baseline; historical — см. актуальный блок выше). **Ста
   SMC без `fence.i` вне контракта. **keep.**
 - **W-16 W2 `{rviun_straddle,rvclo_low}×misfetch` (2):** structural; для обоих классов
   stored `bht_index=pc[10:1]` равен head-index; нужна смена BHT между fetch и
-  head-consume; SMC не снимает (`SMC_FINDINGS.md:47-49`). **keep.**
+  head-consume; SMC не снимает при действующем контракте SMC+fence.i (вне-контрактный SMC без fence.i снимает — см. BINS2/Addendum 4; `SMC_FINDINGS.md:47-49`). **keep.**
 - **Тест-условия:** `bpu_smc_misfetch_half` PASS, но `bp_steer_hit=0`; эмпирика merged
   72/77: misfetch=0 для обоих классов.
 

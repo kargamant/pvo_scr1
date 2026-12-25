@@ -4,7 +4,7 @@
 // Word 0x2000 first holds an RVC c.j (jump, is_cond=0, rvc_low) to 0x1E00: taken
 // retire trains BTB entry word 0x2000 as rvclo_low (safe=0, rvclo=1, is_cond=0,
 // target 0x1E00); BHT is NOT trained (jump).
-// At 0x1E00: store word 0x0001C011 at 0x2000 (low half c.beqz s0,+2 = conditional,
+// At 0x1E00: store word 0x0001C009 at 0x2000 (low half c.beqz s0,+2 = conditional,
 // forward/NT; high half c.nop), WITHOUT fence.i.  s0=1 so c.beqz is not taken.
 // Jump to 0x1FFC (RVI nop); sequential fetch of word 0x2000 sees the stale BTB
 // entry with is_cond=0 -> btb_dir_ok=1 -> rvclo steer issued; head is the patched

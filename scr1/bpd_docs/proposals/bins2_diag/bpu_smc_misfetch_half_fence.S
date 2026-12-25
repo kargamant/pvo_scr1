@@ -1,11 +1,11 @@
-// bpu_smc_misfetch_half.S - DIAGNOSTIC ONLY (out-of-contract SMC without fence.i):
+// bpu_smc_misfetch_half_fence.S - DIAGNOSTIC ONLY (in-contract SMC WITH fence.i; control: BTB flushed, target bin stays 0):
 // probes CG-06 x_reason_align steer_misfetch x halfword.
 //
 // Word 0x2000 first holds an RVC c.j (jump, is_cond=0, rvc_low) to 0x1E00: taken
 // retire trains BTB entry word 0x2000 as rvclo_low (safe=0, rvclo=1, is_cond=0,
 // target 0x1E00); BHT is NOT trained (jump).
-// At 0x1E00: store word 0x0001C011 at 0x2000 (low half c.beqz s0,+2 = conditional,
-// forward/NT; high half c.nop), WITHOUT fence.i.  s0=1 so c.beqz is not taken.
+// At 0x1E00: store word 0x0001C009 at 0x2000 (low half c.beqz s0,+2 = conditional,
+// forward/NT; high half c.nop), WITH fence.i (BTB flushed; stale entry removed).  s0=1 so c.beqz is not taken.
 // Jump to 0x1FFC (RVI nop); sequential fetch of word 0x2000 sees the stale BTB
 // entry with is_cond=0 -> btb_dir_ok=1 -> rvclo steer issued; head is the patched
 // c.beqz at 0x2000 (pc[1]=0, RVC): bp_rvclo_pos=1; head BHT index 0 invalid ->
