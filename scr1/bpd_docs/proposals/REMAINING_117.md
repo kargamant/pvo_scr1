@@ -202,3 +202,23 @@ CG-09 19) — не тестовые пробелы, а scope/конфигура�
 > T-1..T-4 **не выполнялись** в этой работе (RTL/тесты не менялись, новых тестов не
 > добавляли). Числа эффекта — ожидаемые при успешном прохождении; до запуска
 > помечены «требует проверки/запуска». T-5 — уже существующий опциональный прогон.
+
+
+---
+
+## Addendum 2026-12-25 — WTESTS (T-1/T-3/T-4) evidence
+
+- **T-1 `bpu_smc_ibtb_other`** implemented/validated (`proposals/WTESTS.md`): SMC+fence.i
+  train IBTB indirect→patch direct `jal`; raw IBTB hit=1, class=other, prio=btb_wins,
+  `ibtb_predict_vd=0` (architecturally direct JAL). CG-13 `other×hit` and `hit×btb_wins`
+  covered: 64-test run **709/962 = 73.70%**, Score **86.1011**, L2 64/64, core 80/80.
+  If integrated, **proposed waivers 138→136** (W-35/W-37 drop→test, bins covered); baseline
+  currently remains 62/77, 707/962, 138/117.
+- **T-3 `bpu_ras_early_trained`**: test PASS, but `early×trained` not reachable — reset hook
+  asserts only on posedge while RAS model updates after posedge+1ns; N≤10→`early×clean`,
+  N≥11→`mid×trained`. Keep **W-33** as waiver with corrected rationale (test optional).
+- **T-4 `imem×yes`**: structurally unreachable — `imem_wait` requires `~imem_req_ack`, with
+  `ack=~req_fifo_full`; q=8 redirect has empty request FIFO (`ack=1`), while `imem_wait=1`
+  implies q≤7. Add **N-3** waiver with RTL rationale (was remaining candidate).
+- **T-2 CG-07 `x_bht_n_btb_n`** (6 bins): BHT16/BTB256 legal; needs CFG build + covdb merge +
+  directed alias test (sketch in `WTESTS.md`); fallback config-scoped waiver.

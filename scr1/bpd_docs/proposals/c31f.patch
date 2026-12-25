@@ -1,0 +1,1618 @@
+diff --git a/scr1/sim/bpu_l2/iss_main.c b/scr1/sim/bpu_l2/iss_main.c
+index d748623..d362f2f 100644
+--- a/scr1/sim/bpu_l2/iss_main.c
++++ b/scr1/sim/bpu_l2/iss_main.c
+@@ -22,42 +22,73 @@
+ #define MEM_BYTES (1u << 20)
+ static uint8_t mem[MEM_BYTES];
+ 
+-static uint32_t irq_pending = (1u << 7);   /* timer_irq is 1 right after reset */
+-static uint64_t mtimecmp = 0;              /* mtimecmp reset value */
++/* Timer / IPIC state observed through the TB MMIO windows (SCR1 timer at 0x0049_0000
++ * and the simulation page at 0xF000_0000). mtime is modelled as programming-visible
++ * state: writes/reads and the mtime>=mtimecmp comparator follow scr1_timer.sv; the
++ * per-cycle increment/divider is not modelled by this timing-free ISS, so tests that
++ * need an exact mtime value stop the timer (MTIME_CTRL.EN=0) before programming it. */
++static uint32_t irq_lines = 0;             /* raw external IRQ lines (SIM_EXT_IRQ_ADDR) */
++static uint32_t soft_irq = 0;              /* SIM_SOFT_IRQ_ADDR bit 0 */
++static uint32_t timer_irq = 1;             /* timer_irq is 1 after reset (mtimecmp=0) */
++static uint64_t mtime = 0, mtimecmp = 0;
++static uint32_t timer_en = 1, timer_clksrc = 0, timer_div = 0;
+ 
+-static void update_mtip(void) {
+-    if (mtimecmp == 0) irq_pending |= (1u << 7);   /* mtime >= 0 -> pending */
+-    else               irq_pending &= ~(1u << 7);
++static void timer_reset(void) {
++    irq_lines = 0; soft_irq = 0; timer_irq = 1;
++    mtime = 0; mtimecmp = 0; timer_en = 1; timer_clksrc = 0; timer_div = 0;
++}
++/* scr1_timer.sv: timer_irq is set when mtime>=mtimecmp while 0; when it is already 1
++ * it is only re-evaluated on a write to mtimecmp (sticky otherwise). */
++static void update_timer_irq(int cmp_written) {
++    int cmp = (mtime >= mtimecmp);
++    if (!timer_irq || cmp_written) timer_irq = cmp ? 1u : 0u;
++}
++static uint32_t irq_pending_bits(void) {
++    return (soft_irq ? (1u << 3) : 0u) | (timer_irq ? (1u << 7) : 0u);
+ }
+ 
+ static uint32_t ld(void *ctx, uint32_t a, int n) {
+     (void)ctx; uint32_t v = 0;
++    if (n == 4 && !(a & 3u)) {
++        if (a == 0xF0000200u) return soft_irq & 1u;
++        if (a == 0xF0000100u) return irq_lines & 0xFFFFu;
++        if (a >= 0x00490000u && a < 0x00490020u) {
++            switch (a) {
++                case 0x00490000u: return (timer_clksrc << 1) | (timer_en & 1u);
++                case 0x00490004u: return timer_div & 0x3FFu;
++                case 0x00490008u: return (uint32_t)mtime;
++                case 0x0049000Cu: return (uint32_t)(mtime >> 32);
++                case 0x00490010u: return (uint32_t)mtimecmp;
++                case 0x00490014u: return (uint32_t)(mtimecmp >> 32);
++                default: return 0u;
++            }
++        }
++    }
+     for (int i = n - 1; i >= 0; i--) v = (v << 8) | mem[(a + i) & (MEM_BYTES - 1)];
+     return v;
+ }
+ static void st(void *ctx, uint32_t a, int n, uint32_t v) {
+     (void)ctx;
+-    /* Simulation MMIO (SIM_PRINT/SOFT_IRQ/EXT_IRQ at 0xF000_0000..0xF000_02FF) and the
+-     * SCR1 timer registers (0x0049_0000..0x0049_0017) are handled by the TB/router, not
+-     * by RAM; do not mirror them into the memory image. Track the IRQ lines the way the
+-     * TB/timer update them: a store to SIM_SOFT_IRQ_ADDR/SIM_EXT_IRQ_ADDR sets the pending
+-     * bit to the written low bit; a write to MTIMECMPLO/HI updates mtimecmp (mtime itself
+-     * is not modelled) and MTIP is pending iff mtimecmp == 0 (mtime >= 0). */
++    /* Simulation MMIO (SIM_PRINT/SOFT_IRQ/EXT_IRQ) and timer registers are not RAM;
++     * do not mirror them into the 1 MiB memory image. */
+     if ((a & 0xFFFFF000u) == 0xF0000000u) {
+-        if (a == 0xF0000200u) {
+-            if (v & 1u) irq_pending |= (1u << 3); else irq_pending &= ~(1u << 3);
+-        } else if (a == 0xF0000100u) {
+-            if (v & 1u) irq_pending |= (1u << 11); else irq_pending &= ~(1u << 11);
+-        }
++        if (a == 0xF0000200u) soft_irq = v & 1u;
++        else if (a == 0xF0000100u) irq_lines = v & 0xFFFFu;
+         return;
+     }
+-    if (a >= 0x00490000u && a < 0x00490020u) {
+-        if (a == 0x00490010u) {
+-            mtimecmp = (mtimecmp & 0xFFFFFFFF00000000ULL) | (uint64_t)v;
+-            update_mtip();
+-        } else if (a == 0x00490014u) {
+-            mtimecmp = (mtimecmp & 0x00000000FFFFFFFFULL) | ((uint64_t)v << 32);
+-            update_mtip();
++    if (n == 4 && !(a & 3u) && a >= 0x00490000u && a < 0x00490020u) {
++        switch (a) {
++            case 0x00490000u: timer_en = v & 1u; timer_clksrc = (v >> 1) & 1u; break;
++            case 0x00490004u: timer_div = v & 0x3FFu; break;
++            case 0x00490008u: mtime = (mtime & 0xFFFFFFFF00000000ULL) | (uint64_t)v;
++                              update_timer_irq(0); break;
++            case 0x0049000Cu: mtime = (mtime & 0x00000000FFFFFFFFULL) | ((uint64_t)v << 32);
++                              update_timer_irq(0); break;
++            case 0x00490010u: mtimecmp = (mtimecmp & 0xFFFFFFFF00000000ULL) | (uint64_t)v;
++                              update_timer_irq(1); break;
++            case 0x00490014u: mtimecmp = (mtimecmp & 0x00000000FFFFFFFFULL) | ((uint64_t)v << 32);
++                              update_timer_irq(1); break;
++            default: break;
+         }
+         return;
+     }
+@@ -111,11 +142,13 @@ int main(int argc, char **argv) {
+     rv32_env_t env = { ld, st, tcsr, NULL };
+     rv32_reset(&s, &env, reset);
+     rv32_set_full_traps(&s, full);
+-    irq_pending = (1u << 7); mtimecmp = 0;   /* timer_irq=1 after reset (mtimecmp=0) */
++    timer_reset();                            /* timer_irq=1 after reset (mtimecmp=0) */
+     long n = 0;
+     int stopped_trap = 0;
+     while (s.pc != stop && n < max) {
+-        rv32_set_irq(&s, irq_pending);
++        rv32_set_irq(&s, irq_pending_bits());
++        rv32_set_irq_lines(&s, irq_lines);
++        rv32_set_time(&s, mtime);
+         rv32_step(&s, &r);
+         printf("RVFI %llu %u %u %u %u %u\n", (unsigned long long)r.order, r.pc, r.pc_next,
+                r.rd_addr, r.rd_wdata, r.trap);
+diff --git a/scr1/sim/rvfi_coverif/rv32_iss.c b/scr1/sim/rvfi_coverif/rv32_iss.c
+index 3b7207e..1d56077 100644
+--- a/scr1/sim/rvfi_coverif/rv32_iss.c
++++ b/scr1/sim/rvfi_coverif/rv32_iss.c
+@@ -97,13 +97,55 @@ uint32_t rv32_rvc_expand(uint16_t c){
+ }
+ 
+ void rv32_set_full_traps(rv32_iss_t *s, int enable){ s->full_traps = enable ? 1 : 0; }
+-void rv32_set_irq(rv32_iss_t *s, uint32_t pending){ s->irq_pending = pending & 0x888u; }
++void rv32_set_irq(rv32_iss_t *s, uint32_t pending){ s->irq_pending = pending & 0x88u; }
++void rv32_set_time(rv32_iss_t *s, uint64_t mtime){ s->mtime = mtime; }
+ 
+-/* IRQ lines visible in mip/IRQ entry. In SCR1 baseline builds SCR1_IPIC_EN is set: the
+- * external line reaches mip.MEIP through the IPIC (line 0 pending & enabled). */
++/* ---- IPIC model (SCR1_IPIC_EN builds; mirrors scr1/src/core/pipeline/scr1_ipic.sv) ----
++ * 16 lines -> level/edge detection -> IPR -> (IPR & IER) priority request -> MEIP.
++ * The RTL synchronizer (2 flops) and the per-cycle edge sample are collapsed: the model
++ * is timing-free, so a line change is sampled when rv32_set_irq_lines() is next called.
++ * Tests that change a line wait long enough for the RTL synchronizer before reading. */
++static uint32_t ipic_lowest(uint32_t v){
++    uint32_t i = 0;
++    while (i < 16u && !((v >> i) & 1u)) i++;
++    return i;
++}
++static uint32_t ipic_req(const rv32_iss_t *s){
++    return (s->ipic_ipr & s->ipic_ier) & 0xFFFFu;
++}
++static uint32_t ipic_m_req(const rv32_iss_t *s){
++    uint32_t req = ipic_req(s);
++    if (!req) return 0u;
++    uint32_t idx = ipic_lowest(req);
++    if (s->ipic_cisv >= 16u) return 1u;
++    return idx < (s->ipic_cisv & 15u);
++}
++static void ipic_refresh(rv32_iss_t *s, uint32_t clr_req){
++    uint32_t lines = s->ipic_lines & 0xFFFFu;
++    uint32_t lvl   = (lines ^ (s->ipic_iinvr & 0xFFFFu)) & 0xFFFFu;
++    uint32_t edge  = ((s->ipic_lines_prev ^ lines) & lvl) & 0xFFFFu;
++    uint32_t next  = s->ipic_ipr & 0xFFFFu;
++    for (uint32_t i = 0; i < 16u; i++) {
++        uint32_t b = 1u << i;
++        uint32_t clear = (clr_req & b) && (!(lvl & b) || (s->ipic_imr & b));
++        if (clear) next &= ~b;
++        else if (!(s->ipic_imr & b)) {
++            if (lvl & b) next |= b; else next &= ~b;
++        } else if (edge & b) next |= b;
++    }
++    s->ipic_ipr = next;
++    s->ipic_lines_prev = lines;
++}
++void rv32_set_irq_lines(rv32_iss_t *s, uint32_t lines){
++    s->ipic_lines = lines & 0xFFFFu;
++    ipic_refresh(s, 0u);
++}
++
++/* IRQ lines visible in mip/IRQ entry. SCR1 baseline builds have SCR1_IPIC_EN, so the
++ * external line reaches mip.MEIP through the IPIC output (IPR & IER, priority/service). */
+ static uint32_t irq_effective(const rv32_iss_t *s){
+-    uint32_t p = s->irq_pending & 0x888u;
+-    if (!(s->ipic_ier & 1u)) p &= ~(1u << 11);
++    uint32_t p = s->irq_pending & 0x88u;
++    if (ipic_m_req(s)) p |= (1u << 11);
+     return p;
+ }
+ 
+@@ -126,19 +168,23 @@ static int csr_read_val(rv32_iss_t *s, uint32_t csr, uint32_t *val, int *timing)
+         case 0x341: v=s->csr_mepc & ~1u; break;
+         case 0x342: v=s->csr_mcause & 0x8000000Fu; break;
+         case 0x343: v=s->csr_mtval; break;
+-        case 0x344: v=irq_effective(s); break;   /* mip: pending IRQ lines (IPIC-gated ext) */
++        case 0x344: v=irq_effective(s); break;   /* mip: pending IRQ lines (IPIC-driven MEIP) */
+         case 0x7E0: v=s->csr_mcounten & 0x5u; break;
+-        /* IPIC (0xBF0..0xBF7): minimal model needed for the external-IRQ directed test */
+-        case 0xBF0: v=0x10u; break;                       /* CISV: void vector */
+-        case 0xBF1: v=0u; break;                          /* CICSR: no vector in service */
+-        case 0xBF2: v=((s->irq_pending>>11)&1u) & ~s->ipic_imr; break; /* IPR: line 0 level */
+-        case 0xBF3: v=0u; break;                          /* ISVR */
++        /* IPIC (0xBF0..0xBF7): full 16-line model (see rv32_set_irq_lines) */
++        case 0xBF0: v=(s->ipic_cisv < 16u) ? s->ipic_cisv : 0x10u; break; /* CISV */
++        case 0xBF1: { /* CICSR: {IE, IP} of the interrupt currently in service */
++            uint32_t i=s->ipic_cisv;
++            v=(i<16u) ? ((((s->ipic_ipr>>i)&1u)) | (((s->ipic_ier>>i)&1u)<<1)) : 0u;
++            break; }
++        case 0xBF2: v=s->ipic_ipr & 0xFFFFu; break;       /* IPR */
++        case 0xBF3: v=s->ipic_isvr & 0xFFFFu; break;      /* ISVR */
+         case 0xBF4: case 0xBF5: v=0u; break;              /* EOI / SOI */
+         case 0xBF6: v=s->ipic_idxr & 0xFu; break;         /* IDX */
+         case 0xBF7: { uint32_t i=s->ipic_idxr&0xFu;
+-            v=((((s->irq_pending>>11)&1u) & ~(s->ipic_imr>>i)) << 0)
++            v=(((s->ipic_ipr>>i)&1u)<<0)
+              |(((s->ipic_ier>>i)&1u)<<1) | (((s->ipic_imr>>i)&1u)<<2)
+-             |(((s->ipic_iinvr>>i)&1u)<<3) | (3u<<8) | (i<<12); break; } /* ICSR */
++             |(((s->ipic_iinvr>>i)&1u)<<3) | (((s->ipic_isvr>>i)&1u)<<4)
++             | (3u<<8) | (i<<12); break; } /* ICSR */
+         default:
+             if(csr>=0xC00 && csr<=0xC1F){ is_cnt=1; is_hi=0; }             /* user HPM counters */
+             else if(csr>=0xC80 && csr<=0xC9F){ is_cnt=1; is_hi=1; }
+@@ -151,11 +197,16 @@ static int csr_read_val(rv32_iss_t *s, uint32_t csr, uint32_t *val, int *timing)
+     if(ok && is_cnt){
+         uint32_t supplied=0;
+         int have=0;
+-        tm = rv32_is_timing_csr(csr);
+-        if(tm && s->env.timing_csr && s->env.timing_csr(s->env.ctx, csr, s->order, &supplied)) have=1;
+-        if(have) v=supplied;
+-        else if(idx==2) v = is_hi ? (uint32_t)(s->order>>32) : (uint32_t)s->order; /* minstret/instret */
+-        else v=0;   /* mcycle/time are cycle-dependent; supplied via env.timing_csr when needed */
++        if(idx==1){   /* time/timeh: the value of the machine timer (soc2csr_mtimer_val_i) */
++            v = is_hi ? (uint32_t)(s->mtime>>32) : (uint32_t)s->mtime;
++            tm = 0;
++        } else {
++            tm = rv32_is_timing_csr(csr);
++            if(tm && s->env.timing_csr && s->env.timing_csr(s->env.ctx, csr, s->order, &supplied)) have=1;
++            if(have) v=supplied;
++            else if(idx==2) v = is_hi ? (uint32_t)(s->order>>32) : (uint32_t)s->order; /* minstret/instret */
++            else v=0;   /* mcycle/cycle are cycle-dependent; supplied via env.timing_csr when needed */
++        }
+     }
+     *val=v; if(timing) *timing=tm;
+     return ok;
+@@ -174,13 +225,40 @@ static int csr_write_val(rv32_iss_t *s, uint32_t csr, uint32_t w){
+         case 0x343: s->csr_mtval=w; return 1;
+         case 0x344: return 1;   /* mip is derived from IRQ lines: write ignored, no exception */
+         case 0x7E0: s->csr_mcounten=w & 0x5u; return 1;
+-        /* IPIC writes: only IER/IMR/IINV for the indexed line are needed by the tests */
+-        case 0xBF1: case 0xBF2: case 0xBF4: case 0xBF5: return 1;
++        /* IPIC writes (all 8 registers are legal; CISV/ISVR are read-only/ignored) */
++        case 0xBF0: return 1;                             /* CISV: RO */
++        case 0xBF1: { /* CICSR: set IE of the in-service vector, optional IP clear */
++            uint32_t i=s->ipic_cisv, clr=0;
++            if(i<16u){
++                uint32_t b=1u<<i;
++                if(w&2u) s->ipic_ier|=b; else s->ipic_ier&=~b;
++                if(w&1u) clr=b;
++                ipic_refresh(s, clr);
++            }
++            return 1; }
++        case 0xBF2: ipic_refresh(s, w & 0xFFFFu); return 1; /* IPR: write-1-to-clear */
++        case 0xBF3: return 1;                             /* ISVR: RO */
++        case 0xBF4: { /* EOI: end current in-service interrupt, advance CISV to next ISVR */
++            uint32_t i=s->ipic_cisv;
++            if(i<16u){
++                s->ipic_isvr &= ~(1u<<i);
++                s->ipic_cisv = s->ipic_isvr ? ipic_lowest(s->ipic_isvr) : 16u;
++            }
++            return 1; }
++        case 0xBF5: { /* SOI: start lowest pending+enabled if request is active */
++            uint32_t req=ipic_req(s);
++            if(req){
++                uint32_t idx=ipic_lowest(req), mreq=ipic_m_req(s);
++                if(mreq){ s->ipic_isvr |= (1u<<idx); s->ipic_cisv=idx; }
++                ipic_refresh(s, 1u<<idx);
++            }
++            return 1; }
+         case 0xBF6: s->ipic_idxr=w & 0xFu; return 1;
+         case 0xBF7: { uint32_t i=s->ipic_idxr&0xFu, b=1u<<i;
+             if(w&2u) s->ipic_ier|=b; else s->ipic_ier&=~b;
+             if(w&4u) s->ipic_imr|=b; else s->ipic_imr&=~b;
+             if(w&8u) s->ipic_iinvr|=b; else s->ipic_iinvr&=~b;
++            ipic_refresh(s, (w&1u) ? b : 0u);
+             return 1; }
+         default:
+             if(csr>=0xB00 && csr<=0xB1F) return (csr&0x1fu)==1 ? 0 : 1; /* mcycle/minstret writable */
+@@ -199,7 +277,10 @@ void rv32_reset(rv32_iss_t *s, const rv32_env_t *env, uint32_t reset_pc){
+     s->csr_mie=0; s->csr_mscratch=0; s->csr_mepc=0;
+     s->csr_mcause=0; s->csr_mtval=0; s->csr_mcounten=5; /* CY=1, IR=1 */
+     s->irq_pending=0;
+-    s->ipic_idxr=0; s->ipic_ier=0; s->ipic_imr=0; s->ipic_iinvr=0;
++    s->mtime=0;
++    s->ipic_lines=0; s->ipic_lines_prev=0;
++    s->ipic_ipr=0; s->ipic_ier=0; s->ipic_imr=0; s->ipic_iinvr=0;
++    s->ipic_idxr=0; s->ipic_isvr=0; s->ipic_cisv=16u;
+ }
+ 
+ void rv32_step(rv32_iss_t *s, rv32_retire_t *r){
+diff --git a/scr1/sim/rvfi_coverif/rv32_iss.h b/scr1/sim/rvfi_coverif/rv32_iss.h
+index 254d109..e910723 100644
+--- a/scr1/sim/rvfi_coverif/rv32_iss.h
++++ b/scr1/sim/rvfi_coverif/rv32_iss.h
+@@ -49,9 +49,16 @@ typedef struct {
+     uint32_t   csr_mcause;       /* bit 31 interrupt, bits [3:0] exception code */
+     uint32_t   csr_mtval;
+     uint32_t   csr_mcounten;     /* bits 0 and 2 */
+-    uint32_t   irq_pending;      /* mip pending bits: MSIP=1<<3, MTIP=1<<7, MEIP=1<<11 */
+-    /* Minimal IPIC CSR model (SCR1_IPIC_EN builds): line 0 enable gates MEIP. */
+-    uint32_t   ipic_idxr, ipic_ier, ipic_imr, ipic_iinvr;
++    uint32_t   irq_pending;      /* pending bits: MSIP=1<<3, MTIP=1<<7 (MEIP is derived from IPIC) */
++    /* Machine timer value visible through the read-only time/timeh CSRs (0xC01/0xC81). */
++    uint64_t   mtime;
++    /* IPIC model (SCR1_IPIC_EN builds): 16 raw IRQ lines, IPR/IER/IMR/IINVR, IDX, ISVR and
++     * the current vector in service (0..15, 16 = void). MEIP = IPIC request output. */
++    uint32_t   ipic_lines;
++    uint32_t   ipic_lines_prev;
++    uint32_t   ipic_ipr, ipic_ier, ipic_imr, ipic_iinvr, ipic_idxr;
++    uint32_t   ipic_isvr;
++    uint32_t   ipic_cisv;
+ } rv32_iss_t;
+ 
+ typedef struct {
+@@ -71,8 +78,13 @@ typedef struct {
+ void rv32_reset(rv32_iss_t *s, const rv32_env_t *env, uint32_t reset_pc);
+ /* Enable (1) or disable (0) the SCR1 CSR/trap model. Disabled after rv32_reset. */
+ void rv32_set_full_traps(rv32_iss_t *s, int enable);
+-/* Set the pending interrupt lines (mip bits 3/7/11; other bits ignored). */
++/* Set the directly modelled pending interrupt bits (MSIP=1<<3, MTIP=1<<7; other bits
++ * ignored). MEIP (1<<11) is derived from the IPIC model and set via rv32_set_irq_lines. */
+ void rv32_set_irq(rv32_iss_t *s, uint32_t pending);
++/* Set the 16 raw external IRQ lines feeding the IPIC (updates IPR/edge/IPR priority). */
++void rv32_set_irq_lines(rv32_iss_t *s, uint32_t lines);
++/* Set the machine timer value returned by the time/timeh CSRs (0xC01/0xC81). */
++void rv32_set_time(rv32_iss_t *s, uint64_t mtime);
+ void rv32_step(rv32_iss_t *s, rv32_retire_t *r);
+ int  rv32_is_timing_csr(uint32_t csr);
+ /* 32-bit equivalent of a 16-bit compressed instruction, 0 if illegal/unsupported. */
+diff --git a/scr1/sim/tests/bpu/bpu_irq_ipic.S b/scr1/sim/tests/bpu/bpu_irq_ipic.S
+new file mode 100644
+index 0000000..86c7af4
+--- /dev/null
++++ b/scr1/sim/tests/bpu/bpu_irq_ipic.S
+@@ -0,0 +1,422 @@
++// bpu_irq_ipic.S - C31/OI-03 follow-up: IPIC inputs, masking, level/edge and priority.
++//
++// SCR1_IPIC_EN builds route the 16 irq_lines[15:0] through scr1_ipic.sv. The TB drives
++// all 16 lines from a single SIM register at 0xF0000100 (word write sets irq_lines,
++// read returns it), so lines other than line 0 are reachable without RTL changes. This
++// directed test keeps MIE=0 and exercises the IPIC register/status path through the
++// CSR window 0xBF0..0xBF7, then takes one real interrupt from line 1:
++//   * reset state: CISV=0x10(void), IPR/ISVR=0, ICSR PRV_M/line0, no MEIP;
++//   * line 1 enable (IER) and level pending: IPR bit1, ICSR.IP=1, mip.MEIP=1, CICSR=0;
++//   * IER masking: IE=0 removes MEIP but IPR stays set; re-enable restores MEIP;
++//   * level mode (IMR=0): write-1-to-clear IPR while the line is high is suppressed;
++//     dropping the line clears IPR automatically;
++//   * edge mode (IMR=1): a rising edge sets sticky IPR; line low does not clear it;
++//     IPR write clears it (also while the line is still high); a new rising edge re-arms;
++//   * inversion (IINVR=1) makes a low line pending (line 2);
++//   * priority/service: SOI starts the lowest-numbered pending enabled line (CISV/ISVR);
++//     while line 1 is in service, raising line 0 asserts MEIP again and a second SOI
++//     preempts to CISV=0 with both ISVR bits set; EOI advances CISV through the next
++//     in-service vector (or to void 0x10) while MEIP follows pending priority;
++//   * final: line 1 (not line 0) causes a real machine external interrupt at the csrsi
++//     boundary; handler checks mcause=0x8000000B, mepc, mip.MEIP, mstatus and IPIC
++//     IPR/ICSR (line 1, IE=1, IP=1), clears the line and mret's.
++//
++// Self-check: s1 == 1 real IRQ entry, final IPR=0/CISV=0x10/ISVR=0/mip.MEIP=0, a0 == 0.
++#include "riscv_macros.h"
++
++    .text
++    .option norvc
++    .globl main
++
++.macro EXPECT_EQ reg, imm, code
++    li   t0, \imm
++    beq  \reg, t0, 1f
++    li   a0, \code
++    j    SIM_EXIT
++1:
++.endm
++
++.macro EXPECT_MIP imm, code
++    csrr t1, mip
++    li   t0, 0x800
++    and  t1, t1, t0
++    li   t0, \imm
++    beq  t1, t0, 1f
++    li   a0, \code
++    j    SIM_EXIT
++1:
++.endm
++
++// Wait long enough for the IPIC 2-flop line synchronizer and edge capture in RTL.
++ipic_wait:
++    li   t2, 8
++1:  addi t2, t2, -1
++    bnez t2, 1b
++    ret
++
++main:
++    la   t0, irq_handler
++    csrw mtvec, t0
++    li   s1, 0                     // real IRQ entry count
++    li   s7, 0xF0000100            // SIM external IRQ lines register
++
++    // ---- reset state ----
++    csrr s10, 0xBF0                // CISV
++    EXPECT_EQ s10, 0x10, 2
++    csrr s10, 0xBF2                // IPR
++    EXPECT_EQ s10, 0, 3
++    csrr s10, 0xBF3                // ISVR
++    EXPECT_EQ s10, 0, 4
++    csrr s10, 0xBF6                // IDX
++    EXPECT_EQ s10, 0, 5
++    csrr s10, 0xBF7                // ICSR: PRV_M (bits 9:8=3), line 0
++    EXPECT_EQ s10, 0x300, 6
++    csrr s10, 0xBF1                // CICSR: no vector in service
++    EXPECT_EQ s10, 0, 7
++    EXPECT_MIP 0, 8
++
++    // ---- line 1, level mode: IER enable / IPR / ICSR / MEIP ----
++    li   t0, 1
++    csrw 0xBF6, t0                 // IDX = 1
++    li   t0, 2
++    csrw 0xBF7, t0                 // ICSR: IE=1, IM=0 (level)
++    csrr s10, 0xBF7
++    EXPECT_EQ s10, 0x1302, 9       // line1 | PRV_M | IE, IP=0
++    csrr s10, 0xBF1
++    EXPECT_EQ s10, 0, 10
++    EXPECT_MIP 0, 11
++
++    li   t1, 2
++    sw   t1, 0(s7)                 // irq_lines[1] = 1
++    call ipic_wait
++    lw   s10, 0(s7)                // read back raw lines
++    EXPECT_EQ s10, 2, 12
++    csrr s10, 0xBF2
++    EXPECT_EQ s10, 2, 13
++    csrr s10, 0xBF3
++    EXPECT_EQ s10, 0, 14
++    csrr s10, 0xBF7
++    EXPECT_EQ s10, 0x1303, 15      // IP=1, IE=1, line=1
++    csrr s10, 0xBF1
++    EXPECT_EQ s10, 0, 16
++    EXPECT_MIP 0x800, 17
++
++    // IER mask: IE=0 removes MEIP, IPR stays pending; re-enable restores MEIP.
++    csrw 0xBF7, zero
++    csrr s10, 0xBF7
++    EXPECT_EQ s10, 0x1301, 19      // IP=1, IE=0
++    EXPECT_MIP 0, 20
++    csrr s10, 0xBF2
++    EXPECT_EQ s10, 2, 21
++    li   t0, 2
++    csrw 0xBF7, t0
++    EXPECT_MIP 0x800, 22
++    csrr s10, 0xBF7
++    EXPECT_EQ s10, 0x1303, 23
++
++    // Level clear is suppressed while the line is high.
++    li   t0, 2
++    csrw 0xBF2, t0                 // write 1 to IPR bit 1
++    csrr s10, 0xBF2
++    EXPECT_EQ s10, 2, 24
++    EXPECT_MIP 0x800, 25
++
++    // Dropping the line clears level IPR automatically.
++    sw   zero, 0(s7)
++    call ipic_wait
++    csrr s10, 0xBF2
++    EXPECT_EQ s10, 0, 26
++    EXPECT_MIP 0, 27
++    csrr s10, 0xBF7
++    EXPECT_EQ s10, 0x1302, 28
++
++    // ---- edge mode on line 1 (IMR=1): sticky pending, clear by IPR write ----
++    li   t0, 6                     // IE=1, IM=1 (edge)
++    csrw 0xBF7, t0
++    csrr s10, 0xBF7
++    EXPECT_EQ s10, 0x1306, 29
++    li   t1, 2
++    sw   t1, 0(s7)                 // rising edge
++    call ipic_wait
++    csrr s10, 0xBF2
++    EXPECT_EQ s10, 2, 30
++    sw   zero, 0(s7)               // line low: edge IPR must stay set
++    call ipic_wait
++    csrr s10, 0xBF2
++    EXPECT_EQ s10, 2, 31
++    EXPECT_MIP 0x800, 32
++    csrr s10, 0xBF7
++    EXPECT_EQ s10, 0x1307, 34      // IP=1, IE=1, IM=1
++    li   t0, 2
++    csrw 0xBF2, t0                 // write-1-to-clear
++    call ipic_wait
++    csrr s10, 0xBF2
++    EXPECT_EQ s10, 0, 35
++    EXPECT_MIP 0, 36
++    csrr s10, 0xBF7
++    EXPECT_EQ s10, 0x1306, 37
++
++    // Edge clear also works while the line is high; a new rising edge re-arms.
++    li   t1, 2
++    sw   t1, 0(s7)
++    call ipic_wait
++    csrr s10, 0xBF2
++    EXPECT_EQ s10, 2, 38
++    li   t0, 2
++    csrw 0xBF2, t0                 // clear while line still high
++    call ipic_wait
++    csrr s10, 0xBF2
++    EXPECT_EQ s10, 0, 39
++    EXPECT_MIP 0, 40
++    sw   zero, 0(s7)               // line low
++    call ipic_wait
++    li   t1, 2
++    sw   t1, 0(s7)                 // new rising edge
++    call ipic_wait
++    csrr s10, 0xBF2
++    EXPECT_EQ s10, 2, 41
++    EXPECT_MIP 0x800, 42
++    li   t0, 2
++    csrw 0xBF2, t0                 // clear
++    call ipic_wait
++    sw   zero, 0(s7)               // line low
++    call ipic_wait
++
++    // ---- inversion on line 2 (IINVR=1: low line is pending) ----
++    li   t0, 2
++    csrw 0xBF6, t0                 // IDX = 2
++    li   t0, 0xA                   // IE=1, INV=1
++    csrw 0xBF7, t0
++    call ipic_wait
++    csrr s10, 0xBF7
++    EXPECT_EQ s10, 0x230B, 44      // IP=1 IE=1 INV=1 line=2 PRV_M
++    csrr s10, 0xBF2
++    li   t0, 4
++    and  s10, s10, t0
++    EXPECT_EQ s10, 4, 45
++    EXPECT_MIP 0x800, 46
++    li   t1, 4
++    sw   t1, 0(s7)                 // drive line 2 high -> inverted level low
++    call ipic_wait
++    csrr s10, 0xBF2
++    li   t0, 4
++    and  s10, s10, t0
++    EXPECT_EQ s10, 0, 47
++    EXPECT_MIP 0, 48
++    sw   zero, 0(s7)               // line 2 low again
++    call ipic_wait
++    csrr s10, 0xBF2
++    li   t0, 4
++    and  s10, s10, t0
++    EXPECT_EQ s10, 4, 49
++    EXPECT_MIP 0x800, 50
++    li   t0, 2
++    csrw 0xBF6, t0
++    csrw 0xBF7, zero               // disable line 2 (IE=0, INV=0); IPR clears (level low)
++    call ipic_wait
++    csrr s10, 0xBF2
++    EXPECT_EQ s10, 0, 51
++    EXPECT_MIP 0, 52
++
++    // ---- priority / service: lines 0, 1, 3 enabled level ----
++    li   t0, 1
++    csrw 0xBF6, t0
++    li   t0, 2
++    csrw 0xBF7, t0                 // line 1: IE=1, level
++    li   t0, 3
++    csrw 0xBF6, t0
++    li   t0, 2
++    csrw 0xBF7, t0                 // line 3: IE=1, level
++    li   t0, 0
++    csrw 0xBF6, t0
++    li   t0, 2
++    csrw 0xBF7, t0                 // line 0: IE=1, level
++    sw   zero, 0(s7)
++    call ipic_wait
++    csrr s10, 0xBF2
++    EXPECT_EQ s10, 0, 53
++
++    // Raise lines 1 and 3: lowest pending line (1) is selected on SOI.
++    li   t1, 0xA                   // bits 1 and 3
++    sw   t1, 0(s7)
++    call ipic_wait
++    csrr s10, 0xBF2
++    EXPECT_EQ s10, 0xA, 54
++    EXPECT_MIP 0x800, 55
++    csrw 0xBF5, zero               // SOI
++    call ipic_wait
++    csrr s10, 0xBF0
++    EXPECT_EQ s10, 1, 56           // CISV = 1
++    csrr s10, 0xBF3
++    EXPECT_EQ s10, 2, 57           // ISVR = bit 1
++    csrr s10, 0xBF1
++    EXPECT_EQ s10, 3, 58           // CICSR for serv line1: IP=1, IE=1
++    csrr s10, 0xBF7                // IDX is still 0 here; switch to line 1 below
++    li   t0, 1
++    csrw 0xBF6, t0
++    csrr s10, 0xBF7
++    EXPECT_EQ s10, 0x1313, 59      // IP=1 IE=1 IS=1 line=1 PRV_M
++    EXPECT_MIP 0, 60               // same-priority pending line 1 does not re-request
++
++    // Higher-priority line 0 arrives: MEIP asserts; SOI preempts to CISV=0.
++    li   t1, 0xB                   // bits 0, 1, 3
++    sw   t1, 0(s7)
++    call ipic_wait
++    csrr s10, 0xBF2
++    EXPECT_EQ s10, 0xB, 61
++    EXPECT_MIP 0x800, 62
++    csrw 0xBF5, zero               // SOI -> preempt
++    call ipic_wait
++    csrr s10, 0xBF0
++    EXPECT_EQ s10, 0, 63           // CISV = 0
++    csrr s10, 0xBF3
++    EXPECT_EQ s10, 3, 64           // ISVR = bits 0 and 1
++    csrr s10, 0xBF1
++    EXPECT_EQ s10, 3, 65           // serv line0: IP=1, IE=1
++    EXPECT_MIP 0, 66               // lowest pending line 0 is in service
++
++    // Drop line 0 and line 1, keep only line 3 pending.
++    li   t1, 0xA
++    sw   t1, 0(s7)                 // lines 1 and 3
++    call ipic_wait
++    csrr s10, 0xBF2
++    EXPECT_EQ s10, 0xA, 67
++    EXPECT_MIP 0, 68               // line 1 (index 1) is not higher than serv 0
++    li   t1, 8
++    sw   t1, 0(s7)                 // only line 3
++    call ipic_wait
++    csrr s10, 0xBF2
++    EXPECT_EQ s10, 8, 69
++    EXPECT_MIP 0, 70
++
++    // EOI line 0 -> CISV advances to the next in-service vector (line 1).
++    csrw 0xBF4, zero               // EOI
++    call ipic_wait
++    csrr s10, 0xBF0
++    EXPECT_EQ s10, 1, 71
++    csrr s10, 0xBF3
++    EXPECT_EQ s10, 2, 72
++    EXPECT_MIP 0, 73
++    // EOI line 1 -> ISVR empty -> CISV void; pending line 3 now requests MEIP.
++    csrw 0xBF4, zero
++    call ipic_wait
++    csrr s10, 0xBF0
++    EXPECT_EQ s10, 0x10, 74
++    csrr s10, 0xBF3
++    EXPECT_EQ s10, 0, 75
++    EXPECT_MIP 0x800, 76
++    // SOI starts line 3; dropping line 3 leaves service active until EOI.
++    csrw 0xBF5, zero
++    call ipic_wait
++    csrr s10, 0xBF0
++    EXPECT_EQ s10, 3, 77
++    csrr s10, 0xBF3
++    EXPECT_EQ s10, 8, 78
++    EXPECT_MIP 0, 79
++    sw   zero, 0(s7)
++    call ipic_wait
++    csrr s10, 0xBF2
++    EXPECT_EQ s10, 0, 80
++    csrw 0xBF4, zero               // EOI line 3
++    call ipic_wait
++    csrr s10, 0xBF0
++    EXPECT_EQ s10, 0x10, 81
++    csrr s10, 0xBF3
++    EXPECT_EQ s10, 0, 82
++    EXPECT_MIP 0, 83
++
++    // ---- real interrupt from line 1 (not line 0) ----
++    li   t0, 1
++    csrw 0xBF6, t0                 // IDX = 1
++    csrr s10, 0xBF7
++    EXPECT_EQ s10, 0x1302, 84      // IE=1, level, IP=0
++    li   t1, 2
++    sw   t1, 0(s7)
++    call ipic_wait
++    csrr s10, 0xBF2
++    EXPECT_EQ s10, 2, 85
++    EXPECT_MIP 0x800, 86
++
++    li   t0, 0x800
++    csrs mie, t0                   // enable MEIE locally; global MIE still 0
++    li   s2, 0x8000000B            // expected mcause
++    li   s4, 0x800                 // expected mip
++    li   s5, 0x800                 // mip mask
++    li   s8, 0
++    li   s9, 16
++    la   s3, 2f
++    .balign 4
++    csrsi mstatus, 8
++2:  addi s8, s8, 1
++    .balign 4
++    blt  s8, s9, 2b
++    csrci mstatus, 8
++    li   t0, 16
++    bne  s8, t0, main_fail
++
++    call ipic_wait
++    EXPECT_MIP 0, 90
++    csrr s10, 0xBF2
++    EXPECT_EQ s10, 0, 91
++    csrr s10, 0xBF0
++    EXPECT_EQ s10, 0x10, 92
++    csrr s10, 0xBF3
++    EXPECT_EQ s10, 0, 93
++
++    li   t0, 1
++    bne  s1, t0, main_fail
++    li   a0, 0
++    j    SIM_EXIT
++
++main_fail:
++    li   a0, 1
++    j    SIM_EXIT
++
++    .balign 64
++irq_handler:
++    addi sp, sp, -16
++    sw   t0, 0(sp)
++    sw   t1, 4(sp)
++    sw   t2, 8(sp)
++
++    csrr t0, mcause
++    bne  t0, s2, irq_bad
++    csrr t0, mepc
++    bne  t0, s3, irq_bad
++    csrr t0, mip
++    and  t0, t0, s5
++    bne  t0, s4, irq_bad
++    csrr t0, mstatus
++    andi t0, t0, 0x88
++    li   t1, 0x80                  // MIE=0, MPIE=1 on trap entry
++    bne  t0, t1, irq_bad
++
++    // IPIC status while the line is still high: IPR bit1 set, ICSR line 1 IP=1 IE=1.
++    li   t0, 1
++    csrw 0xBF6, t0                 // IDX = 1
++    csrr t0, 0xBF2
++    andi t0, t0, 2
++    li   t1, 2
++    bne  t0, t1, irq_bad
++    csrr t0, 0xBF7
++    li   t1, 0x1303
++    bne  t0, t1, irq_bad
++
++    addi s1, s1, 1
++
++    // Clear the line and wait for the synchronizer before returning.
++    li   t0, 0xF0000100
++    sw   zero, 0(t0)
++    li   t2, 8
++1:  addi t2, t2, -1
++    bnez t2, 1b
++
++    lw   t0, 0(sp)
++    lw   t1, 4(sp)
++    lw   t2, 8(sp)
++    addi sp, sp, 16
++    mret
++
++irq_bad:
++    li   a0, 7
++    j    SIM_EXIT
+diff --git a/scr1/sim/tests/bpu/bpu_irq_reset_pending.S b/scr1/sim/tests/bpu/bpu_irq_reset_pending.S
+new file mode 100644
+index 0000000..e1f7188
+--- /dev/null
++++ b/scr1/sim/tests/bpu/bpu_irq_reset_pending.S
+@@ -0,0 +1,73 @@
++// bpu_irq_reset_pending.S - C31/OI-03 follow-up: reset while interrupts are pending.
++//
++// After every reset (mid-run via +MID_RESET_AT_CYCLE=<n> or late via
++// +LATE_RESET_AT_END), MIE/mie/IPIC/timer state must be back at reset values: mip must
++// read 0 once crt.S has cleared the timer (mtimecmp=-1). The test then arms all three
++// sources with MIE=0 (IPIC line 0 enabled + SIM_EXT_IRQ_ADDR=1, SIM_SOFT_IRQ_ADDR=1,
++// MTIMECMP=0), verifies mip == 0x888 (MEIP|MTIP|MSIP pending), trains the predictor in
++// a long taken-branch loop while the interrupts stay pending, and exits (MIE=0) leaving
++// them pending. The TB therefore asserts mid-run reset while they are pending (or late
++// reset after the first SIM_EXIT with them pending); the restarted program's mip==0
++// check proves reset cleared the pending state and no interrupt was taken illegally.
++//
++// Self-check (each boot): mip==0 at entry, mip&0x888==0x888 after arming, loop count
++// 512, a0 == 0.
++#include "riscv_macros.h"
++
++    .text
++    .option norvc
++    .globl main
++
++main:
++    // After reset (and after crt.S cleared the timer) nothing may be pending.
++    csrr t0, mip
++    li   t1, 0x888
++    and  t0, t0, t1
++    bnez t0, main_fail
++
++    // Keep MIE=0; enable local interrupt bits so "pending and enabled" is real.
++    li   t0, 0x888
++    csrs mie, t0
++
++    // IPIC line 0 enabled (level).
++    csrw 0xBF6, zero
++    li   t0, 2
++    csrw 0xBF7, t0
++
++    // Arm software, external and timer interrupts while MIE=0.
++    li   t0, 0xF0000200
++    li   t1, 1
++    sw   t1, 0(t0)                 // MSIP pending
++    li   t0, 0xF0000100
++    sw   t1, 0(t0)                 // irq_lines[0] -> IPIC line 0 pending
++    li   t0, 0x00490014
++    sw   zero, 0(t0)               // MTIMECMPHI = 0
++    li   t0, 0x00490010
++    sw   zero, 0(t0)               // MTIMECMPLO = 0 -> MTIP pending
++
++    // Let the IPIC synchronizer settle, then verify all three pending bits.
++    li   t2, 16
++1:  addi t2, t2, -1
++    bnez t2, 1b
++    csrr t0, mip
++    li   t1, 0x888
++    and  t0, t0, t1
++    li   t1, 0x888
++    bne  t0, t1, main_fail
++
++    // Long predicted taken-branch loop while pending with MIE=0: the mid-run reset
++    // opportunity (and predictor activity around the pending lines).
++    li   s10, 0
++    li   s11, 512
++1:  addi s10, s10, 1
++    .balign 4
++    blt  s10, s11, 1b
++
++    li   t0, 512
++    bne  s10, t0, main_fail
++    li   a0, 0
++    j    SIM_EXIT
++
++main_fail:
++    li   a0, 1
++    j    SIM_EXIT
+diff --git a/scr1/sim/tests/bpu/bpu_irq_timer_mtime.S b/scr1/sim/tests/bpu/bpu_irq_timer_mtime.S
+new file mode 100644
+index 0000000..56643ea
+--- /dev/null
++++ b/scr1/sim/tests/bpu/bpu_irq_timer_mtime.S
+@@ -0,0 +1,266 @@
++// bpu_irq_timer_mtime.S - C31/OI-03 follow-up: real mtime/mtimecmp model.
++//
++// scr1_timer.sv implements the 64-bit mtime counter (MTIME_LO/HI at 0x0049_0008/0C,
++// read through the time/timeh CSRs 0xC01/0xC81), the 64-bit mtimecmp (0x0049_0010/14)
++// and a registered timer_irq = (mtime >= mtimecmp) comparator. timer_irq is set while 0
++// as soon as the compare is true, and when it is already 1 it is only re-evaluated on a
++// write to mtimecmp (a write to mtime alone does not clear it).
++//
++// This test stops the timer (MTIME_CTRL.EN=0) to make mtime deterministic in the
++// timing-free ISS, then checks:
++//   * control/divider/mtime/mtimecmp readback through the MMIO registers and time/timeh;
++//   * mtime write/read (low and high halves, 64-bit boundary 0x00000001_00000000);
++//   * compare semantics: mtimecmp < mtime -> MTIP=1; mtimecmp == mtime -> MTIP=1;
++//     mtimecmp > mtime -> MTIP=0 (cleared by the mtimecmp write);
++//   * the RTL sticky behaviour: mtime=0 written after pending does not clear MTIP;
++//     writing mtimecmp=-1 does;
++//   * an actual timer interrupt taken at the deterministic csrsi boundary with
++//     mtime=0x2_00000000 > mtimecmp=0x1_FFFFFFFF, handler checks mcause=0x80000007,
++//     mepc, mip.MTIP=1 and mstatus (MIE=0, MPIE=1), clears MTIP by mtimecmp=-1, mret's.
++//
++// Self-check: s1 == 1 entry, s0 == 1 call, a0 == 0.
++#include "riscv_macros.h"
++
++    .text
++    .option norvc
++    .globl main
++
++.macro EXPECT_EQ reg, imm, code
++    li   t0, \imm
++    beq  \reg, t0, 1f
++    li   a0, \code
++    j    SIM_EXIT
++1:
++.endm
++
++.macro EXPECT_MIP_MASKED imm, code
++    li   t0, \imm
++    and  t0, t0, s5
++    beq  t0, s4, 1f
++    li   a0, \code
++    j    SIM_EXIT
++1:
++.endm
++
++main:
++    la   t0, irq_handler
++    csrw mtvec, t0
++
++    li   s0, 0                     // helper call count
++    li   s1, 0                     // IRQ entry count
++
++    // Stop the timer and check CONTROL/DIVIDER readback (crt.S set EN=1, DIV=99).
++    li   t0, 0x00490000
++    sw   zero, 0(t0)               // MTIME_CTRL = 0: EN=0, internal clock
++    lw   s10, 0(t0)
++    EXPECT_EQ s10, 0, 2
++    li   t0, 0x00490004
++    lw   s10, 0(t0)
++    EXPECT_EQ s10, 99, 3
++
++    // Program mtime = 0x00000000_00000040 (hi first, then lo).
++    li   t0, 0x0049000C
++    sw   zero, 0(t0)               // MTIMEHI = 0
++    li   t0, 0x00490008
++    li   t1, 0x40
++    sw   t1, 0(t0)                 // MTIMELO = 0x40
++
++    // Read back through MMIO and through time/timeh CSRs.
++    li   t0, 0x00490008
++    lw   s10, 0(t0)
++    EXPECT_EQ s10, 0x40, 4
++    li   t0, 0x0049000C
++    lw   s10, 0(t0)
++    EXPECT_EQ s10, 0, 5
++    csrr s10, 0xC01                 // time
++    EXPECT_EQ s10, 0x40, 6
++    csrr s10, 0xC81                 // timeh
++    EXPECT_EQ s10, 0, 7
++
++    // Program mtime = 0x00000001_00000000 and read back.
++    li   t0, 0x0049000C
++    li   t1, 1
++    sw   t1, 0(t0)                 // MTIMEHI = 1
++    li   t0, 0x00490008
++    sw   zero, 0(t0)               // MTIMELO = 0
++    li   t0, 0x00490008
++    lw   s10, 0(t0)
++    EXPECT_EQ s10, 0, 8
++    li   t0, 0x0049000C
++    lw   s10, 0(t0)
++    EXPECT_EQ s10, 1, 9
++    csrr s10, 0xC01
++    EXPECT_EQ s10, 0, 10
++    csrr s10, 0xC81
++    EXPECT_EQ s10, 1, 11
++
++    // mtimecmp = 0x00000000_FFFFFFFF < mtime -> MTIP pending.
++    li   t0, 0x00490014
++    sw   zero, 0(t0)               // MTIMECMPHI = 0
++    li   t0, 0x00490010
++    li   t1, -1
++    sw   t1, 0(t0)                 // MTIMECMPLO = 0xFFFFFFFF
++    li   t0, 0x00490010
++    lw   s10, 0(t0)
++    EXPECT_EQ s10, -1, 12
++    li   t0, 0x00490014
++    lw   s10, 0(t0)
++    EXPECT_EQ s10, 0, 13
++    li   s4, 0x80
++    li   s5, 0x80
++    csrr t1, mip
++    EXPECT_MIP_MASKED 0x80, 14
++
++    // mtimecmp == mtime (0x00000001_00000000) -> MTIP stays pending.
++    li   t0, 0x00490010
++    sw   zero, 0(t0)               // MTIMECMPLO = 0 (hi still 0, cmp=0 <= mtime)
++    li   t0, 0x00490014
++    li   t1, 1
++    sw   t1, 0(t0)                 // MTIMECMPHI = 1 -> cmp == mtime
++    li   t0, 0x00490014
++    lw   s10, 0(t0)
++    EXPECT_EQ s10, 1, 15
++    li   t0, 0x00490010
++    lw   s10, 0(t0)
++    EXPECT_EQ s10, 0, 16
++    li   s4, 0x80
++    li   s5, 0x80
++    csrr t1, mip
++    EXPECT_MIP_MASKED 0x80, 17
++
++    // mtimecmp = mtime+1 (0x00000001_00000001) -> MTIP cleared by the cmp write.
++    li   t0, 0x00490010
++    li   t1, 1
++    sw   t1, 0(t0)                 // MTIMECMPLO = 1 -> cmp > mtime
++    li   s4, 0
++    li   s5, 0x80
++    csrr t1, mip
++    EXPECT_MIP_MASKED 0, 18
++
++    // Arm pending again with mtimecmp=0x00000000_FFFFFFFF, then write mtime=0:
++    // timer_irq is sticky and must remain 1 until mtimecmp is written.
++    li   t0, 0x00490014
++    sw   zero, 0(t0)               // MTIMECMPHI = 0 (cmp=0x00000000_00000001 <= mtime)
++    li   t0, 0x00490010
++    li   t1, -1
++    sw   t1, 0(t0)                 // MTIMECMPLO = 0xFFFFFFFF, cmp < mtime -> pending
++    li   s4, 0x80
++    li   s5, 0x80
++    csrr t1, mip
++    EXPECT_MIP_MASKED 0x80, 19
++    li   t0, 0x0049000C
++    sw   zero, 0(t0)               // mtime = 0: mtime write alone must not clear MTIP
++    li   t0, 0x00490008
++    sw   zero, 0(t0)
++    li   s4, 0x80
++    li   s5, 0x80
++    csrr t1, mip
++    EXPECT_MIP_MASKED 0x80, 20
++    csrr s10, 0xC01
++    EXPECT_EQ s10, 0, 21
++
++    // Clear MTIP by writing a future mtimecmp = -1 (both halves).
++    li   t0, 0x00490010
++    li   t1, -1
++    sw   t1, 0(t0)
++    li   t0, 0x00490014
++    sw   t1, 0(t0)
++    li   s4, 0
++    li   s5, 0x80
++    csrr t1, mip
++    EXPECT_MIP_MASKED 0, 22
++
++    // Set mtime = 0x00000002_00000000, mtimecmp = 0x00000001_FFFFFFFF -> pending.
++    li   t0, 0x0049000C
++    li   t1, 2
++    sw   t1, 0(t0)                 // MTIMEHI = 2
++    li   t0, 0x00490008
++    sw   zero, 0(t0)               // MTIMELO = 0
++    li   t0, 0x00490014
++    li   t1, 1
++    sw   t1, 0(t0)                 // MTIMECMPHI = 1 (cmp < mtime -> pending)
++    li   t0, 0x00490010
++    li   t1, -1
++    sw   t1, 0(t0)                 // MTIMECMPLO = 0xFFFFFFFF
++    li   s4, 0x80
++    li   s5, 0x80
++    csrr t1, mip
++    EXPECT_MIP_MASKED 0x80, 23
++
++    // Enable MTIE (MIE stays 0) and take the timer IRQ at the csrsi boundary.
++    li   t0, 0x80
++    csrs mie, t0
++    li   s2, 0x80000007           // expected mcause
++    li   s4, 0x80                 // expected mip
++    li   s5, 0x80                 // mip mask
++    li   s8, 0
++    li   s9, 16
++    la   s3, 2f
++    .balign 4
++    csrsi mstatus, 8
++2:  addi s8, s8, 1
++    .balign 4
++    blt  s8, s9, 2b
++    csrci mstatus, 8
++
++    // MTIP must be clear after the handler wrote mtimecmp=-1.
++    li   s4, 0
++    li   s5, 0x80
++    csrr t1, mip
++    EXPECT_MIP_MASKED 0, 24
++
++    call helper_fn
++    li   t0, 1
++    bne  s1, t0, main_fail
++    li   t0, 1
++    bne  s0, t0, main_fail
++    li   t0, 16
++    bne  s8, t0, main_fail
++    li   a0, 0
++    j    SIM_EXIT
++
++main_fail:
++    li   a0, 1
++    j    SIM_EXIT
++
++    .balign 64
++irq_handler:
++    addi sp, sp, -16
++    sw   t0, 0(sp)
++    sw   t1, 4(sp)
++    sw   t2, 8(sp)
++
++    csrr t0, mcause
++    bne  t0, s2, irq_bad
++    csrr t0, mepc
++    bne  t0, s3, irq_bad
++    csrr t0, mip
++    and  t0, t0, s5
++    bne  t0, s4, irq_bad
++    csrr t0, mstatus
++    andi t0, t0, 0x88
++    li   t1, 0x80                 // MIE=0, MPIE=1 on trap entry
++    bne  t0, t1, irq_bad
++
++    addi s1, s1, 1
++
++    // Clear timer pending: mtimecmp = -1 (both halves).
++    li   t0, 0x00490010
++    li   t1, -1
++    sw   t1, 0(t0)
++    li   t0, 0x00490014
++    sw   t1, 0(t0)
++
++    lw   t0, 0(sp)
++    lw   t1, 4(sp)
++    lw   t2, 8(sp)
++    addi sp, sp, 16
++    mret
++
++irq_bad:
++    li   a0, 7
++    j    SIM_EXIT
++
++helper_fn:
++    addi s0, s0, 1
++    ret
+diff --git a/scr1/sim/tests/bpu/bpu_irq_vectored.S b/scr1/sim/tests/bpu/bpu_irq_vectored.S
+new file mode 100644
+index 0000000..9c800e5
+--- /dev/null
++++ b/scr1/sim/tests/bpu/bpu_irq_vectored.S
+@@ -0,0 +1,232 @@
++// bpu_irq_vectored.S - C31/OI-03 follow-up: vectored mtvec machine interrupts.
++//
++// SCR1 implements the vectored mode (SCR1_MTVEC_MODE_EN, scr1_pipe_csr.sv): mtvec[0]=1
++// selects vectored mode, mtvec.base is 64-byte aligned (bits [5:0] read-only zero), and
++// an interrupt redirects to base + 4*code with code 3 (software), 7 (timer), 11 (external),
++// while synchronous exceptions always go to base. This test installs a 64-byte vector
++// table at a 64-byte-aligned base, checks mtvec readback (base|1), and takes each of the
++// three interrupts with MIE=0 arming followed by csrsi mstatus,8 (deterministic boundary):
++//   soft:    SIM_SOFT_IRQ_ADDR <- 1
++//   timer:   MTIMECMPLO <- 0 (MTIMECMPHI already 0) -> mtime>=mtimecmp
++//   external: IPIC line 0 enabled (IDX=0, ICSR.IE=1) and SIM_EXT_IRQ_ADDR <- 1
++// Each vector entry records the code in s7 and jumps to the common handler, which checks
++// mcause, mepc, mip (mask 0x888), mstatus (MIE=0, MPIE=1) and that the executed vector
++// entry matches the expected code (s6), clears all sources and mret's.
++//
++// Self-check: s1 == 3 handler entries, s0 == 2 calls, s8 == 16, s10 == 16, t3 == 24,
++// s7 == s6 for every entry, a0 == 0.
++#include "riscv_macros.h"
++
++    .text
++    .option norvc
++    .globl main
++
++main:
++    la   t0, vec_table
++    ori  t0, t0, 1                 // vectored mode (bit 0)
++    csrw mtvec, t0
++    csrr t1, mtvec
++    la   t2, vec_table
++    ori  t2, t2, 1
++    bne  t1, t2, main_fail
++
++    // IPIC line 0 enabled (level) so SIM_EXT_IRQ_ADDR drives MEIP.
++    csrw 0xBF6, zero               // IDX = 0
++    li   t0, 2                     // ICSR.IE = 1, IMR = 0 (level)
++    csrw 0xBF7, t0
++
++    li   s0, 0                     // helper call count
++    li   s1, 0                     // IRQ entry count
++    li   s2, 0                     // expected mcause (set per phase)
++    li   s3, 0                     // expected mepc (set per phase)
++    li   s4, 0                     // expected mip (set per phase)
++    li   s5, 0x888                 // mip mask
++    li   s6, 0                     // expected vector code (set per phase)
++    li   s7, 0                     // actual vector code (set by the entry stub)
++    li   s8, 0                     // post-mret loop counter
++    li   s9, 16
++    li   s10, 0                    // pending-loop counter
++    li   s11, 16
++    li   t3, 0                    // warm-up loop counter
++    li   t4, 24
++
++    // Enable MSIE, MTIE, MEIE locally; MIE stays 0 while arming each source.
++    li   t0, 0x888
++    csrs mie, t0
++
++    // Predictor warm-up: taken-branch loop + call/return (RAS).
++1:  addi t3, t3, 1
++    .balign 4
++    blt  t3, t4, 1b
++    call helper_fn
++
++    // ---------------- Phase 1: software interrupt -> vector base + 4*3 ----------------
++    li   t0, 0xF0000200
++    li   t1, 1
++    sw   t1, 0(t0)                 // MSIP pending while MIE=0
++    li   s10, 0
++1:  addi s10, s10, 1
++    .balign 4
++    blt  s10, s11, 1b
++    li   s2, 0x80000003
++    li   s4, 0x8                    // mip.MSIP only
++    li   s6, 3                      // vector code 3
++    li   s8, 0
++    la   s3, 2f
++    .balign 4
++    csrsi mstatus, 8
++2:  addi s8, s8, 1
++    .balign 4
++    blt  s8, s9, 2b
++    csrci mstatus, 8
++    li   t0, 16
++    bne  s8, t0, main_fail
++
++    // ---------------- Phase 2: timer interrupt -> vector base + 4*7 -------------------
++    li   t0, 0x00490014
++    sw   zero, 0(t0)               // MTIMECMPHI = 0
++    li   t0, 0x00490010
++    sw   zero, 0(t0)               // MTIMECMPLO = 0 -> mtime>=mtimecmp, MTIP pending
++    li   s10, 0
++1:  addi s10, s10, 1
++    .balign 4
++    blt  s10, s11, 1b
++    li   s2, 0x80000007
++    li   s4, 0x80                   // mip.MTIP only
++    li   s6, 7                      // vector code 7
++    li   s8, 0
++    la   s3, 2f
++    .balign 4
++    csrsi mstatus, 8
++2:  addi s8, s8, 1
++    .balign 4
++    blt  s8, s9, 2b
++    csrci mstatus, 8
++    li   t0, 16
++    bne  s8, t0, main_fail
++
++    // ---------------- Phase 3: external interrupt -> vector base + 4*11 --------------
++    li   t0, 0xF0000100
++    li   t1, 1
++    sw   t1, 0(t0)                 // irq_lines[0]=1 -> IPIC line 0 (level) pending
++    li   s10, 0
++1:  addi s10, s10, 1
++    .balign 4
++    blt  s10, s11, 1b
++    li   s2, 0x8000000B
++    li   s4, 0x800                  // mip.MEIP only
++    li   s6, 11                     // vector code 11
++    li   s8, 0
++    la   s3, 2f
++    .balign 4
++    csrsi mstatus, 8
++2:  addi s8, s8, 1
++    .balign 4
++    blt  s8, s9, 2b
++    csrci mstatus, 8
++    li   t0, 16
++    bne  s8, t0, main_fail
++
++    // Predictor activity after the three interrupts (RAS call + taken-branch loop).
++    call helper_fn
++    li   s8, 0
++3:  addi s8, s8, 1
++    .balign 4
++    blt  s8, s9, 3b
++
++    li   t0, 3
++    bne  s1, t0, main_fail
++    li   t0, 2
++    bne  s0, t0, main_fail
++    li   t0, 16
++    bne  s8, t0, main_fail
++    li   t0, 16
++    bne  s10, t0, main_fail
++    li   t0, 24
++    bne  t3, t0, main_fail
++    li   a0, 0
++    j    SIM_EXIT
++
++main_fail:
++    li   a0, 1
++    j    SIM_EXIT
++
++// 64-byte vector table: entry i at base+4*i. Interrupt codes: soft=3, timer=7, ext=11.
++    .balign 64
++vec_table:
++    j    vec_unexpected            // code 0
++    j    vec_unexpected            // code 1
++    j    vec_unexpected            // code 2
++    j    vec_soft                  // code 3
++    j    vec_unexpected            // code 4
++    j    vec_unexpected            // code 5
++    j    vec_unexpected            // code 6
++    j    vec_timer                 // code 7
++    j    vec_unexpected            // code 8
++    j    vec_unexpected            // code 9
++    j    vec_unexpected            // code 10
++    j    vec_ext                   // code 11
++    j    vec_unexpected            // code 12
++    j    vec_unexpected            // code 13
++    j    vec_unexpected            // code 14
++    j    vec_unexpected            // code 15
++
++vec_unexpected:
++    li   s7, 0
++    j    irq_handler
++vec_soft:
++    li   s7, 3
++    j    irq_handler
++vec_timer:
++    li   s7, 7
++    j    irq_handler
++vec_ext:
++    li   s7, 11
++    j    irq_handler
++
++    .balign 64
++irq_handler:
++    addi sp, sp, -16
++    sw   t0, 0(sp)
++    sw   t1, 4(sp)
++    sw   t2, 8(sp)
++
++    csrr t0, mcause
++    bne  t0, s2, irq_bad
++    csrr t0, mepc
++    bne  t0, s3, irq_bad
++    csrr t0, mip
++    and  t0, t0, s5
++    bne  t0, s4, irq_bad
++    csrr t0, mstatus
++    andi t0, t0, 0x88
++    li   t1, 0x80                  // MIE=0, MPIE=1 on trap entry
++    bne  t0, t1, irq_bad
++    bne  s7, s6, irq_bad           // must have come through base + 4*code
++
++    addi s1, s1, 1
++
++    // Clear all three sources before returning.
++    li   t0, 0xF0000200
++    sw   zero, 0(t0)
++    li   t0, 0xF0000100
++    sw   zero, 0(t0)
++    li   t0, 0x00490010
++    li   t1, -1
++    sw   t1, 0(t0)                 // MTIMECMPLO = -1
++    li   t0, 0x00490014
++    sw   t1, 0(t0)                 // MTIMECMPHI = -1
++
++    lw   t0, 0(sp)
++    lw   t1, 4(sp)
++    lw   t2, 8(sp)
++    addi sp, sp, 16
++    mret
++
++irq_bad:
++    li   a0, 7
++    j    SIM_EXIT
++
++helper_fn:
++    addi s0, s0, 1
++    ret
+diff --git a/scr1/sim/tests/bpu/bpu_irq_wfi.S b/scr1/sim/tests/bpu/bpu_irq_wfi.S
+new file mode 100644
+index 0000000..9337a7d
+--- /dev/null
++++ b/scr1/sim/tests/bpu/bpu_irq_wfi.S
+@@ -0,0 +1,139 @@
++// bpu_irq_wfi.S - C31/OI-03 follow-up: WFI with a pending locally-enabled interrupt.
++//
++// SCR1 implements WFI (scr1_pipe_exu.sv): it enters the WFI halted state only when no
++// locally enabled interrupt is pending (csr2exu_ip_ie_i == 0); when an interrupt is
++// already pending and enabled in mie, WFI completes without halting. NMI is not
++// implemented by SCR1 (no NMI input; only the standard external/software/timer IRQs).
++//
++// The test enables MSIE, raises the software interrupt line with MIE=0, runs a
++// predicted loop while it is pending, executes WFI (must retire immediately; the
++// following addi must execute), and then enables MIE with csrsi: the pending software
++// interrupt is taken at the csrsi boundary with mepc = next instruction. The handler
++// checks mcause=0x80000003, mepc, mip.MSIP=1 and mstatus (MIE=0, MPIE=1), clears the
++// line and mret's.
++//
++// Self-check: s1 == 1 entry, s0 == 2 calls, s8 == 1 (post-WFI instruction),
++// s10 == 16 (post-mret loop), s6 == 24 (warm-up), a0 == 0.
++#include "riscv_macros.h"
++
++    .text
++    .option norvc
++    .globl main
++
++main:
++    la   t0, irq_handler
++    csrw mtvec, t0
++
++    li   s0, 0                     // helper call count
++    li   s1, 0                     // IRQ entry count
++    li   s2, 0x80000003            // expected mcause: machine software interrupt
++    li   s3, 0                     // expected mepc (set before csrsi)
++    li   s4, 0x8                   // expected mip bits (MSIP)
++    li   s5, 0x8                   // mip mask
++    li   s6, 0                     // warm-up loop counter
++    li   s7, 24
++    li   s8, 0                     // post-WFI marker
++    li   s9, 16                    // post-mret loop bound
++    li   s10, 0                    // pending/post loop counter
++    li   s11, 16
++
++    // Locally enable MSIE; global MIE stays 0.
++    li   t0, 8
++    csrs mie, t0
++
++    // Predictor warm-up: taken-branch loop + call/return (RAS).
++1:  addi s6, s6, 1
++    .balign 4
++    blt  s6, s7, 1b
++    call helper_fn
++
++    // Raise software interrupt while MIE=0, run a predicted loop with it pending.
++    li   t0, 0xF0000200
++    li   t1, 1
++    sw   t1, 0(t0)
++    li   s10, 0
++1:  addi s10, s10, 1
++    .balign 4
++    blt  s10, s11, 1b
++
++    // Pending and locally enabled: check mip then WFI (must not halt).
++    csrr t0, mip
++    andi t0, t0, 8
++    li   t1, 8
++    bne  t0, t1, main_fail
++    wfi
++    addi s8, s8, 1                 // must execute: WFI completed with IRQ pending
++
++    // Enable global MIE: pending IRQ is taken at this csrsi boundary, mepc = 2f.
++    li   s10, 0
++    la   s3, 2f
++    .balign 4
++    csrsi mstatus, 8
++2:  addi s10, s10, 1
++    .balign 4
++    blt  s10, s11, 2b
++
++    call helper_fn
++    csrci mstatus, 8
++    li   t0, 1
++    bne  s1, t0, main_fail
++    li   t0, 2
++    bne  s0, t0, main_fail
++    li   t0, 1
++    bne  s8, t0, main_fail
++    li   t0, 16
++    bne  s10, t0, main_fail
++    li   t0, 24
++    bne  s6, t0, main_fail
++    li   a0, 0
++    j    SIM_EXIT
++
++main_fail:
++    li   a0, 1
++    j    SIM_EXIT
++
++    .balign 64
++irq_handler:
++    addi sp, sp, -16
++    sw   t0, 0(sp)
++    sw   t1, 4(sp)
++    sw   t2, 8(sp)
++
++    csrr t0, mcause
++    bne  t0, s2, irq_bad
++    csrr t0, mepc
++    bne  t0, s3, irq_bad
++    csrr t0, mip
++    and  t0, t0, s5
++    bne  t0, s4, irq_bad
++    csrr t0, mstatus
++    andi t0, t0, 0x88
++    li   t1, 0x80                  // MIE=0, MPIE=1 on trap entry
++    bne  t0, t1, irq_bad
++
++    addi s1, s1, 1
++
++    // Clear software interrupt line (and the other sources as a no-op).
++    li   t0, 0xF0000200
++    sw   zero, 0(t0)
++    li   t0, 0xF0000100
++    sw   zero, 0(t0)
++    li   t0, 0x00490010
++    li   t1, -1
++    sw   t1, 0(t0)
++    li   t0, 0x00490014
++    sw   t1, 0(t0)
++
++    lw   t0, 0(sp)
++    lw   t1, 4(sp)
++    lw   t2, 8(sp)
++    addi sp, sp, 16
++    mret
++
++irq_bad:
++    li   a0, 7
++    j    SIM_EXIT
++
++helper_fn:
++    addi s0, s0, 1
++    ret
+diff --git a/scr1/tb/uvm/core/dpi_iss.c b/scr1/tb/uvm/core/dpi_iss.c
+index 85cb27b..5e0270e 100644
+--- a/scr1/tb/uvm/core/dpi_iss.c
++++ b/scr1/tb/uvm/core/dpi_iss.c
+@@ -20,39 +20,73 @@ static uint8_t  mem[MEM_BYTES];
+ static rv32_iss_t  iss;
+ static rv32_retire_t ret;
+ static uint32_t last_pc, last_pc_next, last_rd_addr, last_rd_wdata, last_trap;
+-static uint32_t irq_pending = (1u << 7);   /* timer_irq is 1 right after reset */
+-static uint64_t mtimecmp = 0;              /* mtimecmp reset value */
++/* Timer / IPIC state observed through the TB MMIO windows (SCR1 timer at 0x0049_0000
++ * and the simulation page at 0xF000_0000). mtime is modelled as programming-visible
++ * state: writes/reads and the mtime>=mtimecmp comparator follow scr1_timer.sv; the
++ * per-cycle increment/divider is not modelled by this timing-free ISS, so tests that
++ * need an exact mtime value stop the timer (MTIME_CTRL.EN=0) before programming it. */
++static uint32_t irq_lines = 0;             /* raw external IRQ lines (SIM_EXT_IRQ_ADDR) */
++static uint32_t soft_irq = 0;              /* SIM_SOFT_IRQ_ADDR bit 0 */
++static uint32_t timer_irq = 1;             /* timer_irq is 1 after reset (mtimecmp=0) */
++static uint64_t mtime = 0, mtimecmp = 0;
++static uint32_t timer_en = 1, timer_clksrc = 0, timer_div = 0;
+ 
+-static void update_mtip(void) {
+-    if (mtimecmp == 0) irq_pending |= (1u << 7);
+-    else               irq_pending &= ~(1u << 7);
++static void timer_reset(void) {
++    irq_lines = 0; soft_irq = 0; timer_irq = 1;
++    mtime = 0; mtimecmp = 0; timer_en = 1; timer_clksrc = 0; timer_div = 0;
++}
++/* scr1_timer.sv: timer_irq is set when mtime>=mtimecmp while 0; when it is already 1
++ * it is only re-evaluated on a write to mtimecmp (sticky otherwise). */
++static void update_timer_irq(int cmp_written) {
++    int cmp = (mtime >= mtimecmp);
++    if (!timer_irq || cmp_written) timer_irq = cmp ? 1u : 0u;
++}
++static uint32_t irq_pending_bits(void) {
++    return (soft_irq ? (1u << 3) : 0u) | (timer_irq ? (1u << 7) : 0u);
+ }
+ 
+ static uint32_t ld(void *ctx, uint32_t a, int n) {
+     (void)ctx; uint32_t v = 0;
++    if (n == 4 && !(a & 3u)) {
++        if (a == 0xF0000200u) return soft_irq & 1u;
++        if (a == 0xF0000100u) return irq_lines & 0xFFFFu;
++        if (a >= 0x00490000u && a < 0x00490020u) {
++            switch (a) {
++                case 0x00490000u: return (timer_clksrc << 1) | (timer_en & 1u);
++                case 0x00490004u: return timer_div & 0x3FFu;
++                case 0x00490008u: return (uint32_t)mtime;
++                case 0x0049000Cu: return (uint32_t)(mtime >> 32);
++                case 0x00490010u: return (uint32_t)mtimecmp;
++                case 0x00490014u: return (uint32_t)(mtimecmp >> 32);
++                default: return 0u;
++            }
++        }
++    }
+     for (int i = n - 1; i >= 0; i--) v = (v << 8) | mem[(a + i) & (MEM_BYTES - 1)];
+     return v;
+ }
+ static void st(void *ctx, uint32_t a, int n, uint32_t v) {
+     (void)ctx;
+-    /* Do not mirror SIM MMIO or timer registers into RAM: 0xF0000200 masked to the
+-     * 1 MiB array would overwrite mem[0x200] (the reset vector). Track the IRQ lines
+-     * exactly like the TB/timer (see iss_main.c). */
++    /* Simulation MMIO (SIM_PRINT/SOFT_IRQ/EXT_IRQ) and timer registers are not RAM;
++     * do not mirror them into the 1 MiB memory image. */
+     if ((a & 0xFFFFF000u) == 0xF0000000u) {
+-        if (a == 0xF0000200u) {
+-            if (v & 1u) irq_pending |= (1u << 3); else irq_pending &= ~(1u << 3);
+-        } else if (a == 0xF0000100u) {
+-            if (v & 1u) irq_pending |= (1u << 11); else irq_pending &= ~(1u << 11);
+-        }
++        if (a == 0xF0000200u) soft_irq = v & 1u;
++        else if (a == 0xF0000100u) irq_lines = v & 0xFFFFu;
+         return;
+     }
+-    if (a >= 0x00490000u && a < 0x00490020u) {
+-        if (a == 0x00490010u) {
+-            mtimecmp = (mtimecmp & 0xFFFFFFFF00000000ULL) | (uint64_t)v;
+-            update_mtip();
+-        } else if (a == 0x00490014u) {
+-            mtimecmp = (mtimecmp & 0x00000000FFFFFFFFULL) | ((uint64_t)v << 32);
+-            update_mtip();
++    if (n == 4 && !(a & 3u) && a >= 0x00490000u && a < 0x00490020u) {
++        switch (a) {
++            case 0x00490000u: timer_en = v & 1u; timer_clksrc = (v >> 1) & 1u; break;
++            case 0x00490004u: timer_div = v & 0x3FFu; break;
++            case 0x00490008u: mtime = (mtime & 0xFFFFFFFF00000000ULL) | (uint64_t)v;
++                              update_timer_irq(0); break;
++            case 0x0049000Cu: mtime = (mtime & 0x00000000FFFFFFFFULL) | ((uint64_t)v << 32);
++                              update_timer_irq(0); break;
++            case 0x00490010u: mtimecmp = (mtimecmp & 0xFFFFFFFF00000000ULL) | (uint64_t)v;
++                              update_timer_irq(1); break;
++            case 0x00490014u: mtimecmp = (mtimecmp & 0x00000000FFFFFFFFULL) | ((uint64_t)v << 32);
++                              update_timer_irq(1); break;
++            default: break;
+         }
+         return;
+     }
+@@ -67,14 +101,14 @@ void iss_init(int reset_pc) {
+     memset(mem, 0, sizeof mem);
+     rv32_reset(&iss, &env, (uint32_t)reset_pc);
+     rv32_set_full_traps(&iss, 1);   /* full CSR/trap/IRQ model for lock-step */
+-    irq_pending = (1u << 7); mtimecmp = 0;
++    timer_reset();
+     last_pc = last_pc_next = last_rd_addr = last_rd_wdata = last_trap = 0;
+ }
+ 
+ void iss_reset(int reset_pc) {
+     rv32_reset(&iss, &env, (uint32_t)reset_pc);   // keeps the loaded memory
+     rv32_set_full_traps(&iss, 1);
+-    irq_pending = (1u << 7); mtimecmp = 0;
++    timer_reset();
+ }
+ 
+ void iss_load(int addr, int data) {
+@@ -107,7 +141,9 @@ int iss_load_file(const char *path) {
+ }
+ 
+ void iss_step(void) {
+-    rv32_set_irq(&iss, irq_pending);
++    rv32_set_irq(&iss, irq_pending_bits());
++    rv32_set_irq_lines(&iss, irq_lines);
++    rv32_set_time(&iss, mtime);
+     rv32_step(&iss, &ret);
+     last_pc      = ret.pc;
+     last_pc_next = ret.pc_next;

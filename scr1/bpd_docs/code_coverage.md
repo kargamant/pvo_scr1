@@ -31,6 +31,14 @@
 > must be closed with **additional tests**; exceptions are a **separate, revised/minimized
 > waiver list** (the 138 proposed / 117 remaining waivers are **not approved** yet).
 > Artifacts: `/tmp/fixint_logs/codecov.log`, `/tmp/fixint_codecov/work/`.
+> **Round-25 addendum (2026-12-25):** waiver-closure tests implemented/analyzed in
+> [`proposals/WTESTS.md`](proposals/WTESTS.md): T-1 closes CG-13 `other×hit`/`hit×btb_wins`
+> (64-test run **709/962 = 73.70%**, Score 86.1011; if integrated proposed waivers 138→136;
+> baseline remains 62/77, 707/962, 138/117); T-3 (`early×trained`) unreachable due reset/model
+> edge timing (W-33 corrected rationale); T-4 (`imem×yes`) structurally unreachable (N-3 RTL
+> rationale); T-2 (CG-07) config-scoped plan. C31 follow-up tests/models: `proposals/C31F.md`
+> (validated in isolation, not in baseline). Backend FPGA measurements: `proposals/BACKEND.md`.
+
 
 > **Owner decision 2026-12-21 (updated):** **interim tool is xsim 2023.2** —
 > `xelab --cc_type sbct` (statement, branch, condition, toggle) + `xcrg` report; a tool

@@ -53,7 +53,7 @@
 **Итог M3: PARTIAL.** D-01/OI-11 и D-02/OI-13 **Fixed/Closed (verified)**; функциональное ядро
 (62/62 L2, 56/56 ISA, dmem/imem 372/372, X 69/69, 77/77 core), C29/CFG-14, A-028/A-035/A-037,
 C31 интегрирован/закрыт P2, B10/TP-063/F-026 интегрирован/verified, TP-064 verified, RM-02
-dropped (scope). **RAS check выполнен 2026-12-25 (архитектурных ошибок нет; M3-пункт закрыт).** **Остаются:** C31/OI-03 follow-up (owner-required), формальный 4-state (M4). M3 closure не полон из-за C31 follow-up (и M4 formal).
+dropped (scope). **RAS check выполнен 2026-12-25 (архитектурных ошибок нет; M3-пункт закрыт).** **Остаются:** C31/OI-03 follow-up (owner-required; **тесты/модели реализованы и провалидированы в изоляции 2026-12-25: `proposals/C31F.md` — 5 тестов, 67/67 L2, 56/56 ISA, core 17/17; в baseline не интегрированы**), формальный 4-state (M4). M3 closure не полон из-за C31 follow-up (и M4 formal).
 
 ## M4 — Formal closure (OPEN)
 
@@ -99,7 +99,7 @@ compare), 4-state; unbounded/FV-014/GSHARE и assumptions остаются — M
 - [x] **CFG-14** (4-state xsim) выполнен: `run_x4.sh` all-on **69/69**, X-монитор, 58 plain + 11 special (61 non-stress tests), `xfail=0`, SVA0; формальный 4-state open — §4.6.1, [`x4_xcheck.md`](x4_xcheck.md); **CFG-15** — 6 directed ×37
 - [ ] **P09 full** — out-of-scope (owner 2026-12-21; micro sweep в matrix) — §4.5
 
-**Итог M6: PARTIAL** (2026-12-25: xsim flow implemented/run; FSM/MC-DC tool позже — deferred; добить тесты; waiver review подготовлен, не утверждён). Fixed RTL: matrix 52/52 (62/62; CFG-13 30/30),
+**Итог M6: PARTIAL** (2026-12-25: xsim flow implemented/run; FSM/MC-DC tool позже — deferred; waiver review подготовлен, не утверждён; T-1 waiver-closure test closes 2 bins in isolation (`proposals/WTESTS.md`: 709/962 on 64-test run; not integrated); T-3/T-4 non-reachable rationales; coverage-closing tests pending). Fixed RTL: matrix 52/52 (62/62; CFG-13 30/30),
 CG-09 13/13 → 31/34, codecov 118/118 (provisional), X-sweep 69/69. Code-coverage targets не
 закрыты; waivers/exclusions не утверждены; xsim flow прогнан (77/77, `-a` 78/78), тесты на закрытие пробелов ещё не добавлялись.
 
@@ -167,7 +167,7 @@ waivers list, xsim/FSM-MC-DC, final release regression).
 4. **M5:** одобрить CFG-12 waiver/decision; зафиксировать P06/P07/P09 out-of-scope (P09 partial).
 5. **M6:** interim **xsim 2023.2 `--cc_type sbct`** flow реализован/прогнан 2026-12-25 (77/77, `-a` 78/78); добавить тесты на закрытие покрытия (toggle/IFU/EXU/scope), пересмотреть/минимизировать исключения (review подготовлен 2026-12-25);
    FSM/MC-DC — инструмент позже (deferred, не waiver); закрыть CG-09 (3 structural waivers).
-6. **M7:** выполнить **backend** (синтез/STA/area/power); после закрытия owner-required работ —
+6. **M7:** backend FPGA-измерения выполнены 2026-12-25 (`proposals/BACKEND.md`: `scr1_top_axi`, Nexys4DDR, 30 MHz; fixed vs pre-fix LUT 13824 vs 14060, FF 7738 vs 7756, WNS +2.578 vs +1.664 ns, power 0.126 vs 0.128 W vectorless; FPGA core-cluster only, не ASIC; ASIC PDK/OpenSTA/SAIF отсутствуют); после закрытия owner-required работ —
    финальная clean-tree регрессия на release commit, review отчёта/checklist, baseline
    документов на release-хеше и owner sign-off.
 

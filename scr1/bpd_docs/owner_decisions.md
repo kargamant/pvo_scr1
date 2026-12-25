@@ -168,3 +168,59 @@
   **M5 MET**, **M6 PARTIAL** (xsim done; FSM/MC-DC deferred; tests/waivers open), **M7 OPEN /
   NOT READY** (backend + final regression/sign-off). Открыто: C31 follow-up, formal stronger,
   waivers approval/minimized list + T-1..T-4, tests to close coverage, backend, final sign-off.
+
+
+## 2026-12-25 (3) — C31 follow-up, waiver-closure tests, backend measurements
+
+- **C31/OI-03 follow-up (owner Q7 «доработка») — scope реализован и провалидирован в изоляции
+  (proposal, не в baseline):** [`proposals/C31F.md`](proposals/C31F.md), `proposals/c31f.patch`
+  (9 файлов: 4 ISS/TB + 5 тестов; apply-check OK на `04e6324`). Сделано:
+  `bpu_irq_vectored` (векторный `mtvec`: soft=3/timer=7/ext=11, base+4*code; sync trap→base),
+  модель `mtime/mtimecmp/control/divider/time/timeh` + `bpu_irq_timer_mtime` (64-битные
+  границы, `>=`, RTL-sticky; цикловой инкремент в timing-free ISS не моделируется — таймер
+  останавливается для детерминизма), IPIC-модель до 16 линий + `bpu_irq_ipic` (IER/IMR/
+  IINVR/IPR RW1C, level/edge, приоритет/SOI/EOI, реальный IRQ line1), `bpu_irq_wfi` (WFI
+  при ожидающем локально разрешённом IRQ), `bpu_irq_reset_pending` (mid-reset 700 /
+  late-reset с pending IRQ, `mip==0` после reset). **NMI в SCR1 отсутствует** (architectural
+  non-feature); **debug entry/exit с pending IRQ недостижим в TB** (нет JTAG/DM-драйвера,
+  `tck=0`) — limitation, не заявляется; **store→IRQ при `MIE=1`** остаётся
+  микроархитектурно-зависимым (причина: `exu2csr_take_irq = csr2exu_irq & ~exu_busy`);
+  новые тесты используют детерминированный шаблон `MIE=0` → `csrsi`.
+  Валидация в изоляции: L2 **67/67**, ISA **56/56**, core **17/17**, X4 новых **5/5**,
+  wait-state sweep новых **180/180**; полный 77-run/CFG/coverage/formal не перезапускались.
+  **В baseline пока не интегрировано** (62 теста/77 прогонов); рекомендуется интегрировать
+  для закрытия C31 follow-up (потребует полного re-baseline и review).
+- **Waiver-closure tests (Q9/Q10 «добить тесты») — proposal, не в baseline:**
+  [`proposals/WTESTS.md`](proposals/WTESTS.md), `proposals/wtests.patch` (5 файлов, apply-check
+  OK на `04e6324`). **T-1 `bpu_smc_ibtb_other`** (SMC+fence.i: train IBTB косвенным jalr в X →
+  патч X в прямой jal → raw IBTB hit=1, class=other, prio=btb_wins; функционально безопасно,
+  `ibtb_predict_vd=0`) — **закрывает 2 бина CG-13** (`other×hit`, `hit×btb_wins`): на
+  64-тестовом прогоне **709/962 = 73.70%**, Score **86.1011**, L2 **64/64**, core **80/80**
+  (60 plain + 14 special + 6 bench), X4 новых PASS. Если интегрировать T-1, **proposed
+  waivers 138→136** (бины покрыты); baseline сейчас — 62/77, 707/962, 138/117 (без изменений).
+  **T-3 `bpu_ras_early_trained`**: тест PASS, но `early×trained` **не достижим** — reset-хук
+  срабатывает только на posedge, модель RAS обновляется после posedge+1ns; N≤10 даёт
+  `early×clean`, N≥11 — `mid×trained`; рекомендация — оставить W-33 waiver с исправленным
+  обоснованием (тест опционален). **T-4 `imem×yes`**: **структурно недостижим** —
+  `imem_wait=1` требует `~imem_req_ack`, а `ack=~req_fifo_full`; при `q=8` redirect FIFO пуст
+  (`ack=1`), при `imem_wait=1` всегда `q≤7`; рекомендуется N-3 waiver с этим обоснованием
+  (ранее N-3 был «remaining»). **T-2 CG-07**: BHT16/BTB256 легальна (независимые параметры),
+  но нужна новая CFG-сборка + merge covdb + directed alias-тест (эскиз в отчёте) — не
+  реализовано, fallback config-scoped waiver. **W-35/W-37** (T-1) реально drop→тест;
+  **W-33** (T-3) — waiver с новым rationale; **N-3** (T-4) — waiver/remaining по решению owner.
+- **Backend (owner Q14 «нужны») — фактические измерения на fixed RTL (FPGA-поток, не ASIC):**
+  [`proposals/BACKEND.md`](proposals/BACKEND.md), `proposals/backend.patch`,
+  скрипты `scr1/bpd_docs/backend/` (`run_vivado.sh`, `vivado_backend.tcl`, `run_yosys.sh`,
+  `yosys_prep.py`, `core_clk.xdc`; apply-check OK на `04e6324`). Target: `scr1_top_axi`
+  (core-cluster FPGA-проекта Nexys4DDR, `xc7a100tcsg324-1`, CPU_CLK 30 MHz; **без board BD/MIG/DDR**,
+  т.к. в Vivado нет board-файлов Digilent); Vivado 2023.2 post-route synth+impl+route.
+  Fixed (`04e6324`/`bpd@7781aa6`) vs pre-fix (`8b25359`): Slice LUT **13 824** vs 14 060
+  (−236, −1.68%); FF **7 738** vs 7 756 (−18); BRAM 16/16; DSP 4/4; WNS CPU_CLK **+2.578** vs
+  +1.664 ns; WHS **+0.054** vs +0.074 ns; TNS=THS=0; Fmax ≈ **32.5** vs 31.6 MHz (extrapolated);
+  total on-chip power **0.126** vs 0.128 W (vectorless, Medium confidence; dynamic 0.041 vs
+  0.044). Yosys cross-check: fixed −28 LUT vs pre-fix (знак/величина LUT-дельты зависят от
+  маппера; эффект фиксов на площадь мал ≤~2% LUT). **Ограничения:** это FPGA-измерения
+  core-кластера, не board и **не ASIC sign-off**; ASIC PDK/OpenROAD/OpenSTA/power-инструментов
+  и SAIF-активности в окружении нет; power — vectorless-оценка; WNS +2.578 ns на 30 MHz —
+  запас ~7.7% периода. **M7 остаётся OPEN/NOT READY** (ASIC target/PDK для STA/power,
+  интеграция C31/waiver-тестов, formal stronger, финальный clean-tree regression + sign-off).

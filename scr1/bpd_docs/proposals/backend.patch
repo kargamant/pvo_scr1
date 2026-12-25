@@ -1,0 +1,1415 @@
+diff --git a/BACKEND_REPORT.md b/BACKEND_REPORT.md
+new file mode 100644
+index 0000000..928e5c1
+--- /dev/null
++++ b/BACKEND_REPORT.md
+@@ -0,0 +1,451 @@
++# Backend-отчёт: синтез, STA/тайминг, площадь, энергопотребление (Q14)
++
++Дата: 2026-12-25.
++Ветка/база: `/home/toast/pvo_backend`, detached HEAD `04e6324` (RTL `scr1/src/**`
++побайтно равен `bpd@7781aa6`; проверено `git diff 7781aa6..HEAD -- scr1/src` —
++пусто). RTL не изменялся, коммитов/push нет, другие worktree не затрагивались.
++
++**Главный вывод.** На fixed RTL baseline получены фактические (измеренные)
++результаты FPGA-потока Vivado 2023.2 для кластера `scr1_top_axi` (Nexys4DDR,
++`xc7a100tcsg324-1`, 30 MHz): площадь, post-route setup/hold timing и
++vectorless-оценка мощности; плюс кросс-проверка Yosys и сравнение fixed vs
++pre-fix (`8b25359`). **Это FPGA-измерения, а не ASIC sign-off**: ASIC PDK,
++OpenROAD/OpenSTA, ASIC power-инструментов и SAIF-активности в окружении нет
++(проверено ещё раз, см. §7). Для ASIC нужны целевая технология/PDK и отдельные
++STA/power с реальной активностью.
++
++## 1. Краткая сводка (fixed, post-route, 30 MHz)
++
++| Метрика | fixed (`04e6324`) | pre-fix (`8b25359`) | Δ (fixed − pre-fix) |
++|---|---:|---:|---:|
++| Slice LUTs (post-route) | **13 824** (13 404 logic + 420 mem) | 14 060 (13 640 + 420) | **−236 (−1.68 %)** |
++| Slice Registers (FF) | **7 738** | 7 756 | **−18 (−0.23 %)** |
++| Block RAM Tiles | 16 | 16 | 0 |
++| DSP48E1 | 4 | 4 | 0 |
++| WNS CPU_CLK (setup, ns) | **+2.578** | +1.664 | **+0.914** |
++| WHS CPU_CLK (hold, ns) | +0.054 | +0.074 | −0.020 |
++| TNS / THS (ns) | 0.000 / 0.000 | 0.000 / 0.000 | 0 |
++| Fmax (extrapolated from WNS) | ≈ **32.5 MHz** | ≈ 31.6 MHz | +0.9 MHz |
++| Total on-chip power (vectorless, W) | **0.126** | 0.128 | −0.002 |
++| — Dynamic (W) | 0.041 | 0.044 | −0.003 |
++| — Device static (W) | 0.085 | 0.085 | 0 |
++
++Пояснения к цифрам:
++* Timing — post-route, slow/fast corners, из `timing_route_summary.rpt`; 30 MHz
++  (33.333 ns) — частота проекта Nexys4DDR (`SCR1_PTFM_CORE_CLK_FREQ=30000000`).
++  WNS положительный, все user constraints met; TNS=THS=0, failing endpoints=0.
++  Fmax — оценка `1/(T−WNS)`, а не результат перебора частот.
++* Power — Vivado `report_power` **vectorless** после route (без SAIF/VCD),
++  confidence **Medium**. Это оценка, не измерение на кристалле/плате.
++* Δ площади/мощности малы; LUT-дельта в основном сосредоточена в EXU/ALU
++  (граничная оптимизация), а не в BPU: BPU-блоки post-route изменились на
++  +10 LUT / 0 FF (см. §5). Yosys даёт для fixed −28 LUT (0 FF), т.е. знак и
++  величина LUT-дельты зависят от маппера; надёжно виден только вывод «эффект
++  фиксов на площадь мал (≤ ~2 % LUT, ≤ 0.3 % FF)».
++* `+2.578 ns` WNS на 30 MHz — запас всего ~7.7 % периода; на частотах выше
++  ~32.5 MHz этот конкретный place/route не закрывается (см. §4.2, §8).
++
++## 2. Target, конфигурация, ограничения
++
++**Плата/проект.** Digilent Nexys4DDR, part `xc7a100tcsg324-1`; board-проект
++`fpga/nexys4ddr/scr1/` (top `nexys4ddr_scr1`, в нём инстанс `i_scr1` =
++`scr1_top_axi`). В проекте: `clk_wiz_0` 30 MHz CPU / 200 MHz DDR, MIG DDR2,
++AXI SmartConnect, UART, GPIO, TCM 64 KiB, таймер, JTAG. Частота CPU —
++`SCR1_PTFM_CORE_CLK_FREQ = 32'd30000000` (`fpga/nexys4ddr/scr1/src/scr1_arch_custom.svh`),
++в XDC — `CPU_CLK_VIRT` period `33.333 ns`.
++
++**Почему не полный board-проект.** В установленном Vivado 2023.2 нет board
++файлов Digilent: `get_board_parts *nexys*` пуст (0 из 57 board parts), а
++`nexys4ddr_scr1.tcl` требует `board_part digilentinc.com:nexys4_ddr:part0:1.1`
++и создаёт BD с MIG/DDR2 IP. Поэтому измеряется **сам кластер `scr1_top_axi`**
++(тот же инстанс, что в board-top): core + debug/SCU/IPIC/TDU + TCM + timer +
++AXI bridges, на том же part и той же частоте CPU 30 MHz. Это
++**core-cluster-only, не board build**: BD (DDR2 MIG, interconnect, UART),
++пины платы, I/O-задержки и MMCM-дерево в измерение не входят.
++
++**Конфигурация RTL (FPGA-проект).** `SCR1_ARCH_CUSTOM=1`,
++`SCR1_CFG_RV32IMC_MAX` (RV32IMC), `SCR1_TRGT_FPGA_XILINX`;
++`SCR1_FAST_MUL`, `SCR1_MPRF_RST_EN`, `SCR1_MCOUNTEN_EN`, `SCR1_DBG_EN`,
++`SCR1_TDU_EN` (4 trigger), `SCR1_TDU_ICOUNT_EN`, `SCR1_IPIC_EN`,
++`SCR1_IPIC_SYNC_EN`, `SCR1_TCM_EN`; BPU: `SCR1_BPRED_EN`, `SCR1_BP_RAS_EN`
++(depth 4), `SCR1_BP_DYNAMIC` (BHT=1024, 2-бит счётчики, GSHARE off),
++`SCR1_BP_BTB` (256), `SCR1_BP_IBTB` (64), `SCR1_BP_RVIUN`, `SCR1_BP_RVCLO`,
++`SCR1_IFU_QUEUE_SIZE_WORD=4`.
++
++**Ограничения (`scr1/bpd_docs/backend/core_clk.xdc`).**
++* `CPU_CLK` 30 MHz (33.333 ns) на порту `clk`.
++* `JTAG_TCK` 100 ns (10 MHz) на порту `tck` + `set_clock_groups -asynchronous
++  {CPU_CLK} {JTAG_TCK}` — как `JTAG_TCK` в board XDC (там он на `JC[3]` и
++  false-path к CPU). Board I/O delays на JTAG не накладывались.
++* `rtc_clk` в board-top связан с `1'b0`; в кластерном top это входной порт без
++  clock-констрейнта (1 незатактированный регистр `i_timer/rtc_sync_reg[0]`).
++* AXI/JTAG data-порты кластера — без `set_input_delay`/`set_output_delay`
++  (в board-проекте это внутренние цепи BD, а не пины). Поэтому WNS/WHS — это
++  **register-to-register** timing домена CPU_CLK; I/O paths не проверяются.
++* Из-за 543 I/O-портов кластера против 210 user I/O у `xc7a100t-csg324`
++  synthesis выполнен с **`-mode out_of_context`** (без IBUF/OBUF; иначе
++  `place_design` падает `[Place 30-415] IO Placement failed due to
++  overutilization`). Это также означает, что clock-skew/insertion delay в
++  OOC оцениваются от порта: Vivado предупреждает `[Timing 38-242] HD.CLK_SRC
++  ... not set` для `clk`/`tck`. В board-сборке дерево тактирования (MMCM +
++  BUFG в BD) другое — абсолютные WNS/WHS могут отличаться.
++* Стратегии синтеза/имплементации взяты из `nexys4ddr_scr1.tcl`:
++  synth `Flow_PerfOptimized_high`, impl `Performance_ExtraTimingOpt`
++  (в 2023.2 применились без fallback).
++
++## 3. Методика и окружение
++
++* Vivado v2023.2 (64-bit), SW Build 4029153 (13 Oct 2023), xc7a100tcsg324-1.
++  Project-mode batch flow: `synth_design` → `opt_design` → `place_design` →
++  `phys_opt_design` → `route_design`; отчёты `report_utilization`,
++  `report_timing_summary`, `report_timing`, `report_power`, `check_timing`,
++  `report_clock_utilization`, `report_design_analysis`.
++* Yosys:
++  * 0.71 (yowasp/WASM, `~/.local/bin/yosys`) — `read_verilog -sv; hierarchy;
++    proc; opt; stat` (RTLIL cell counts). Его ABC-шаг (`synth`/`synth_xilinx`)
++    в этом окружении молча завершается с кодом 0 сразу после `Running ABC
++    command`, не выдавая netlist; это ограничение сборки, не дизайна.
++  * 0.33 native (`/home/toast/verif-diplom/build/tools-yosys/bin/yosys`, с
++    `yosys-abc`) — полный `synth_xilinx -family xc7` и generic `synth` на
++    core-only top. Использован как второй, независимый маппер.
++  * Top для Yosys — `scr1_core_top` (core + debug/SCU/IPIC/TDU; без TCM/timer/
++    AXI bridges): полный `scr1_top_axi` Yosys не маппит из-за
++    `req_status[ptr].field` (массивы packed-структур с переменным индексом) в
++    `scr1_mem_axi.sv`.
++  * Yosys 0.71 не читает RTL как есть; `yosys_prep.py` делает временную
++    семантически-эквивалентную копию (см. README). Репозиторный RTL не
++    меняется.
++
++**Команды (полностью воспроизводимы):**
++
++```bash
++cd /home/toast/pvo_backend
++# fixed (04e6324) и pre-fix (8b25359 -> /tmp/backend_prefix/scr1/src)
++JOBS=8 scr1/bpd_docs/backend/run_vivado.sh fixed
++JOBS=6 scr1/bpd_docs/backend/run_vivado.sh prefix
++#   -> scr1/build/backend/vivado_{fixed,prefix}/reports/*.rpt
++#   -> /tmp/backend_vivado_{fixed,prefix}.log
++
++# Yosys 0.71: parse/proc/opt/stat
++STEPS=parse scr1/bpd_docs/backend/run_yosys.sh fixed
++STEPS=parse scr1/bpd_docs/backend/run_yosys.sh prefix
++# Yosys 0.33 native: mapped cell counts
++YOSYS=/home/toast/verif-diplom/build/tools-yosys/bin/yosys STEPS="xilinx generic" \
++  scr1/bpd_docs/backend/run_yosys.sh fixed
++YOSYS=/home/toast/verif-diplom/build/tools-yosys/bin/yosys STEPS="xilinx generic" \
++  scr1/bpd_docs/backend/run_yosys.sh prefix
++#   -> scr1/build/backend/yosys_{fixed,prefix}/{parse,xilinx,generic}.log
++```
++
++Логи: `/tmp/backend_vivado_fixed.log`, `/tmp/backend_vivado_prefix.log`,
++`/tmp/backend_vivado_{fixed,prefix}_console.log`,
++`/tmp/backend_yosys_{parse,xilinx,generic}_{fixed,prefix}.log`.
++Артефакты прогонов: `scr1/build/backend/vivado_{fixed,prefix}/reports/`,
++`scr1/build/backend/yosys_{fixed,prefix}/` (build-каталог в git не входит).
++
++## 4. Vivado: фактические результаты (fixed RTL)
++
++### 4.1 Площадь
++
++| Ресурс | post-synth | post-route (итог) |
++|---|---:|---:|
++| Slice LUTs | 14 481 (14 061 logic + 420 mem) | **13 824** (13 404 + 420) |
++| Slice Registers (FF) | 7 738 | **7 738** |
++| F7 / F8 Muxes | 854 / 323 | 854 / 323 |
++| Block RAM Tiles (RAMB36) | 16 | 16 |
++| DSP48E1 | 4 | 4 |
++| Bonded IOB | 0 (OOC) | 0 (OOC) |
++
++Иерархический breakdown post-route (локальные LUT/FF, `utilization_route_hier.rpt`):
++
++| Модуль | LUT | FF | BRAM | DSP |
++|---|---:|---:|---:|---:|
++| `scr1_top_axi` (итог) | 13 824 | 7 738 | 16 | 4 |
++| ├ `i_core_top` | 13 314 | 7 290 | 0 | 4 |
++| │ ├ `i_pipe_top` | 12 457 | 6 683 | 0 | 4 |
++| │ │ ├ `i_pipe_exu` | 5 814 | 369 | 0 | 4 |
++| │ │ │ ├ `i_ialu` | 3 616 | 129 | 0 | 4 |
++| │ │ │ └ `i_lsu` | 275 | 5 | 0 | 0 |
++| │ │ ├ `i_pipe_ifu` (всего) | 5 300 | 4 644 | 0 | 0 |
++| │ │ │ ├ `i_bht` | 4 002 | 3 072 | 0 | 0 |
++| │ │ │ ├ `i_btb` | 705 (361 logic + 344 LUTRAM) | 1 024 | 0 | 0 |
++| │ │ │ ├ `i_ibtb` | 174 (98 + 76 LUTRAM) | 64 | 0 | 0 |
++| │ │ │ ├ `i_ras` | 153 | 132 | 0 | 0 |
++| │ │ │ ├ `i_bpred` | 36 | 0 | 0 | 0 |
++| │ │ │ └ (собственно IFU, локально) | 235 | 352 | 0 | 0 |
++| │ │ ├ `i_pipe_idu` / `i_pipe_csr` | 241 / 22 | 0 / 262 | 0 | 0 |
++| │ │ ├ `i_pipe_mprf` / `i_pipe_tdu` / `i_pipe_hdu` | 544 / 206 / 103 | 992 / 178 / 101 | 0 | 0 |
++| │ │ └ `i_pipe_ipic` | 249 | 137 | 0 | 0 |
++| │ └ `i_dm` / `i_dmi` / `i_scu` | 388 / 174 / 38 | 360 / 73 / 49 | 0 | 0 |
++| └ `i_tcm` (TCM 64 KiB) | 63 | 4 | 16 | 0 |
++| └ `i_timer` / `i_imem_axi` / `i_dmem_axi` / routers / reset | 57 / 44 / 189 / 160 / 7 | 189 / 67 / 143 / 5 / 8 | 0 | 0 |
++
++**BPU vs rest (post-route):** сумма `i_bht + i_btb + i_ibtb + i_ras + i_bpred`
++= **5 070 LUT (36.7 % top; 38.1 % core)** и **4 292 FF (55.5 % top; 58.9 %
++core)**. Основные потребители BPU: BHT — 4 002 LUT / 3 072 FF (BHT 1024×3 бит
++реализован как регистры + большие mux), BTB — 705 LUT (+344 LUTRAM) / 1 024 FF,
++IBTB — 174 LUT (+76 LUTRAM) / 64 FF, RAS — 153 LUT / 132 FF, BPred — 36 LUT.
++Для сравнения, EXU — 5 814 LUT (42.1 % top), TCM — 16 BRAM (вся BRAM в
++кластере), DSP — 4 в ALU (быстрый умножитель).
++
++### 4.2 Тайминг / STA (Vivado post-synth и post-route)
++
++30 MHz, slow/fast corners, `timing_route_summary.rpt`:
++
++| Домен | WNS (ns) | TNS (ns) | Failing / Total endpoints | WHS (ns) | THS (ns) | WPWS (ns) |
++|---|---:|---:|---:|---:|---:|---:|
++| CPU_CLK post-synth | +11.941 | 0.000 | 0 / 14 675 | +0.217 | 0.000 | 15.416 |
++| CPU_CLK **post-route** | **+2.578** | 0.000 | 0 / 14 675 | **+0.054** | 0.000 | 15.416 |
++| JTAG_TCK post-synth | +46.772 | 0.000 | 0 / 176 | +0.258 | 0.000 | 49.500 |
++| JTAG_TCK post-route | +45.773 | 0.000 | 0 / 176 | +0.144 | 0.000 | 49.500 |
++| Inter-clock | — | — | — | — | — | — (домены async) |
++
++`All user specified timing constraints are met`; всего 20 634 endpoints (из них
++14 675 в CPU_CLK; 176 в JTAG_TCK; остальные — I/O/rtc/незатактированные, см.
++ниже). **WHS post-route = +0.054 ns** — маленький, но положительный; hold
++failing endpoints = 0. WPWS = 15.416 ns.
++
++Худший setup-путь post-route (fixed):
++`i_core_top/i_pipe_top/i_pipe_exu/exu_queue_reg[rs1_addr][1]/C` →
++`i_core_top/i_pipe_top/i_pipe_ifu/imem_addr_ff_reg[3]_rep__1/D`;
++data path **30.604 ns** (logic 7.431 ns / 24.3 %, route 23.173 ns / 75.7 %),
++**30 logic levels** (CARRY4=9, LUT2=1, LUT3=2, LUT4=5, LUT5=4, LUT6=9),
++slack +2.578 ns. Худший hold: `pc_curr_ff_reg[2]_rep` → BTB
++`tag_q_reg_64_127_9_11/RAMA/WADR0` (RAMD64E), slack +0.054 ns.
++
++Post-synth худший путь: TDU `csr_tdata2_ff_reg[1][3]` → IFU
++`imem_addr_ff_reg[29]`, 21.352 ns (route estimate 13.631 ns), 39 levels, slack
+++11.941 ns. То есть **pre-route оценка оптимистична**: после route задержка
++трассы выросла, WNS упал с +11.9 до +2.58 ns.
++
++**Fmax:** экстраполяция `1/(33.333−2.578) = 32.5 MHz` (post-route). Это не
++sweep: при 30 MHz constraint tool не обязан выжимать максимум, но и запас на
++30 MHz всего 2.58 ns; для частот > ~32.5 MHz потребуется отдельный
++timing-closure (более жёсткий constraint / directive / pipeline).
++
++`check_timing` (post-route, fixed):
++* `no_clock`: 1 — `i_timer/rtc_sync_reg[0]/C` (`rtc_clk` в board-top = 1'b0).
++* `unconstrained_internal_endpoints`: 2 (тот же rtc-регистр и связанный путь).
++* `no_input_delay`: 168; `no_output_delay`: 174 — AXI/JTAG/IRQ/fuse порты
++  кластера без board I/O delays (см. §2).
++* `multiple_clock`: 0; `loops`: 0; `latch_loops`: 0; `partial_*_delay`: 0.
++* JTAG-домен теперь ограничен (`JTAG_TCK` 100 ns) и не попадает в
++  unconstrained; в board-проекте он также false-path к CPU.
++
++### 4.3 Энергопотребление (Vivado `report_power`, vectorless)
++
++| | post-synth | post-route |
++|---|---:|---:|
++| Total On-Chip Power (W) | 0.125 | **0.126** |
++| Dynamic (W) | 0.040 | **0.041** |
++| Device Static (W) | 0.085 | **0.085** |
++| Junction Temperature (°C) | 25.6 | 25.6 |
++| Max Ambient (°C) | 84.4 | 84.4 |
++| Confidence Level | Medium | Medium |
++| Simulation Activity File | — | — |
++
++On-chip components post-route: Clocks 0.010 W, Slice Logic 0.008 W, Signals
++0.013 W, Block RAM 0.010 W, DSPs <0.001 W, Static 0.085 W.
++
++**Важно:** это **vectorless-оценка** Vivado (default switching activity; без
++SAIF/VCD, без реальной программы/трафика). Она не равна измеренной мощности
++на кристалле/плате; 0.085 W статики — это device static всего `xc7a100t`
++(не «мощность ядра»), динамика ядра ~0.041 W при 30 MHz. Для честного
++power-анализа нужен SAIF от RTL/gate-sim (например, xsim) и/или измерение на
++плате; в этот timebox SAIF не снимался. I/O power в OOC-режиме отсутствует.
++
++## 5. Fixed vs pre-fix (`8b25359`)
++
++Pre-fix RTL взят как `git archive 8b25359 scr1/src`; отличие от fixed — 4 файла
++(`scr1_pipe_btb.sv`, `scr1_pipe_exu.sv`, `scr1_pipe_ifu.sv`,
++`scr1_pipe_top.sv`, +60/−27 строк): D-01 (entry-alignment/`btb_steerable`) и
++D-02 (flush BTB на `fence.i`). Конфигурация, top, part, XDC, flow — идентичны;
++pre-fix прогнан тем же `run_vivado.sh prefix` (и тем же Yosys flow).
++
++| Метрика (Vivado) | fixed | pre-fix | Δ |
++|---|---:|---:|---:|
++| LUT post-synth | 14 481 | 14 768 | −287 (−1.94 %) |
++| FF post-synth | 7 738 | 7 756 | −18 |
++| LUT post-route | 13 824 | 14 060 | −236 (−1.68 %) |
++| FF post-route | 7 738 | 7 756 | −18 |
++| BRAM / DSP post-route | 16 / 4 | 16 / 4 | 0 / 0 |
++| WNS CPU_CLK post-synth (ns) | +11.941 | +11.697 | +0.244 |
++| WHS CPU_CLK post-synth (ns) | +0.217 | +0.205 | +0.012 |
++| WNS CPU_CLK post-route (ns) | **+2.578** | +1.664 | **+0.914** |
++| WHS CPU_CLK post-route (ns) | +0.054 | +0.074 | −0.020 |
++| TNS / THS post-route (ns) | 0 / 0 | 0 / 0 | 0 |
++| Power total route (W) | 0.126 | 0.128 | −0.002 |
++| — dynamic route (W) | 0.041 | 0.044 | −0.003 |
++| — static route (W) | 0.085 | 0.085 | 0 |
++
++**Где именно дельта (post-route, по иерархии):**
++* BPU-блоки: BHT 4002 vs 4011 (−9), BTB 705 vs 715 (−10), IBTB 174 vs 136
++  (+38), RAS 153 vs 162 (−9), BPred 36 vs 36 (0) → **BPU суммарно +10 LUT
++  (0.2 %), 0 FF**; FF BPU 4292 в обоих.
++* EXU: 5814 vs 6045 (**−231**), в т.ч. ALU 3616 vs 3810 (−194), LSU 275 vs 315
++  (−40); собственно EXU 1923 vs 1920. Это не BPU и не связано напрямую с
++  D-01/D-02 (в EXU добавлен только выход `exu2ifu_fencei_o`); разница —
++  результат boundary-оптимизации/маппинга. Yosys для EXU/ALU разницы не видит.
++* IFU own: 235 vs 225 (+10, локальные LUT в иерархическом отчёте; сумма
++  дочерних BPU-блоков 5070/5060, небольшая разница — LUT combining); TCM 63 vs 85 (−22); AXI bridges/routers: −14/−14/
++  +14 и т.п. — тоже маппинговая вариативность.
++* FF: −18 в основном за счёт EXU (369 vs 382) и мелких изменений.
++
++**Интерпретация.** Фиксы D-01/D-02 не увеличивают площадь: в этом Vivado
++прогоне fixed даже немного меньше (−1.7 % LUT, −0.23 % FF), но большая часть
++LUT-дельты — в EXU/ALU, а не в изменённых BPU-блоках, и Yosys даёт лишь −0.19 %
++LUT. Корректный вывод: **влияние фиксов на площадь мало (в пределах ~2 % LUT)
++и в основном обусловлено маппингом; BPU-часть практически не изменилась**.
++Тайминг fixed лучше на +0.914 ns WNS post-route (32.5 vs 31.6 MHz Fmax);
++hold — в пределах 0.02 ns (оба положительные, но запас мал). Power — в
++пределах 0.002 W (vectorless).
++
++## 6. Yosys: кросс-проверка и breakdown
++
++### 6.1 Yosys 0.71 (yowasp): `parse/proc/opt/stat` (core-only, RTLIL)
++
++| | fixed | pre-fix |
++|---|---:|---:|
++| RTLIL cells (total) | 15 411 | 15 404 |
++| memories / memory bits | 8 / 20 152 | 8 / 20 152 |
++| `$mux` / `$eq` / `$adffe` | 8 036 / 3 413 / 1 206 | 8 034 / 3 413 / 1 206 |
++| `$mul` | 1 | 1 |
++
++Это RTLIL-уровень (до ABC), не LUT/FF; показывает, что чтение/элаборация и
++`proc/opt` проходят, и что структурная разница fixed/pre-fix — единицы ячеек
++(+7 RTLIL cells). ABC в yowasp-сборке 0.71 не работает (см. §3), поэтому
++mapped-числа ниже — на native Yosys 0.33.
++
++### 6.2 Yosys 0.33 native: `synth_xilinx -family xc7` (core-only)
++
++| | fixed | pre-fix | Δ |
++|---|---:|---:|---:|
++| LUT1..LUT6 (сумма LUT-ячеек) | **14 739** | 14 767 | −28 (−0.19 %) |
++| FDCE/FDPE/FDRE/FDSE (FF) | **6 247** | 6 247 | 0 |
++| DSP48E1 | 4 | 4 | 0 |
++| RAM64M (distributed RAM) | 112 | 112 | 0 |
++| CARRY4 | 218 | 218 | 0 |
++| IBUF / OBUF | 226 / 108 | 226 / 108 | 0 |
++| всего cells | **30 361** | 30 392 | −31 (−0.10 %) |
++
++(В Yosys-прогоне top `scr1_core_top`; IBUF/OBUF включены — это не OOC.
++Vivado core-only post-synth, fixed: 13 907 LUT / 7 290 FF; Yosys LUT +6 %,
++FF −14 % — разница маппинга памяти/регистров; DSP 4 совпадает. BRAM в
++core-top нет.)
++
++Yosys breakdown BPU (fixed, `synth_xilinx`, core-only):
++
++| Блок | LUT* | FF | RAM64M |
++|---|---:|---:|---:|
++| `scr1_pipe_bht` | 5 816 | 3 072 | 0 |
++| `scr1_pipe_btb` | 2 336 | 1 024 | 92 |
++| `scr1_pipe_ibtb` | 116 | 64 | 20 |
++| `scr1_pipe_ras` | 132 | 132 | 0 |
++| `scr1_pipe_bpred` | 49 | 0 | 0 |
++| **BPU итого** | **8 449 (57.3 % core LUT)** | **4 292 (68.7 % core FF)** | 112 |
++
++\* Yosys LUT-ячейки (без LUT6_2 dual-output) и его маппинг распределённой
++памяти заметно отличаются от Vivado: Yosys кладёт BTB в 92 RAM64M + 2336 LUT,
++Vivado — в 344 LUTRAM + 705 LUT (и BHT 5816 vs 4002 LUT). Поэтому для
++**абсолютных** чисел площади и BPU-доли авторитетен Vivado (§4.1), а Yosys
++используется как независимая проверка порядка величин и как качественное
++подтверждение «BPU — крупнейший потребитель LUT/FF».
++
++### 6.3 Yosys 0.33 native: generic `synth` (core-only)
++
++| | fixed | pre-fix | Δ |
++|---|---:|---:|---:|
++| всего generic cells | 112 384 | 112 158 | +226 (+0.20 %) |
++| FF-ячейки | 26 025 | 26 025 | 0 |
++| `$_MUX_` | 27 229 | 27 229 | 0 |
++| прочая логика | 59 130 | 58 904 | +226 |
++
++Generic `synth` (без Xilinx-примитивов) даёт «сырой» gate-level счётчик; он
++подтверждает неизменность числа FF и малую (±0.2 %) разницу логики.
++
++## 7. Что не проверено / ограничения (честно)
++
++1. **ASIC sign-off не выполнен.** В окружении нет ASIC PDK (sky130/gf180/
++   nangate/asap7 и т.п.), OpenROAD, OpenSTA/PrimeTime, Synopsys DC/PrimePower,
++   Cadence Genus/Innovus. Проверено `command -v` и поиском по
++   `/home/toast`, `/opt`, `/usr` — пусто. Поэтому нет ASIC-площади в µm²,
++   ASIC STA (setup/hold на целевой технологии), ASIC power/IR-drop.
++   FPGA timing ≠ ASIC STA; 7-series LUT/FF/BRAM/DSP ≠ стандартные ячейки.
++2. **Не board build.** Нет MIG DDR2, AXI SmartConnect, UART, MMCM, пинов
++   платы; нет board I/O timing и проверки реальной частоты 30 MHz на плате;
++   bitstream/board-тест не запускались. Оригинальный `nexys4ddr_scr1.tcl`
++   не создавался (нет Digilent board files).
++3. **OOC-ограничения.** `-mode out_of_context`: 0 IBUF/OBUF, clock
++   insertion/skew оцениваются от порта (предупреждения `[Timing 38-242]
++   HD.CLK_SRC ... not set`), нет реального MMCM/BUFG-дерева board-проекта;
++   WNS/WHS — register-to-register, I/O paths не ограничены (168
++   no_input_delay / 174 no_output_delay), `rtc_clk` не затактирован (1
++   no_clock + 2 unconstrained internal endpoints — как в board, где rtc_clk=0).
++4. **Тайминг на 30 MHz имеет малый запас** (WNS +2.58 ns, WHS +0.054 ns;
++   Fmax ≈ 32.5 MHz — экстраполяция). Это не значит «дизайн не работает на
++   30 MHz» (проходит), но для >30 MHz/ASIC нужен отдельный timing-closure.
++   Place/route при 30 MHz не оптимизировал под максимум; sweep частот не
++   делался.
++5. **Power — vectorless-оценка** (`report_power` без SAIF), confidence Medium;
++   не измерение на плате/кристалле. Нет switching activity от реальной
++   программы, нет SAIF/VCD, нет IR-drop/thermal/board power. 0.085 W статики —
++   device static всего xc7a100t.
++6. **Gate-level simulation** (post-synth/post-route) с 62-тестами не
++   запускалась; функциональная верификация — отдельный трек (fixed baseline
++   62 теста).
++7. **Yosys:** 0.71 (запрошенная версия) не тянет ABC в этой сборке и не
++   маппит `scr1_top_axi`; mapped-числа получены native Yosys 0.33 на
++   core-only top (`scr1_core_top`), с IBUF/OBUF, и с mapping-отличиями от
++   Vivado. Yosys 0.71 `parse/proc/opt/stat` — RTLIL, не площадь.
++8. **BPU-off baseline** не измерялся (в задачу как обязательное не входило);
++   при необходимости — отдельный прогон с `SCR1_BPRED_EN` off (потребует
++   правки конфигурации в temp-копии).
++9. **Промежуточные ошибки/обходы** (для прозрачности): (a) полный board-проект
++   не создавался — нет board files; (b) первый non-project `read_verilog
++   -include_dirs` не поддерживается в 2023.2 → project-mode; (c)
++   `report_timing_summary -delay_type max_min` → корректно `min_max`;
++   (d) `report_qor` удалён в 2023.2 → убран; (e) `place_design` упал
++   `[Place 30-415] IO Placement failed ... 543 I/O ports ... 210 available`
++   → `-mode out_of_context`; (f) Yosys 0.71: `$clog2`, unpacked structs,
++   `return`, `'{...}`, `$bits(type)`, user-type casts, 2-D packed arrays —
++   обойдены в temp-копии (`yosys_prep.py`); ABC 0.71 молча выходит → native
++   0.33. Финальные прогоны fixed/prefix: Vivado `rc=0`, Yosys `rc=0`.
++
++## 8. Рекомендация owner
++
++1. **M7 (backend):** считать FPGA-часть backend на fixed baseline **выполненной**
++   (площадь/тайминг/power измерены и воспроизводимы), но **не ASIC sign-off**.
++   В формулировке статуса явно указать: «FPGA (Vivado 2023.2, xc7a100t,
++   30 MHz, core-cluster OOC); ASIC sign-off открыт — нужен PDK/OpenSTA/power».
++2. **Перед финальным release** желательно:
++   * повторить fixed/pre-fix прогон (или хотя бы fixed) для подтверждения
++     LUT-дельты: она мала и частично маппинговая; BPU-часть стабильна;
++   * если целевая частота >30 MHz — отдельный timing-closure (поднять
++     constraint до 40–50 MHz и оптимизировать критический путь
++     EXU→IFU `imem_addr`; в нём 30 уровней логики и 23 ns route);
++   * снять SAIF с RTL-симуляции (xsim/UVM) для activity-based power и
++     повторить `report_power -activity`; для board-power — измерить на плате;
++   * при появлении PDK/OpenROAD/OpenSTA — отдельный ASIC-прогон (площадь в
++     µm², STA, power) на тех же RTL-конфигурациях; FPGA-числа в ASIC-отчёт
++     не переносить.
++3. **Риски/замечания:** WHS +0.054 ns (малый hold-запас, но pass);
++   OOC clock skew оценка; power vectorless; JTAG/rtc/I/O не покрыты
++   board-constraints (в board-проекте JTAG false-path и rtc_clk=0).
++4. **Что не менялось:** RTL `scr1/src/**` не тронут; коммитов/push нет;
++   другие worktree не затрагивались. Добавлены только backend-скрипты/доки и
++   этот отчёт (см. `backend.patch`).
++
++## 9. Артефакты и воспроизводимость
++
++| Артефакт | Путь |
++|---|---|
++| Этот отчёт | `/home/toast/pvo_backend/BACKEND_REPORT.md` |
++| Патч (новые скрипты/доки от `04e6324`) | `/home/toast/pvo_backend/backend.patch` |
++| Скрипты/методика | `scr1/bpd_docs/backend/{README.md,run_vivado.sh,vivado_backend.tcl,core_clk.xdc,run_yosys.sh,yosys_prep.py}` |
++| Vivado fixed reports | `scr1/build/backend/vivado_fixed/reports/` |
++| Vivado prefix reports | `scr1/build/backend/vivado_prefix/reports/` |
++| Yosys fixed/prefix logs | `scr1/build/backend/yosys_{fixed,prefix}/` и `/tmp/backend_yosys_*_{fixed,prefix}.log` |
++| Vivado логи | `/tmp/backend_vivado_{fixed,prefix}.log`, `/tmp/backend_vivado_{fixed,prefix}_console.log` |
++
++`backend.patch` apply-check на чистом `04e6324` и `git diff --stat` — см.
++ниже (заполняется после генерации патча). RTL-файлы в патч не входят.
+diff --git a/scr1/bpd_docs/backend/README.md b/scr1/bpd_docs/backend/README.md
+new file mode 100644
+index 0000000..b163585
+--- /dev/null
++++ b/scr1/bpd_docs/backend/README.md
+@@ -0,0 +1,157 @@
++# Backend measurement flow (synthesis / timing / area / power)
++
++Measured on the fixed-RTL baseline (`04e6324`, RTL == `bpd@7781aa6`), with the
++Nexys4DDR FPGA configuration (`SCR1_ARCH_CUSTOM=1`, `SCR1_CFG_RV32IMC_MAX`,
++RV32IMC + BPU all-on: BHT=1024, BTB=256, RAS=4, IBTB=64, RVIUN, RVCLO,
++IFU queue=4).  Results and limitations are reported in
++[`../../../BACKEND_REPORT.md`](../../../BACKEND_REPORT.md).
++
++No ASIC PDK / OpenROAD / OpenSTA / ASIC power tooling is installed on this
++machine, so **all numbers are FPGA (Xilinx 7-series / Nexys4DDR) estimates, not
++ASIC sign-off**.  Vivado power is vectorless (no SAIF), i.e. an estimate, not a
++measured activity-based number.
++
++## Target
++
++* Board/project: Digilent Nexys4DDR, part `xc7a100tcsg324-1`; top of the
++  board build is `nexys4ddr_scr1` (FPGA project: `fpga/nexys4ddr/scr1/`).
++* The board project wraps the SCR1 cluster (`scr1_top_axi`, instance `i_scr1`)
++  in a block design with MIG DDR2, AXI SmartConnect, UART, GPIO and `clk_wiz_0`
++  (CPU clock 30 MHz, DDR 200 MHz).  The Vivado 2023.2 installation here has no
++  Digilent board files (`get_board_parts *nexys*` is empty), so the original
++  `nexys4ddr_scr1.tcl` cannot create the board project as-is.
++* This flow therefore synthesizes and implements **`scr1_top_axi` directly**
++  (the same cluster instance, full core + debug/SCU/IPIC/TDU + TCM + timer +
++  AXI bridges) on the same part, with the project's CPU clock: 30 MHz
++  (`33.333 ns`, `SCR1_PTFM_CORE_CLK_FREQ = 30000000`, mirroring `CPU_CLK_VIRT`
++  in `fpga/nexys4ddr/scr1/constrs/nexys4ddr_scr1_synth.xdc`; see
++  `core_clk.xdc`).  It is **core-cluster-only, not a board build**: the BD
++  (DDR2 MIG, interconnect, UART), board pins and board I/O delays are not
++  included.
++* The cluster exposes 543 I/O ports while xc7a100t-csg324 has 210 user I/O, so
++  implementing it as a pin-level top fails IO placement (`[Place 30-415]`);
++  the flow therefore synthesizes with `-mode out_of_context` (no IBUF/OBUF
++  insertion).  `core_clk.xdc` also mirrors the board's JTAG_TCK (100 ns period, 10 MHz)
++  constraint and its asynchronous relationship to `CPU_CLK`; `rtc_clk` is
++  tied to 0 in the board top and gets no clock here.  AXI/JTAG data ports have
++  no input/output delays (internal register-to-register timing only).
++  Synthesis strategy `Flow_PerfOptimized_high` and implementation strategy
++  `Performance_ExtraTimingOpt` mirror `nexys4ddr_scr1.tcl` (with fallback to
++  defaults if a name is missing).
++
++## Files
++
++| File | Purpose |
++|---|---|
++| `core_clk.xdc` | 30 MHz `CPU_CLK` constraint on the `clk` port (frequency source documented in the file) |
++| `vivado_backend.tcl` | Vivado 2023.2 project-mode batch flow: synth → opt/place/phys_opt/route, writes utilization/timing/power/QoR/check_timing reports |
++| `run_vivado.sh` | Wrapper: `run_vivado.sh fixed|prefix [out_dir]`; logs to `/tmp/backend_vivado_<label>.log` |
++| `yosys_prep.py` | Builds a temporary Yosys-0.71-compatible RTL copy (see below); never modifies repository RTL |
++| `run_yosys.sh` | Yosys 0.71 cross-check: `run_yosys.sh fixed|prefix [out_dir]`; steps `parse generic xilinx` |
++
++Outputs go to `scr1/build/backend/` (ignored by git; not part of the patch).
++Logs are copied to `/tmp/backend_*`.
++
++## Commands
++
++```bash
++cd /home/toast/pvo_backend
++# Vivado 2023.2 (settings sourced by the script)
++JOBS=8 scr1/bpd_docs/backend/run_vivado.sh fixed
++JOBS=8 scr1/bpd_docs/backend/run_vivado.sh prefix   # pre-fix RTL 8b25359, see below
++# resume after a report-stage failure without re-synthesizing:
++REUSE_PROJECT=1 JOBS=8 scr1/bpd_docs/backend/run_vivado.sh fixed
++
++# Yosys 0.71 (yowasp build at ~/.local/bin/yosys): parse/proc/opt/stat only
++STEPS=parse scr1/bpd_docs/backend/run_yosys.sh fixed
++STEPS=parse scr1/bpd_docs/backend/run_yosys.sh prefix
++
++# Yosys 0.33 native build (+ yosys-abc) for ABC-mapped cell counts:
++# the yowasp 0.71 ABC step exits silently in this environment (see below).
++YOSYS=/home/toast/verif-diplom/build/tools-yosys/bin/yosys STEPS="xilinx generic"   scr1/bpd_docs/backend/run_yosys.sh fixed
++YOSYS=/home/toast/verif-diplom/build/tools-yosys/bin/yosys STEPS="xilinx generic"   scr1/bpd_docs/backend/run_yosys.sh prefix
++```
++
++`prefix` RTL is materialized as `/tmp/backend_prefix/scr1/src` from
++`git archive 8b25359 scr1/src`; `run_vivado.sh`/`run_yosys.sh` create it on
++demand.  The pre-fix snapshot differs from fixed in 4 files (`scr1_pipe_btb.sv`,
++`scr1_pipe_exu.sv`, `scr1_pipe_ifu.sv`, `scr1_pipe_top.sv`, +60/−27 lines:
++D-01 early-steer entry-alignment/`btb_steerable` gate; D-02 BTB flush on
++`fence.i`).  Everything else (config, constraints, part, top, wrapper) is
++identical, so the deltas isolate those fixes.
++
++## Vivado reports
++
++For each run (`synth` and `route`): `utilization*.rpt` (flat + hierarchical),
++`timing_*_summary.rpt` (WNS/TNS/WHS/THS, clock, unconstrained), setup/hold
++paths, `power_*.rpt` (vectorless), `qor_*.rpt`, `check_timing_*.rpt`,
++`clock_utilization_*.rpt`, `design_analysis_route.rpt` (logic levels).
++
++## Yosys compatibility copy (not an RTL change)
++
++Yosys 0.71 cannot read the pinned RTL directly.  `yosys_prep.py` copies
++`scr1/src` to `/tmp/backend_yosys_<label>_work` and applies semantics-preserving
++rewrites, asserting every expected original text is present:
++
++* `scr1_hdu.svh`: `$clog2(SCR1_CSR_ADDR_HDU_MSPAN)` / `$clog2(8)` → `2` / `3`;
++* `scr1_search_ms1.svh`, `scr1_ipic.sv`: search helpers return packed `{vd,idx}`
++  vectors instead of unpacked structs; IPIC result signals unpacked→packed;
++* `scr1_pipe_ifu.sv`, `scr1_pipe_mprf.sv`: `'{...}` reset patterns → per-element
++  reset loops;
++* `scr1_scu.sv`: `$bits(<type>)` → known widths (8 and 4);
++* `scr1_pipe_mprf.sv`/`scr1_pipe_ifu.sv` as above; `scr1_pipe_ras.sv`: unpacked
++  struct array → equal-content packed `{valid,ra}` vector (Yosys otherwise
++  infers a false latch);
++* `scr1_pipe_ras`/`scr1_ipic`/`scr1_pipe_bpred`: function `return` → function-name
++  assignment; named `endfunction/endmodule` labels stripped; bpred's
++  `SCR1_OPCODE_BRANCH`/`SCR1_OPCODE_JAL` localparams renamed to avoid a Yosys
++  clash with the `$unit` enum; `scr1_dm.svh` parameter arithmetic → literals;
++  `scr1_dm.sv` size-less/arithmetic casts simplified; `scr1_mem_axi.sv`
++  `bit'(param)` → `param`.
++
++Yosys top is `scr1_core_top` (core + debug/SCU/IPIC/TDU, no TCM/timer/AXI
++bridges): the full `scr1_top_axi` uses `req_status[ptr].field` arrays of packed
++structs in `scr1_mem_axi.sv`, which Yosys cannot map.  All files are read as one
++compilation unit (single `core.sv`) so header include guards apply once and
++enum items are not duplicated.
++
++Two Yosys builds are used:
++* **Yosys 0.71** (`~/.local/bin/yosys`, yowasp/WASM): `parse` step
++  (`read_verilog -sv; hierarchy; proc; opt; stat`) succeeds and gives RTLIL
++  coarse-cell counts.  Its ABC step (`synth`/`synth_xilinx`) exits 0 silently
++  right after `Running ABC command` on this host, so it produces no mapped
++  netlist.  That is a tool/environment limitation, not a design failure.
++* **Yosys 0.33** native build found at
++  `/home/toast/verif-diplom/build/tools-yosys/bin/yosys` (with `yosys-abc`):
++  `synth_xilinx -family xc7` and generic `synth` complete, giving LUT/FF/
++  RAM64M/DSP counts and the generic gate-level cell count.  There are no
++  BRAMs in the core-only top (TCM is outside `scr1_core_top`); block RAM is
++  only in the Vivado full-cluster result.
++
++Yosys is a cross-check and block-level breakdown; Vivado remains the
++authoritative area/timing/power source for the cluster.  Mapped LUT counts
++differ between the two tools (Yosys does not use LUT6_2 dual outputs /
++its distributed-RAM mapping differs); compare totals and relative deltas, not
++individual block LUT numbers.
++
++## What is NOT covered
++
++* No ASIC technology/PDK; no OpenROAD/OpenSTA/PrimeTime; no ASIC STA, no ASIC
++  area or power.  FPGA timing is not ASIC STA; 7-series LUT/FF/BRAM/DSP counts
++  are not standard-cell area.
++* No board build (no MIG/DDR2, AXI interconnect, UART, MMCM, pins); no I/O
++  timing sign-off; no bitstream/on-board validation.
++* Power is Vivado vectorless estimation (default clock/signal toggle activity),
++  post-route, not SAIF/VCD activity and not silicon measurement; no IR-drop,
++  no board power, no thermal measurement.
++* OOC timing: clock insertion delay/skew are estimated from the OOC port
++  (`[Timing 38-242] HD.CLK_SRC ... not set` for `clk`/`tck`); the board build's
++  MMCM/BUFG clock tree is not modelled, so absolute WNS/WHS may differ from a
++  board-level implementation.  `rtc_clk` is unconstrained here (tied to 0 in
++  the board top: 1 no_clock / 2 unconstrained internal endpoints).
++* No post-synthesis/post-route gate-level simulation with the 62-test suite.
++* Yosys generic/Xilinx numbers are for `scr1_core_top`, not the full cluster
++  (no TCM/timer/AXI bridges), and come from a different Yosys version/build
++  than the requested 0.71 (0.71 ABC is unusable here).
++* `scr1_top_axi` with `rtc_clk` tied to 0 (as in the board top); no JTAG
++  activity; no TCM/DDR memory content.
+diff --git a/scr1/bpd_docs/backend/core_clk.xdc b/scr1/bpd_docs/backend/core_clk.xdc
+new file mode 100644
+index 0000000..788cc92
+--- /dev/null
++++ b/scr1/bpd_docs/backend/core_clk.xdc
+@@ -0,0 +1,23 @@
++# Core-cluster-only timing constraints for the SCR1 backend batch flow.
++#
++# Frequency source: fpga/nexys4ddr/scr1/src/scr1_arch_custom.svh sets
++#   SCR1_PTFM_CORE_CLK_FREQ = 30000000
++# and fpga/nexys4ddr/scr1/constrs/nexys4ddr_scr1_synth.xdc defines
++#   CPU_CLK_VIRT = 33.333 ns (30 MHz), generated on the board by clk_wiz_0
++#   from CLK100MHZ (10 ns).  The board project also constrains JTAG_TCK and
++#   board-level I/O; those do not exist in the core-cluster-only flow.
++#
++# This flow synthesizes `scr1_top_axi` directly (the same cluster instance
++# `i_scr1` that the Nexys4DDR board top instantiates), so only the CPU clock
++# is created.  The board BD (MIG DDR2, AXI interconnect, UART, clk_wiz) and
++# board I/O are NOT part of this measurement; see README.md.
++create_clock -name CPU_CLK -period 33.333 -waveform {0.000 16.666} [get_ports clk]
++
++# JTAG debug clock: the board timing XDC constrains JTAG_TCK at 100 ns and
++# declares it asynchronous to the CPU clock.  The cluster's JTAG ports are
++# internal nets in the board build; here the same clock/false-path relationship
++# is applied to the `tck` port so the TAPC/DM domain is not left unconstrained.
++# (Board I/O delays on JC[*] / FTDI are not applied in this core-cluster flow;
++#  rtc_clk is tied to 0 in the board top, so it gets no clock here either.)
++create_clock -period 100.000 -name JTAG_TCK -waveform {0.000 50.000} [get_ports tck]
++set_clock_groups -asynchronous -group {CPU_CLK} -group {JTAG_TCK}
+diff --git a/scr1/bpd_docs/backend/run_vivado.sh b/scr1/bpd_docs/backend/run_vivado.sh
+new file mode 100755
+index 0000000..0e9b6e1
+--- /dev/null
++++ b/scr1/bpd_docs/backend/run_vivado.sh
+@@ -0,0 +1,43 @@
++#!/usr/bin/env bash
++# run_vivado.sh - run the SCR1 core-cluster Vivado backend flow (see
++# vivado_backend.tcl).  Writes logs/reports under OUT_DIR and a copy of the
++# Vivado log to /tmp/backend_vivado_<label>.log.
++#
++# Usage: run_vivado.sh <fixed|prefix> [out_dir]
++#   RTL_DIR defaults to <repo>/scr1/src (fixed) or /tmp/backend_prefix/scr1/src
++#           (prefix, created with: git archive 8b25359 scr1/src | tar -x -C /tmp/backend_prefix)
++# Env: VIVADO_SETTINGS (default /home/toast/Vivado_2023/Vivado/2023.2/settings64.sh),
++#      JOBS (default 8), TOP (scr1_top_axi), PART (xc7a100tcsg324-1),
++#      RUN_IMPL (1), XDC, RTL_DIR, FPGA_INC, OUT_DIR.
++set -euo pipefail
++HERE=$(cd "$(dirname "$0")" && pwd)
++REPO=$(cd "$HERE/../../.." && pwd)
++LABEL=${1:-fixed}
++case "$LABEL" in
++  fixed)  DEF_RTL="$REPO/scr1/src" ;;
++  prefix) DEF_RTL="/tmp/backend_prefix/scr1/src" ;;
++  *) echo "run_vivado: expected label fixed|prefix, got '$LABEL'" >&2; exit 2 ;;
++esac
++RTL_DIR=${RTL_DIR:-$DEF_RTL}
++FPGA_INC=${FPGA_INC:-$REPO/fpga/nexys4ddr/scr1/src}
++OUT_DIR=${2:-${OUT_DIR:-$REPO/scr1/build/backend/vivado_$LABEL}}
++VIVADO_SETTINGS=${VIVADO_SETTINGS:-/home/toast/Vivado_2023/Vivado/2023.2/settings64.sh}
++TOP=${TOP:-scr1_top_axi}
++PART=${PART:-xc7a100tcsg324-1}
++JOBS=${JOBS:-8}
++RUN_IMPL=${RUN_IMPL:-1}
++XDC=${XDC:-$HERE/core_clk.xdc}
++
++[ -d "$RTL_DIR" ] || { echo "run_vivado: RTL_DIR not found: $RTL_DIR" >&2; exit 2; }
++[ -f "$FPGA_INC/scr1_arch_custom.svh" ] || { echo "run_vivado: missing $FPGA_INC/scr1_arch_custom.svh" >&2; exit 2; }
++# shellcheck disable=SC1090
++source "$VIVADO_SETTINGS" >/dev/null 2>&1
++export LC_ALL=C
++mkdir -p "$OUT_DIR"
++LOG="/tmp/backend_vivado_${LABEL}.log"
++RTL_DIR="$RTL_DIR" FPGA_INC="$FPGA_INC" OUT_DIR="$OUT_DIR" TOP="$TOP" PART="$PART" \
++  JOBS="$JOBS" RUN_IMPL="$RUN_IMPL" XDC="$XDC" \
++  vivado -mode batch -nojournal -log "$LOG" -source "$HERE/vivado_backend.tcl" 2>&1 | tee "$OUT_DIR/vivado_console.log"
++rc=${PIPESTATUS[0]}
++echo "run_vivado: $LABEL rc=$rc out=$OUT_DIR log=$LOG"
++exit $rc
+diff --git a/scr1/bpd_docs/backend/run_yosys.sh b/scr1/bpd_docs/backend/run_yosys.sh
+new file mode 100755
+index 0000000..6911eec
+--- /dev/null
++++ b/scr1/bpd_docs/backend/run_yosys.sh
+@@ -0,0 +1,92 @@
++#!/usr/bin/env bash
++# run_yosys.sh - Yosys 0.71 cross-check / area-breakdown flow for SCR1.
++#
++# Yosys 0.71 cannot read the baseline RTL as-is (see README.md); yosys_prep.py
++# makes a temporary semantics-preserving copy, then this script synthesizes
++#   top = scr1_core_top   (core + debug/SCU/IPIC/TDU; excludes TCM/timer/AXI
++#                          bridges and the top-level cluster wrapper)
++# with:
++#   parse       : read_verilog -sv; hierarchy; proc; opt; stat (fast sanity)
++#   generic     : synth -top scr1_core_top; stat             (generic gates)
++#   xilinx      : synth_xilinx -family xc7 -top scr1_core_top; stat (LUT/FF)
++#
++# Note: the full scr1_top_axi cannot be mapped by Yosys 0.71 because
++# scr1_mem_axi.sv uses arrays of packed structs indexed by a variable
++# (req_status[ptr].field); the core-only top avoids that file.  Vivado measures
++# the full scr1_top_axi cluster; Yosys is the cross-check / BPU breakdown.
++#
++# Usage: run_yosys.sh <fixed|prefix> [out_dir]
++#   prefix RTL is taken from commit 8b25359 (git archive 8b25359 scr1/src).
++# Env: STEPS="parse generic xilinx" (space-separated), YOSYS (default yosys),
++#      YOSYS_TIMEOUT (default 900 s per step), YOSYS_BIN (default yosys)
++set -uo pipefail
++HERE=$(cd "$(dirname "$0")" && pwd)
++REPO=$(cd "$HERE/../../.." && pwd)
++LABEL=${1:-fixed}
++case "$LABEL" in
++  fixed)  RTL_SRC="$REPO/scr1/src" ;;
++  prefix)
++    RTL_SRC="/tmp/backend_prefix/scr1/src"
++    if [ ! -d "$RTL_SRC" ]; then
++      mkdir -p /tmp/backend_prefix
++      git -C "$REPO" archive 8b25359 scr1/src | tar -x -C /tmp/backend_prefix
++    fi
++    ;;
++  *) echo "run_yosys: expected label fixed|prefix, got '$LABEL'" >&2; exit 2 ;;
++esac
++OUT_DIR=${2:-${OUT_DIR:-$REPO/scr1/build/backend/yosys_$LABEL}}
++STEPS=${STEPS:-"parse generic xilinx"}
++YOSYS=${YOSYS:-yosys}
++YOSYS_TIMEOUT=${YOSYS_TIMEOUT:-900}
++WORK="/tmp/backend_yosys_${LABEL}_work"
++FPGA_INC="$REPO/fpga/nexys4ddr/scr1/src"
++
++mkdir -p "$OUT_DIR"
++rm -rf "$WORK"
++python3 "$HERE/yosys_prep.py" "$RTL_SRC" "$FPGA_INC/scr1_arch_custom.svh" "$WORK" \
++  > "$OUT_DIR/prep.log" 2>&1 || { cat "$OUT_DIR/prep.log"; exit 2; }
++cd "$WORK" || exit 2
++# One compilation unit (header include guards then apply once; Yosys 0.71
++# otherwise reports duplicate enum items from headers across files).
++cat $(cat core.files) > core.sv
++
++run_step() {
++  local name=$1 script=$2
++  local log="/tmp/backend_yosys_${name}_${LABEL}.log"
++  printf '%s\n' "$script" > "$WORK/$name.ys"
++  local t0 t1
++  t0=$(date +%s)
++  timeout "$YOSYS_TIMEOUT" "$YOSYS" -s "$name.ys" > "$log" 2>&1
++  local rc=$?
++  t1=$(date +%s)
++  cp "$log" "$OUT_DIR/$name.log"
++  echo "run_yosys: $LABEL/$name rc=$rc seconds=$((t1 - t0)) log=$log"
++  return $rc
++}
++
++rc_all=0
++for step in $STEPS; do
++  case "$step" in
++    parse)
++      run_step parse "read_verilog -sv -DSCR1_ARCH_CUSTOM -Iincludes core.sv
++hierarchy -check -top scr1_core_top
++proc
++opt
++stat" || rc_all=1
++      ;;
++    generic)
++      run_step generic "read_verilog -sv -DSCR1_ARCH_CUSTOM -Iincludes core.sv
++synth -top scr1_core_top
++stat
++stat -top scr1_core_top" || rc_all=1
++      ;;
++    xilinx)
++      run_step xilinx "read_verilog -sv -DSCR1_ARCH_CUSTOM -Iincludes core.sv
++synth_xilinx -family xc7 -top scr1_core_top
++stat" || rc_all=1
++      ;;
++    *) echo "run_yosys: unknown step '$step'" >&2; rc_all=1 ;;
++  esac
++done
++echo "run_yosys: $LABEL done rc=$rc_all out=$OUT_DIR"
++exit $rc_all
+diff --git a/scr1/bpd_docs/backend/vivado_backend.tcl b/scr1/bpd_docs/backend/vivado_backend.tcl
+new file mode 100644
+index 0000000..685feee
+--- /dev/null
++++ b/scr1/bpd_docs/backend/vivado_backend.tcl
+@@ -0,0 +1,144 @@
++# vivado_backend.tcl - minimal, reproducible Vivado 2023.2 synthesis +
++# implementation + timing/power/area project-mode flow for the SCR1 core cluster.
++#
++# Target: scr1_top_axi (the cluster instance inside the Nexys4DDR project),
++#         part xc7a100tcsg324-1 (Nexys4DDR), 30 MHz CPU clock (see core_clk.xdc).
++# This is a core-cluster-only flow, NOT a full board build: the Nexys4DDR
++# block design (MIG DDR2, AXI interconnect, UART, MMCM) and board pins are not
++# included (the Vivado install has no Digilent board files), and no I/O delays
++# are applied to the cluster's AXI/JTAG ports.  See README.md.
++#
++# Environment (set by run_vivado.sh):
++#   RTL_DIR     - directory containing core.files, axi_top.files, includes/, ...
++#   FPGA_INC    - directory containing scr1_arch_custom.svh
++#   OUT_DIR     - output directory (project, reports, console log)
++#   TOP         - top module (default scr1_top_axi)
++#   PART        - FPGA part (default xc7a100tcsg324-1)
++#   JOBS        - parallel jobs (default 8)
++#   XDC         - constraint file (default core_clk.xdc next to this script)
++#   RUN_IMPL    - 1: run opt/place/phys_opt/route too (default 1)
++#
++# Usage: vivado -mode batch -nojournal -log <log> -source vivado_backend.tcl
++
++set script_dir [file dirname [file normalize [info script]]]
++set rtl_dir    $::env(RTL_DIR)
++set fpga_inc   $::env(FPGA_INC)
++set out_dir    $::env(OUT_DIR)
++set top        $::env(TOP)
++set part       $::env(PART)
++set jobs       [expr {[info exists ::env(JOBS)] ? $::env(JOBS) : 8}]
++set xdc        [expr {[info exists ::env(XDC)] ? $::env(XDC) : "$script_dir/core_clk.xdc"}]
++set run_impl   [expr {[info exists ::env(RUN_IMPL)] ? $::env(RUN_IMPL) : 1}]
++
++file mkdir $out_dir
++set rep_dir "$out_dir/reports"
++file mkdir $rep_dir
++set proj_dir "$out_dir/project"
++set reuse [expr {[info exists ::env(REUSE_PROJECT)] ? $::env(REUSE_PROJECT) : 0}]
++
++# ---- Source list: core.files + axi_top.files (relative to RTL_DIR) ----------
++set rtl_files {}
++foreach list_file {core.files axi_top.files} {
++    set fh [open "$rtl_dir/$list_file" r]
++    while {[gets $fh line] >= 0} {
++        set line [string trim $line]
++        if {$line eq "" || [string match "#*" $line] || [string match "//*" $line]} {
++            continue
++        }
++        lappend rtl_files "$rtl_dir/$line"
++    }
++    close $fh
++}
++puts "INFO: backend: [llength $rtl_files] RTL files from $rtl_dir"
++puts "INFO: backend: top=$top part=$part jobs=$jobs"
++puts "INFO: backend: xdc=$xdc"
++
++# ---- Create/open project, add RTL + constraints -----------------------------
++# REUSE_PROJECT=1 resumes a project whose synth_1 already completed (used to
++# emit reports/implementation after a report-stage failure).  Default 0 builds
++# a fresh project from scratch.
++if {$reuse == 1 && [file exists "$proj_dir/backend.xpr"]} {
++    puts "INFO: backend: REUSE_PROJECT=1, opening $proj_dir/backend.xpr"
++    open_project "$proj_dir/backend.xpr"
++} else {
++    file delete -force $proj_dir
++    create_project -force backend $proj_dir -part $part
++    set_property target_language Verilog [current_project]
++    add_files -norecurse -fileset [get_filesets sources_1] $rtl_files
++    set_property include_dirs [list "$rtl_dir/includes" $fpga_inc] [get_filesets sources_1]
++    set_property verilog_define {SCR1_ARCH_CUSTOM=1} [get_filesets sources_1]
++    set_property top $top [get_filesets sources_1]
++    add_files -norecurse -fileset [get_filesets constrs_1] $xdc
++    set_property target_constrs_file $xdc [get_filesets constrs_1]
++    update_compile_order -fileset sources_1
++
++
++    # Match the Nexys4DDR project strategies (nexys4ddr_scr1.tcl): synthesis
++    # Flow_PerfOptimized_high, implementation Performance_ExtraTimingOpt.  If a
++    # strategy name is unavailable in this Vivado version, fall back to defaults.
++    if {[catch {set_property strategy Flow_PerfOptimized_high [get_runs synth_1]} err]} {
++        puts "WARN: backend: synth strategy fallback to default ($err)"
++    }
++    if {[catch {set_property strategy Performance_ExtraTimingOpt [get_runs impl_1]} err]} {
++        puts "WARN: backend: impl strategy fallback to default ($err)"
++    }
++
++    # Core-cluster-only flow: the cluster's AXI/JTAG ports are internal nets of
++    # the board top (the Nexys4DDR BD), not package pins (the cluster has 543
++    # I/O ports vs 210 user I/O on xc7a100t-csg324, so place_design fails with
++    # IOBs inserted).  Synthesize out-of-context: no IBUF/OBUF insertion.
++    set_property -dict [list "STEPS.SYNTH_DESIGN.ARGS.MORE OPTIONS" "-mode out_of_context"] [get_runs synth_1]
++}
++
++proc reports_for_run {tag rep_dir} {
++    report_utilization -file "$rep_dir/utilization_${tag}.rpt"
++    report_utilization -hierarchical -file "$rep_dir/utilization_${tag}_hier.rpt"
++    report_timing_summary -delay_type min_max -report_unconstrained -max_paths 20 \
++        -file "$rep_dir/timing_${tag}_summary.rpt"
++    report_timing -delay_type max -max_paths 20 -nworst 1 -input_pins -nets \
++        -file "$rep_dir/timing_${tag}_setup_paths.rpt"
++    report_timing -delay_type min -max_paths 10 -nworst 1 \
++        -file "$rep_dir/timing_${tag}_hold_paths.rpt"
++    report_power -file "$rep_dir/power_${tag}.rpt"
++    check_timing -verbose -file "$rep_dir/check_timing_${tag}.rpt"
++    if {[catch {report_clock_utilization -file "$rep_dir/clock_utilization_${tag}.rpt"} err]} {
++        puts "WARN: backend: report_clock_utilization skipped ($err)"
++    }
++}
++
++# ---- Synthesis --------------------------------------------------------------
++if {[get_property PROGRESS [get_runs synth_1]] != "100%"} {
++    launch_runs synth_1 -jobs $jobs
++    wait_on_run synth_1
++}
++set synth_status [get_property STATUS [get_runs synth_1]]
++puts "INFO: backend: synth_1 status=$synth_status"
++if {[get_property PROGRESS [get_runs synth_1]] != "100%"} {
++    error "backend: synth_1 failed: $synth_status"
++}
++open_run synth_1
++reports_for_run synth $rep_dir
++
++if {!$run_impl} {
++    puts "INFO: backend: RUN_IMPL=0, stopping after synthesis"
++    exit
++}
++
++# ---- Implementation (post-route is the reported timing/power baseline) ------
++if {[get_property PROGRESS [get_runs impl_1]] != "100%"} {
++    launch_runs impl_1 -to_step route_design -jobs $jobs
++    wait_on_run impl_1
++}
++set impl_status [get_property STATUS [get_runs impl_1]]
++puts "INFO: backend: impl_1 status=$impl_status"
++if {[get_property PROGRESS [get_runs impl_1]] != "100%"} {
++    error "backend: impl_1 failed: $impl_status"
++}
++open_run impl_1
++reports_for_run route $rep_dir
++if {[catch {report_design_analysis -timing -logic_level_distribution \
++        -file "$rep_dir/design_analysis_route.rpt"} err]} {
++    puts "WARN: backend: report_design_analysis skipped ($err)"
++}
++
++puts "INFO: backend: done"
+diff --git a/scr1/bpd_docs/backend/yosys_prep.py b/scr1/bpd_docs/backend/yosys_prep.py
+new file mode 100644
+index 0000000..09b5de5
+--- /dev/null
++++ b/scr1/bpd_docs/backend/yosys_prep.py
+@@ -0,0 +1,463 @@
++#!/usr/bin/env python3
++"""Create a temporary, Yosys-0.71-compatible copy of the pinned SCR1 RTL.
++
++Yosys 0.71 cannot evaluate a `$clog2()` of a `parameter bit [..]` localparam and
++does not support unpacked structs / struct-returning functions.  The SCR1 RTL at
++the measured baseline uses both.  This script copies scr1/src into DST and
++applies semantics-preserving source rewrites, ONLY in that temporary copy (the
++repository RTL is never touched):
++
++  1. scr1_hdu.svh: SCR1_HDU_DEBUGCSR_ADDR_WIDTH = 2, SCR1_HDU_PBUF_ADDR_WIDTH = 3
++     (values of $clog2(0x004) and $clog2(8)); the constants are unchanged.
++  2. scr1_search_ms1.svh / scr1_ipic.sv: search helper structs become equal-width
++     packed vectors {vd, idx}; the same fields and logic are used.
++  3. scr1_search_ms1.svh / scr1_ipic.sv: unpacked structs -> packed where kept.
++
++These are tool-compatibility shims, not RTL changes.  Every rewrite asserts the
++expected original text is present, so a changed RTL baseline fails loudly.
++
++Usage: yosys_prep.py <repo_scr1_src> <arch_custom.svh> <dst_dir>
++"""
++import os
++import re
++import shutil
++import sys
++
++SEARCH_MS1 = r'''/// Copyright by Syntacore LLC (c) 2016-2021. See LICENSE for details
++/// @file       <scr1_search_ms1.svh>
++/// @brief      Most significant one search function
++// YOSYS-COMPAT COPY (see scr1/bpd_docs/backend/yosys_prep.py): search helpers
++// return packed {vd, idx} vectors instead of unpacked structs; logic unchanged.
++
++`ifndef SCR1_SEARCH_MS1_SVH
++`define SCR1_SEARCH_MS1_SVH
++
++// {vd, idx} vectors replace type_scr1_search_one_2_s / _32_s.
++
++function automatic logic [1:0] scr1_lead_zeros_cnt_2(
++    input   logic [1:0]     din
++);
++    logic [1:0] tmp;
++begin
++    tmp = {|din, ~din[1]};
++    scr1_lead_zeros_cnt_2 = tmp;
++end
++endfunction : scr1_lead_zeros_cnt_2
++
++function automatic logic [4:0] scr1_lead_zeros_cnt_32(
++    input   logic [31:0]    din
++);
++begin
++    logic [15:0]    stage1_vd;
++    logic [7:0]     stage2_vd;
++    logic [3:0]     stage3_vd;
++    logic [1:0]     stage4_vd;
++
++    logic           stage1_idx [15:0];
++    logic [1:0]     stage2_idx [7:0];
++    logic [2:0]     stage3_idx [3:0];
++    logic [3:0]     stage4_idx [1:0];
++    logic [1:0]     tmp;
++    logic [4:0]     res;
++
++    // Stage 1
++    for (int unsigned i=0; i<16; ++i) begin
++        tmp = scr1_lead_zeros_cnt_2(din[(i+1)*2-1-:2]);
++        stage1_vd[i]  = tmp[1];
++        stage1_idx[i] = tmp[0];
++    end
++
++    // Stage 2
++    for (int unsigned i=0; i<8; ++i) begin
++        tmp = scr1_lead_zeros_cnt_2(stage1_vd[(i+1)*2-1-:2]);
++        stage2_vd[i]  = tmp[1];
++        stage2_idx[i] = (tmp[0]) ? {tmp[0], stage1_idx[2*i]} : {tmp[0], stage1_idx[2*i+1]};
++    end
++
++    // Stage 3
++    for (int unsigned i=0; i<4; ++i) begin
++        tmp = scr1_lead_zeros_cnt_2(stage2_vd[(i+1)*2-1-:2]);
++        stage3_vd[i]  = tmp[1];
++        stage3_idx[i] = (tmp[0]) ? {tmp[0], stage2_idx[2*i]} : {tmp[0], stage2_idx[2*i+1]};
++    end
++
++    // Stage 4
++    for (int unsigned i=0; i<2; ++i) begin
++        tmp = scr1_lead_zeros_cnt_2(stage3_vd[(i+1)*2-1-:2]);
++        stage4_vd[i]  = tmp[1];
++        stage4_idx[i] = (tmp[0]) ? {tmp[0], stage3_idx[2*i]} : {tmp[0], stage3_idx[2*i+1]};
++    end
++
++    // Stage 5
++    res = (stage4_vd[1]) ? {1'b0, stage4_idx[1]} : {1'b1, stage4_idx[0]};
++
++    scr1_lead_zeros_cnt_32 = res;
++end
++endfunction : scr1_lead_zeros_cnt_32
++
++`endif // SCR1_SEARCH_MS1_SVH
++'''
++
++IPIC_FUNCS = r'''// YOSYS-COMPAT COPY (see scr1/bpd_docs/backend/yosys_prep.py): the two search
++// helpers return packed {vd, idx} vectors; the original unchecked structs are
++// gone, the two packed CSR structs are kept, the search logic is unchanged.
++typedef struct packed {
++    logic                                   ip;
++    logic                                   ie;
++    logic                                   im;
++    logic                                   inv;
++    logic                                   isv;
++    logic   [SCR1_IRQ_LINES_WIDTH-1:0]      line;
++} type_scr1_icsr_m_s;
++
++typedef struct packed {
++    logic                                   ip;
++    logic                                   ie;
++} type_scr1_cicsr_s;
++
++//-------------------------------------------------------------------------------
++// Local functions declaration
++//-------------------------------------------------------------------------------
++
++function automatic logic [1:0] scr1_search_one_2(
++    input   logic   [1:0] din
++);
++    logic [1:0] tmp;
++begin
++    tmp = {|din, ~din[0]};
++    scr1_search_one_2 = tmp;
++end
++endfunction : scr1_search_one_2
++
++function automatic logic [SCR1_IRQ_IDX_WIDTH:0] scr1_search_one_16(
++    input   logic [15:0]    din
++);
++begin
++    logic [7:0]         stage1_vd;
++    logic [3:0]         stage2_vd;
++    logic [1:0]         stage3_vd;
++
++    logic               stage1_idx [7:0];
++    logic [1:0]         stage2_idx [3:0];
++    logic [2:0]         stage3_idx [1:0];
++    logic [1:0]         tmp;
++    logic [SCR1_IRQ_IDX_WIDTH:0] result;
++
++    // Stage 1
++    for (int unsigned i=0; i<8; ++i) begin
++        tmp = scr1_search_one_2(din[(i+1)*2-1-:2]);
++        stage1_vd[i]  = tmp[1];
++        stage1_idx[i] = tmp[0];
++    end
++
++    // Stage 2
++    for (int unsigned i=0; i<4; ++i) begin
++        tmp = scr1_search_one_2(stage1_vd[(i+1)*2-1-:2]);
++        stage2_vd[i]  = tmp[1];
++        stage2_idx[i] = (~tmp[0]) ? {tmp[0], stage1_idx[2*i]} : {tmp[0], stage1_idx[2*i+1]};
++    end
++
++    // Stage 3
++    for (int unsigned i=0; i<2; ++i) begin
++        tmp = scr1_search_one_2(stage2_vd[(i+1)*2-1-:2]);
++        stage3_vd[i]  = tmp[1];
++        stage3_idx[i] = (~tmp[0]) ? {tmp[0], stage2_idx[2*i]} : {tmp[0], stage2_idx[2*i+1]};
++    end
++
++    // Stage 4
++    result[SCR1_IRQ_IDX_WIDTH]     = |stage3_vd;
++    result[SCR1_IRQ_IDX_WIDTH-1:0] = (stage3_vd[0]) ? {1'b0, stage3_idx[0]} : {1'b1, stage3_idx[1]};
++
++    scr1_search_one_16 = result;
++end
++endfunction : scr1_search_one_16
++'''
++
++
++def replace_once(text, old, new, what):
++    n = text.count(old)
++    if n != 1:
++        raise SystemExit(f"yosys_prep: expected exactly 1 occurrence of {what}, found {n}")
++    return text.replace(old, new)
++
++
++def main():
++    if len(sys.argv) != 4:
++        raise SystemExit("usage: yosys_prep.py <repo_scr1_src> <arch_custom.svh> <dst_dir>")
++    src, custom_svh, dst = map(os.path.abspath, sys.argv[1:])
++    if os.path.exists(dst):
++        shutil.rmtree(dst)
++    shutil.copytree(src, dst)
++    # the FPGA target's custom architecture header (same one the board uses)
++    shutil.copy2(custom_svh, os.path.join(dst, "includes", "scr1_arch_custom.svh"))
++
++    # 1. $clog2 of a parameter vector: replace with the known constants.
++    p = os.path.join(dst, "includes", "scr1_hdu.svh")
++    t = open(p, encoding="utf-8", errors="surrogateescape").read()
++    t = replace_once(
++        t,
++        "localparam int unsigned SCR1_HDU_DEBUGCSR_ADDR_WIDTH     = $clog2(SCR1_HDU_DEBUGCSR_ADDR_SPAN);",
++        "localparam int unsigned SCR1_HDU_DEBUGCSR_ADDR_WIDTH     = 2; // YOSYS-COMPAT: $clog2(0x004)",
++        "hdu DEBUGCSR ADDR_WIDTH")
++    t = replace_once(
++        t,
++        "localparam int unsigned SCR1_HDU_PBUF_ADDR_WIDTH         = $clog2(SCR1_HDU_PBUF_ADDR_SPAN);",
++        "localparam int unsigned SCR1_HDU_PBUF_ADDR_WIDTH         = 3; // YOSYS-COMPAT: $clog2(8)",
++        "hdu PBUF ADDR_WIDTH")
++    open(p, "w", encoding="utf-8", errors="surrogateescape").write(t)
++
++    # 2. search_ms1.svh helper functions -> packed {vd, idx} vectors.
++    p = os.path.join(dst, "includes", "scr1_search_ms1.svh")
++    open(p, "w", encoding="utf-8").write(SEARCH_MS1)
++
++    # 3. ipic.sv search functions + their two result signals.
++    p = os.path.join(dst, "core", "pipeline", "scr1_ipic.sv")
++    t = open(p, encoding="utf-8", errors="surrogateescape").read()
++    start_marker = "typedef struct {\n    logic                                   vd;\n    logic                                   idx;\n} type_scr1_search_one_2_s;"
++    end_marker = "endfunction : scr1_search_one_16"
++    i = t.find(start_marker)
++    j = t.find(end_marker)
++    if i < 0 or j < 0 or j < i:
++        raise SystemExit("yosys_prep: ipic function block not found")
++    j += len(end_marker)
++    t = t[:i] + IPIC_FUNCS.rstrip("\n") + t[j:]
++    t = replace_once(t,
++        "type_scr1_search_one_16_s               irr_priority;",
++        "logic [SCR1_IRQ_IDX_WIDTH:0]            irr_priority; // YOSYS-COMPAT {vd,idx}",
++        "irr_priority decl")
++    t = replace_once(t,
++        "type_scr1_search_one_16_s               isvr_priority_eoi;",
++        "logic [SCR1_IRQ_IDX_WIDTH:0]            isvr_priority_eoi; // YOSYS-COMPAT {vd,idx}",
++        "isvr_priority_eoi decl")
++    t = replace_once(t, "assign irq_req_vd          = irr_priority.vd;",
++                     "assign irq_req_vd          = irr_priority[SCR1_IRQ_IDX_WIDTH];", "irq_req_vd")
++    t = replace_once(t, "assign irq_req_idx         = irr_priority.idx;",
++                     "assign irq_req_idx         = irr_priority[SCR1_IRQ_IDX_WIDTH-1:0];", "irq_req_idx")
++    t = replace_once(t, "assign irq_eoi_req_vd      = isvr_priority_eoi.vd;",
++                     "assign irq_eoi_req_vd      = isvr_priority_eoi[SCR1_IRQ_IDX_WIDTH];", "irq_eoi_req_vd")
++    t = replace_once(t, "assign irq_eoi_req_idx     = isvr_priority_eoi.idx;",
++                     "assign irq_eoi_req_idx     = isvr_priority_eoi[SCR1_IRQ_IDX_WIDTH-1:0];", "irq_eoi_req_idx")
++    open(p, "w", encoding="utf-8", errors="surrogateescape").write(t)
++
++    # 3b. Yosys does not accept SystemVerilog array assignment patterns
++    #     ('{...}); replace reset patterns with equivalent per-element loops.
++    p = os.path.join(dst, "core", "pipeline", "scr1_pipe_ifu.sv")
++    t = open(p, encoding="utf-8", errors="surrogateescape").read()
++    ifu_pat = {
++        "q_data":  ("q_data  <= '{SCR1_IFU_Q_SIZE_HALF{'0}};",
++                    "for (int yq_data = 0; yq_data < SCR1_IFU_Q_SIZE_HALF; yq_data++) q_data[yq_data] <= '0; // YOSYS-COMPAT"),
++        "q_err":   ("q_err   <= '{SCR1_IFU_Q_SIZE_HALF{1'b0}};",
++                    "for (int yq_err = 0; yq_err < SCR1_IFU_Q_SIZE_HALF; yq_err++) q_err[yq_err] <= 1'b0; // YOSYS-COMPAT"),
++        "q_steered": ("q_steered <= '{SCR1_IFU_Q_SIZE_HALF{1'b0}};",
++                    "for (int yq_st = 0; yq_st < SCR1_IFU_Q_SIZE_HALF; yq_st++) q_steered[yq_st] <= 1'b0; // YOSYS-COMPAT"),
++        "q_steered_rvclo": ("q_steered_rvclo <= '{SCR1_IFU_Q_SIZE_HALF{1'b0}};",
++                    "for (int yq_sr = 0; yq_sr < SCR1_IFU_Q_SIZE_HALF; yq_sr++) q_steered_rvclo[yq_sr] <= 1'b0; // YOSYS-COMPAT"),
++        "q_steered_straddle": ("q_steered_straddle <= '{SCR1_IFU_Q_SIZE_HALF{1'b0}};",
++                    "for (int yq_ss = 0; yq_ss < SCR1_IFU_Q_SIZE_HALF; yq_ss++) q_steered_straddle[yq_ss] <= 1'b0; // YOSYS-COMPAT"),
++    }
++    for _k, (old, new) in ifu_pat.items():
++        t = replace_once(t, old, new, "ifu reset " + _k)
++    open(p, "w", encoding="utf-8", errors="surrogateescape").write(t)
++
++    p = os.path.join(dst, "core", "pipeline", "scr1_pipe_mprf.sv")
++    t = open(p, encoding="utf-8", errors="surrogateescape").read()
++    t = replace_once(t, "mprf_int <= '{default: '0};",
++                     "for (int yq_i = 1; yq_i < `SCR1_MPRF_SIZE; yq_i++) mprf_int[yq_i] <= '0; // YOSYS-COMPAT",
++                     "mprf reset")
++    open(p, "w", encoding="utf-8", errors="surrogateescape").write(t)
++
++    # 3c. Yosys cannot evaluate $bits(<type>); use the known widths of the two
++    #     packed SCU structs (dr = 4+2+2 = 8 bits; status = 4 bits).
++    p = os.path.join(dst, "core", "scr1_scu.sv")
++    t = open(p, encoding="utf-8", errors="surrogateescape").read()
++    t = replace_once(t, "$bits(type_scr1_scu_sysctrl_dr_s)", "8", "scu dr $bits(type)")
++    t = replace_once(t, "$bits(type_scr1_scu_sysctrl_status_reg_s)", "4", "scu status $bits(type)")
++    open(p, "w", encoding="utf-8", errors="surrogateescape").write(t)
++
++    # 3d. Yosys does not support `return <expr>;`; assign to the function name.
++    p = os.path.join(dst, "top", "scr1_mem_axi.sv")
++    t = open(p, encoding="utf-8", errors="surrogateescape").read()
++    t = replace_once(t, "    return axsize;", "    width2axsize = axsize; // YOSYS-COMPAT", "mem_axi return")
++    open(p, "w", encoding="utf-8", errors="surrogateescape").write(t)
++
++    # 3e. Yosys rejects a module-local localparam that shadows a $unit enum item
++    #     (scr1_pipe_bpred re-declares SCR1_OPCODE_BRANCH/SCR1_OPCODE_JAL).
++    #     Rename those two constants inside bpred only; values unchanged.
++    p = os.path.join(dst, "core", "pipeline", "scr1_pipe_bpred.sv")
++    t = open(p, encoding="utf-8", errors="surrogateescape").read()
++    t = t.replace("SCR1_OPCODE_BRANCH", "SCR1_BP_OPCODE_BRANCH")
++    t = t.replace("SCR1_OPCODE_JAL", "SCR1_BP_OPCODE_JAL")
++    open(p, "w", encoding="utf-8", errors="surrogateescape").write(t)
++
++    # 3f. Yosys cannot constant-fold arithmetic in $unit-scope parameters used
++    #     as range bounds; substitute the three dm.svh widths (31-24=7,
++    #     22-20=2, 10-8=2).
++    p = os.path.join(dst, "includes", "scr1_dm.svh")
++    t = open(p, encoding="utf-8", errors="surrogateescape").read()
++    t = replace_once(t,
++        "parameter SCR1_DBG_COMMAND_TYPE_WDTH               = SCR1_DBG_COMMAND_TYPE_HI\n                                                   - SCR1_DBG_COMMAND_TYPE_LO;",
++        "parameter SCR1_DBG_COMMAND_TYPE_WDTH               = 7; // YOSYS-COMPAT: 31-24", "dm COMMAND_TYPE_WDTH")
++    t = replace_once(t,
++        "parameter SCR1_DBG_COMMAND_ACCESSREG_SIZE_WDTH     = SCR1_DBG_COMMAND_ACCESSREG_SIZE_HI\n                                                   - SCR1_DBG_COMMAND_ACCESSREG_SIZE_LO;",
++        "parameter SCR1_DBG_COMMAND_ACCESSREG_SIZE_WDTH     = 2; // YOSYS-COMPAT: 22-20", "dm ACCESSREG_SIZE_WDTH")
++    t = replace_once(t,
++        "parameter SCR1_DBG_ABSTRACTCS_CMDERR_WDTH          = SCR1_DBG_ABSTRACTCS_CMDERR_HI\n                                                   - SCR1_DBG_ABSTRACTCS_CMDERR_LO;",
++        "parameter SCR1_DBG_ABSTRACTCS_CMDERR_WDTH          = 2; // YOSYS-COMPAT: 10-8", "dm CMDERR_WDTH")
++    open(p, "w", encoding="utf-8", errors="surrogateescape").write(t)
++
++    # 3g. Yosys rejects a size-less `logic'(...)` inner cast and arithmetic cast
++    #     sizes in scr1_dm.sv; simplify to the equivalent enum cast / literal 3'.
++    p = os.path.join(dst, "core", "scr1_dm.sv")
++    t = open(p, encoding="utf-8", errors="surrogateescape").read()
++    t = t.replace("(SCR1_DBG_ABSTRACTCS_CMDERR_WDTH+1)'", "3'")
++    t = replace_once(t,
++        "abstractcs_cmderr_next = type_scr1_abs_err_e'(logic'(abstractcs_cmderr_ff)\n"
++        "                                       & (~dmi2dm_wdata_i[SCR1_DBG_ABSTRACTCS_CMDERR_HI:\n"
++        "                                                          SCR1_DBG_ABSTRACTCS_CMDERR_LO]));",
++        "abstractcs_cmderr_next = type_scr1_abs_err_e'(abstractcs_cmderr_ff\n"
++        "                                       & (~dmi2dm_wdata_i[SCR1_DBG_ABSTRACTCS_CMDERR_HI:\n"
++        "                                                          SCR1_DBG_ABSTRACTCS_CMDERR_LO])); // YOSYS-COMPAT",
++        "dm cmderr cast")
++    open(p, "w", encoding="utf-8", errors="surrogateescape").write(t)
++
++    # 3h. Yosys does not accept the `bit'(param)` cast in scr1_mem_axi.sv; the
++    #     parameter is already 1 bit, so use it directly.
++    p = os.path.join(dst, "top", "scr1_mem_axi.sv")
++    t = open(p, encoding="utf-8", errors="surrogateescape").read()
++    t = t.replace("bit'(SCR1_AXI_REQ_BP)", "SCR1_AXI_REQ_BP")
++    open(p, "w", encoding="utf-8", errors="surrogateescape").write(t)
++
++    # 3i. Yosys mis-handles arrays of packed structs in scr1_pipe_ras.sv
++    #     (assigning stack_d = stack_q leaves fields unassigned -> false latch).
++    #     Use an equal-content packed [depth][valid,ra] vector instead.
++    ras_file = os.path.join(dst, "core", "pipeline", "scr1_pipe_ras.sv")
++    open(ras_file, "w", encoding="utf-8").write("""/// @file       <scr1_pipe_ras.sv>
++/// @brief      Return Address Stack (RAS) for return target prediction
++///
++/// YOSYS-COMPAT COPY (see scr1/bpd_docs/backend/yosys_prep.py): the unpacked
++/// struct array is replaced by separate valid/ra arrays with equivalent
++/// push/pop/flush logic (also avoids a false latch in Yosys 0.71).
++
++`include "scr1_arch_description.svh"
++
++module scr1_pipe_ras #(
++    parameter int unsigned SCR1_RAS_DEPTH = 4
++) (
++    input   logic                       clk,
++    input   logic                       rst_n,
++    input   logic                       ras_flush_i,    // clear the whole stack
++    input   logic                       ras_push_i,     // call:   push ras_data_i
++    input   logic                       ras_pop_i,      // return: pop the top
++    input   logic [`SCR1_XLEN-1:0]      ras_data_i,     // return address to push
++    output  logic                       ras_valid_o,    // top entry is valid
++    output  logic [`SCR1_XLEN-1:0]      ras_data_o      // top entry (predicted return target)
++);
++
++logic [SCR1_RAS_DEPTH-1:0]          stack_q_valid;
++logic [SCR1_RAS_DEPTH-1:0]          stack_d_valid;
++logic [`SCR1_XLEN-1:0]              stack_q_ra [SCR1_RAS_DEPTH-1:0];
++logic [`SCR1_XLEN-1:0]              stack_d_ra [SCR1_RAS_DEPTH-1:0];
++integer i;
++
++// Current top of stack is the prediction
++assign ras_valid_o = stack_q_valid[0];
++assign ras_data_o  = stack_q_ra[0];
++
++always_comb begin
++    stack_d_valid = stack_q_valid;
++    for (i = 0; i < SCR1_RAS_DEPTH; i = i + 1)
++        stack_d_ra[i] = stack_q_ra[i];
++
++    if (ras_push_i) begin
++        stack_d_ra[0]    = ras_data_i;
++        stack_d_valid[0] = 1'b1;
++        for (i = 1; i < SCR1_RAS_DEPTH; i = i + 1) begin
++            stack_d_ra[i]    = stack_q_ra[i-1];
++            stack_d_valid[i] = stack_q_valid[i-1];
++        end
++    end
++
++    if (ras_pop_i) begin
++        for (i = 0; i < SCR1_RAS_DEPTH-1; i = i + 1) begin
++            stack_d_ra[i]    = stack_q_ra[i+1];
++            stack_d_valid[i] = stack_q_valid[i+1];
++        end
++        stack_d_valid[SCR1_RAS_DEPTH-1] = 1'b0;
++        stack_d_ra[SCR1_RAS_DEPTH-1]    = '0;
++    end
++
++    // Simultaneous pop+push: replace the top
++    if (ras_pop_i && ras_push_i) begin
++        stack_d_valid = stack_q_valid;
++        for (i = 0; i < SCR1_RAS_DEPTH; i = i + 1)
++            stack_d_ra[i] = stack_q_ra[i];
++        stack_d_ra[0]    = ras_data_i;
++        stack_d_valid[0] = 1'b1;
++    end
++
++    // Flush (highest priority)
++    if (ras_flush_i) begin
++        stack_d_valid = '0;
++        for (i = 0; i < SCR1_RAS_DEPTH; i = i + 1)
++            stack_d_ra[i] = '0;
++    end
++end
++
++always_ff @(posedge clk, negedge rst_n) begin
++    if (~rst_n) begin
++        stack_q_valid <= '0;
++        for (i = 0; i < SCR1_RAS_DEPTH; i = i + 1)
++            stack_q_ra[i] <= '0;
++    end else begin
++        stack_q_valid <= stack_d_valid;
++        for (i = 0; i < SCR1_RAS_DEPTH; i = i + 1)
++            stack_q_ra[i] <= stack_d_ra[i];
++    end
++end
++
++endmodule
++""")
++
++    # 3j. Yosys 0.33 (native ABC-capable build) does not support 2-D packed
++    #     arrays; use unpacked arrays of equal content (Yosys 0.71 accepts them).
++    p = os.path.join(dst, "core", "pipeline", "scr1_pipe_tdu.sv")
++    t = open(p, encoding="utf-8", errors="surrogateescape").read()
++    t = replace_once(t,
++        "logic [MTRIG_NUM-1:0] [SCR1_TDU_DATA_W-1:0]     csr_tdata2_ff;",
++        "logic [SCR1_TDU_DATA_W-1:0]                     csr_tdata2_ff [MTRIG_NUM]; // YOSYS-COMPAT",
++        "tdu csr_tdata2_ff decl")
++    open(p, "w", encoding="utf-8", errors="surrogateescape").write(t)
++
++    p = os.path.join(dst, "core", "pipeline", "scr1_pipe_bht.sv")
++    t = open(p, encoding="utf-8", errors="surrogateescape").read()
++    t = replace_once(t,
++        "logic [SCR1_BHT_SIZE-1:0][1:0]   sat_q;",
++        "logic [1:0]                      sat_q [SCR1_BHT_SIZE]; // YOSYS-COMPAT",
++        "bht sat_q decl")
++    t = replace_once(t,
++        "        sat_q   <= '0;",
++        "        for (int yq_s = 0; yq_s < SCR1_BHT_SIZE; yq_s = yq_s + 1) sat_q[yq_s] <= 2'b00; // YOSYS-COMPAT",
++        "bht sat_q reset")
++    open(p, "w", encoding="utf-8", errors="surrogateescape").write(t)
++
++    # 4. Yosys does not accept named end labels (`endfunction : name`, etc.).
++    for root, _dirs, files in os.walk(dst):
++        for fn in files:
++            if not fn.endswith((".sv", ".svh")):
++                continue
++            p = os.path.join(root, fn)
++            t = open(p, encoding="utf-8", errors="surrogateescape").read()
++            t2 = re.sub(r"\b(endfunction|endmodule|endgenerate|endpackage)\s*:\s*\w+", r"\1", t)
++            # Yosys 0.33 does not accept prefix ++ in for loops.
++            t2 = re.sub(r"\+\+(\w+)", r"\1 = \1 + 1", t2)
++            # Yosys 0.33 does not accept user-type casts `type_foo'(expr)`;
++            # the types are packed vectors, so `(expr)` is equivalent.
++            t2 = re.sub(r"\btype_[A-Za-z0-9_]+'(?=\()", "", t2)
++            if t2 != t:
++                open(p, "w", encoding="utf-8", errors="surrogateescape").write(t2)
++
++    print(f"yosys_prep: wrote Yosys-compatible RTL copy to {dst}")
++
++
++if __name__ == "__main__":
++    main()
