@@ -1,5 +1,12 @@
 # Отчёт: формальная верификация BPU (M4, BPU-FV-001..016)
 
+> **COV2/BINS2 note (2026-12-25; COV2 `6e5aba7`, BINS2 `0b76537`):** neither changes RTL
+> or the formal scope: **formal re-run PASSED on RTL identical == `bpd@7781aa6` remains
+> valid**; baseline 83 BPU / 101 core runs. COV2 adds only 4 wait-state coverage runs to
+> the Verilator `run_codecov.sh` (RTL/TB/tests unchanged), BINS2 is functional-bin
+> reachability analysis only (diagnostics under `proposals/bins2_diag/`). Formal and
+> baseline results below are unchanged.
+
 > **Baseline `71a681a` (current, 2026-12-25; INT4 — COVLINE + COVTOG integrated;
 > [`INT4.md`](../proposals/INT4.md)):** baseline
 > is the fixed RTL unchanged == `bpd` `7781aa6` (D-01/OI-11 `7c15546` + D-02/OI-13

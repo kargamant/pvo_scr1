@@ -3,9 +3,9 @@
 | | |
 |---|---|
 | **Document ID** | `SCR1-BPU-VP-001` |
-| **Revision** | 1.1 (change order CO-01); status sync Rev. 1.1.3 (2026-12-25) |
+| **Revision** | 1.1 (change order CO-01); status sync Rev. 1.1.4 (2026-12-25) |
 | **Date** | 2026-12-17 (status sync 2026-12-25) |
-| **Status** | Approved for execution — change order CO-01; status sync Rev. 1.1.3 (2026-12-25, baseline `71a681a`); not sign-off |
+| **Status** | Approved for execution — change order CO-01; status sync Rev. 1.1.4 (2026-12-25, baseline `0b76537`; COV2+BINS2); not sign-off |
 | **Owner** | SCR1 BPU verification lead |
 | **Classification** | Internal — Verification |
 
@@ -22,6 +22,7 @@
 | 1.1.1 | 2026-12-25 | Verification | Status sync (no scope change): D-01/OI-11 and D-02/OI-13 fixed/verified (`7c15546`/`7781aa6`, merge `b91cee9`, collateral `f9eeb05`); contract updates approved 2026-12-22 (safe/rvc_low gated by `~entered_high`, A-037; BTB flush on `fence.i`); owner decisions 2026-12-21/22 statuses (C31 follow-up, RAS flush check, stronger formal, backend, waiver list, xsim interim, out-of-scope items); clean regression 2026-12-25 (`proposals/FIXINT.md`). |
 | 1.1.2 | 2026-12-25 | Verification | Baseline `171a073` integration status sync (no scope change): C31F + WTESTS integrated; **69 BPU tests / 87 core runs / 56 ISA**; clean regression 2026-12-25 — L2 69/69, imem/dmem 414/414, core 87/87 → **709/962 = 73.70%**, Score 86.1011, **136 proposed/117 remaining**, adjusted **85.84%**; `-a`-equivalent **712/962 = 74.01%**, 86.2763, CG-10 44/136, 114 remaining, 86.20%; CG-09 31/34; Verilator codecov 125/125; xsim 87/87 (SCOPE 94.36/91.86/94.67/6.99%); X 130/0 + 76/76; CFG 52/52 (290 s); formal re-run + **FORMAL4** (`proposals/FORMAL4.md`); C31 follow-up integrated/verified with documented limitations; T-1/T-3 integrated (W-35/W-37 covered/removed; W-33 keep; N-3 candidate; T-4 unreachable; T-2 plan); `proposals/INT3.md`; RTL unchanged; M2 OPEN/M3 PARTIAL/M4 OPEN/M5 MET/M6 PARTIAL/M7 OPEN; **not sign-off**. |
 | 1.1.3 | 2026-12-25 | Verification | Baseline `71a681a` integration status sync (no scope change): COVLINE + COVTOG integrated (6 + 8 new tests; ISS/TB error-injection + TDU/trigger model + `+SB_FULL_TRAPS` default off; TB-only fix in `scr1_memory_tb_ahb.sv` for pipelined SIM_IRQ read; RTL unchanged == `bpd@7781aa6`); **83 BPU tests / 101 core runs (71 plain + 30 special) / 56 ISA**; L2 **83/83**, imem/dmem **498/498** (6×83), ISA **56/56**, core **101/101 → 709/962 = 73.70%**, Score **86.1011**, **136 proposed/117 remaining**, adjusted **85.84%** (**functional coverage unchanged**: 0 closed/0 new bins); `-a`-equivalent 712/962 = 74.01%, 86.2763, CG-10 44/136, 114 remaining, 86.20%; X L1 **130/0** + core **90/90** (74 plain + 16 special); CFG **52/52** (CFG-01/02/09/12 **83/83**, CFG-13 **44/44**, 273 s); CG-09 **13/13 → 31/34**; Verilator codecov **139/139** provisional (RTL 69.16/62.50/71.04/62.53; BPU 95.45/95.24/92.86/85.54; IFU 95.65/96.55/94.44/80.75; EXU 98.90/98.00/91.23/83.04; scope 96.92/96.86/92.97/83.53; §5.3 not met); xsim **101/101** (890 s; SCOPE 96.87/96.90/96.00/32.16%); formal re-run unchanged + FORMAL4; M5 unchanged (CFG-01 cycles 696; aggregates 227980/580591); M2 OPEN/M3 PARTIAL/M4 OPEN/M5 MET/M6 PARTIAL/M7 OPEN; **not sign-off**; `proposals/INT4.md`, `COVLINE.md`, `COVTOG.md`; historical `171a073` (`proposals/INT3.md`). |
+| 1.1.4 | 2026-12-25 | Verification | Baseline `0b76537` status sync (no scope change): **COV2** (`6e5aba7`; `proposals/COV2.md`) — `run_codecov.sh` default **139 L2 (83 BPU + 56 ISA) + 4 additive wait-state L2 runs** (`COV_WAIT=1` default: `bpu_wfi_halt`, `bpu_imem_err` × `IMEM_PATTERN=FFFFFFF0`, `00000000`; `COV_WAIT=0` disables) = **143/143 PASS** (~2m40s; RTL/TB/tests unchanged); new codecov RTL **69.51/62.80/71.31/62.55**; BPU 95.45/95.24/92.86/85.54; IFU **96.74/97.24/96.49/80.91**; EXU 98.90/98.00/91.23/83.04; scope **97.36/97.21/94.00/83.56**; **§5.3 targets (line≥99/toggle≥90 in principle; branch≥98/expr≥95 need debug/DM + TB warm reset; FSM 100% not measured) proven unreachable in current scope — owner decision on target/waiver/exclusions needed**; **BINS2** (`0b76537`; `proposals/BINS2.md`) — N-1 CG-04 `rvc×p1×rviun_straddle`, N-2 CG-06 `steer_misfetch×halfword` **structurally unreachable under contract** (SMC only with `fence.i`, D-02 fix A); SMC without `fence.i` (outside contract) removes barrier — diagnostics `bpu_smc_rvc_p1_nofence` hit=2, `bpu_smc_misfetch_half` hit=1 (with `fence.i` hit=0) only in `proposals/bins2_diag/` (**not baseline tests**); N-2 rationale corrected; recommendation reclassify N-1/N-2 remaining→waiver; conditional counts if approved: proposed **138**, remaining **115**, covered 709/962 unchanged, adjusted **709/824 = 86.04%**; +N-3: **139/114/86.15%**; baseline unchanged 83/101, 709/962/86.1011/136/117/85.84%, `-a` 712/962/86.2763/44/136/114/86.20%; xsim 101/101 not rerun for COV_WAIT; M2 OPEN/M3 PARTIAL/M4 OPEN/M5 MET/M6 PARTIAL/M7 OPEN; **not sign-off**; historical `71a681a` 139-run numbers retained as historical. |
 
 ### 0.2 Approval
 
@@ -43,11 +44,17 @@ baseline in Rev. 1.1; the 2026-12-17 project-owner approval above applies to the
 wording) is committed as approved. Scope decisions taken 2026-12-21 that change the Rev. 1.1
 baseline are logged in `owner_decisions.md`.
 
-**Owner decisions (2026-12-21/22, and status at baseline `71a681a`, 2026-12-25; logged in
+**Owner decisions (2026-12-21/22, and status at baseline `0b76537`, 2026-12-25; logged in
 [`owner_decisions.md`](owner_decisions.md)):** D-01/D-02 RTL fixes committed to `bpd` and
-contract changes approved 2026-12-22; **COVLINE/COVTOG integrated in `71a681a`** (6+8 tests;
+contract changes approved 2026-12-22; **COV2 + BINS2 on top of `71a681a`** (COVLINE/COVTOG integrated in `71a681a`; 6+8 tests;
 83 BPU tests / 101 runs; ISS/TB error-injection + TDU/trigger model; `+SB_FULL_TRAPS` default
-off; TB-only fix `scr1_memory_tb_ahb.sv`; RTL unchanged); **C31/OI-03 follow-up** — original
+off; TB-only fix `scr1_memory_tb_ahb.sv`; RTL/TB/tests unchanged; **COV2** `6e5aba7`: codecov
+**143/143** = 139 default + 4 wait-state runs, scope **97.36/97.21/94.00/83.56**, **§5.3 targets
+proven unreachable in current scope** — owner decision on target/waiver/exclusions needed;
+**BINS2** `0b76537`: N-1/N-2 structurally unreachable under contract, SMC-without-`fence.i`
+diagnostics only in `proposals/bins2_diag/` (not baseline; baseline 83/101, 709/962/136/117/85.84%
+unchanged), recommend reclassify N-1/N-2 remaining→waiver — if approved 138/115, adjusted 86.04%;
++N-3 139/114/86.15%); **C31/OI-03 follow-up** — original
 C31 integrated/closed P2; follow-up (vectored `mtvec`, `mtime` model, other IPIC inputs,
 NMI/debug/WFI/late-reset with pending IRQ, deterministic timing) **Integrated/Verified in
 `171a073`, carried in `71a681a`, with documented limitations**: NMI absent in SCR1
@@ -65,13 +72,19 @@ limitation, 4-state FV-012 (tool blocker) remain open; **backend** — unchanged
 FPGA core-cluster measured 2026-12-25 (`proposals/BACKEND.md`; fixed vs pre-fix; durable logs;
 raw utilization/power reports not preserved, regenerate ~20 min); **ASIC sign-off open** (no
 PDK/OpenSTA/SAIF); **waivers — 136 proposed/117 remaining not approved** (functional unchanged
-by COVLINE+COVTOG — 0 closed/0 new bins; W-35/W-37 covered by T-1 and removed; W-33 keep
-corrected rationale; N-3 candidate; T-2 plan; CG-09 3 structural proposed); review 118 keep/11
-reclassify/9 drop→test prepared (recount for T-1); **code coverage — Verilator 139/139
-provisional** (RTL 69.16/62.50/71.04/62.53; BPU 95.45/95.24/92.86/85.54; IFU
-95.65/96.55/94.44/80.75; EXU 98.90/98.00/91.23/83.04; scope 96.92/96.86/92.97/83.53; §5.3 NOT
-met); **interim xsim 2023.2 `--cc_type sbct`: 101/101 PASS, 890 s; SCOPE 96.87/96.90/96.00/32.16%**;
-remaining toggle/debug/HDU, IFU discard/q_full, RAS structural; FSM/MC-DC tool later (deferred,
+by COVLINE+COVTOG/COV2/BINS2 — 0 closed/0 new bins; W-35/W-37 covered by T-1 and removed; W-33
+keep corrected rationale; **N-1/N-2 waiver candidates (BINS2; not approved; conditional
+138/115/86.04%; +N-3 139/114/86.15%)**; N-3 candidate; T-2 plan; CG-09 3 structural proposed);
+review 118 keep/11 reclassify/9 drop→test prepared (recount for T-1); **code coverage — Verilator
+143/143** (139 default + 4 wait-state; provisional; RTL **69.51/62.80/71.31/62.55**; BPU
+95.45/95.24/92.86/85.54; IFU **96.74/97.24/96.49/80.91**; EXU 98.90/98.00/91.23/83.04; scope
+**97.36/97.21/94.00/83.56**; **§5.3 targets proven unreachable in current scope** — line
+221/227=97.36% / debug max 98.68%; branch 279/287=97.21% / debug max 98.60%; expr
+642/683=94.00% / M-mode max 94.14%, debug+warm reset 97.07%; toggle 8542/10222=83.56% / M-mode
+max 84.14%, debug 85.63%; FSM 100% not measured, deferred; owner decision on target/waiver/
+exclusions needed); **interim xsim 2023.2 `--cc_type sbct`: 101/101 PASS, 890 s; SCOPE
+96.87/96.90/96.00/32.16%** (not rerun for COV_WAIT); remaining debug/HDU, structural
+`q_full`/`discard_cnt`/1243/1301/1053, toggle structural/open; FSM/MC-DC tool later (deferred,
 not waiver); **TP-071/F-026 profile counters and P06/P07/P09 out of scope**; **`bpsim`/RM-02
 dropped (final)**; TP-064 implemented/verified; T-1/T-3 integrated, T-4 structurally
 unreachable (N-3 candidate), T-2 plan.
@@ -428,12 +441,12 @@ the integration level.
 |---|---|---|
 | A-01 | In-order single-issue SCR1 pipeline; predictor is a hint with no rollback logic; only the RAS is updated speculatively in the front-end | Scope; wrong-path RAS/BHT behaviour is a first-class testpoint (`BPU-TP-036`, `BPU-RISK-05`) |
 | A-02 | `SCR1_NO_DEC_STAGE` configuration is incompatible with the predictor (F18); platform limitation, not a target | Excluded from the configuration matrix; recorded as `OI-02` |
-| A-03 | IRQ generation in the test environment | **Update (C31 integrated, OI-03 closed P2; baseline `71a681a` 83/101; C31F follow-up integrated/verified with documented limitations; 69/87 in `171a073` historical):** baseline env generates SIM soft/ext IRQ (`0xF0000200`/`0xF0000100`) and timer `mtimecmp` pending; ISS models `mip`/IRQ entry (ext>soft>timer), vectored/direct `mtvec`, IPIC 16 lines, `mtime`, WFI, reset-pending; 3 C31 + 5 C31F tests `bpu_irq_{soft,ext,timer,vectored,timer_mtime,ipic,wfi,reset_pending}`; synchronous exceptions in scope; COVLINE adds TDU/trigger + error-injection model (IMEM/DMEM_ERR default off). **Limitations:** NMI absent in SCR1 (non-feature); debug entry/exit with pending IRQ unreachable in TB (no JTAG/DM driver, `tck=0`); store→IRQ at `MIE=1` timing-dependent (tests use `MIE=0`→`csrsi`); owner acceptance remains |
+| A-03 | IRQ generation in the test environment | **Update (C31 integrated, OI-03 closed P2; baseline `0b76537`/`71a681a` 83/101; C31F follow-up integrated/verified with documented limitations; 69/87 in `171a073` historical):** baseline env generates SIM soft/ext IRQ (`0xF0000200`/`0xF0000100`) and timer `mtimecmp` pending; ISS models `mip`/IRQ entry (ext>soft>timer), vectored/direct `mtvec`, IPIC 16 lines, `mtime`, WFI, reset-pending; 3 C31 + 5 C31F tests `bpu_irq_{soft,ext,timer,vectored,timer_mtime,ipic,wfi,reset_pending}`; synchronous exceptions in scope; COVLINE adds TDU/trigger + error-injection model (IMEM/DMEM_ERR default off). **Limitations:** NMI absent in SCR1 (non-feature); debug entry/exit with pending IRQ unreachable in TB (no JTAG/DM driver, `tck=0`); store→IRQ at `MIE=1` timing-dependent (tests use `MIE=0`→`csrsi`); owner acceptance remains |
 | A-04 | BTB/IBTB data fields (tag/target) are not reset; gated by valid bits; BHT/RAS valid bits are reset | X-check and reset testpoints cover this |
 | A-05 | RAS has no flush input in integration (`ras_flush` tied 0); speculative push/pop is not rolled back. Accepted limitation for this release: verification proves architectural correctness under arbitrary wrong-path and characterizes the return-prediction; **checked 2026-12-25 (`proposals/RAS_CHECK.md`):** `fence.i` does not flush RAS, stale top is used as prediction, EXU compares `ras_hit` and corrects to architectural target (`ras_miss=2`, L2/core 0 mismatches, poison not executed); no RTL fix required for correctness; optional blanket flush tested (L2 63/63, total mispredict unchanged) — not adopted quality impact; a flush/restore mechanism on EXU redirect is a candidate for a future release (`OI-09`). **Owner 2026-12-21 required a RAS check on `fence.i`; checked 2026-12-25 (`proposals/RAS_CHECK.md`): no architectural error, stale RAS prediction corrected by EXU (`ras_hit`, `ras_miss=2`), no RTL change required, test proposal `bpu_ras_fencei`; optional blanket flush tested, not adopted.** RAS policy: push on full stack shifts entries and drops the oldest bottom entry; pop on empty shifts zeros and invalidates top; simultaneous push+pop replaces the top; flush clears the whole stack | Known limitation; RAS check completed 2026-12-25 (no architectural error; RTL unchanged); covered by `BPU-TP-036`, `BPU-RISK-05` |
-| A-11 | `71a681a` (2026-12-25): COVLINE+COVTOG integrated (6+8 tests; ISS/TB error-injection + TDU/trigger model + `+SB_FULL_TRAPS` default off; TB-only fix `scr1_memory_tb_ahb.sv`; RTL unchanged); earlier `171a073` had C31F + WTESTS integrated (C31F follow-up documented limitations: NMI absent non-feature, debug entry/exit unreachable in TB, MIE=1 store→IRQ timing; T-1 `bpu_smc_ibtb_other` closes 2 CG-13 bins — W-35/W-37 covered/removed; T-3 `bpu_ras_early_trained` integrated but `early×trained` unreachable — W-33 keep corrected rationale; T-4 `imem×yes` structurally unreachable — N-3 candidate; T-2 CG-07 config-scoped plan not implemented). FORMAL4 evidence (`proposals/FORMAL4.md`): default-size bounded PASS, fix A formally proven, variant B proposal (RTL unchanged); re-run in `71a681a` unchanged. Backend: FPGA core-cluster measured 2026-12-25 (`proposals/BACKEND.md`), not ASIC; ASIC sign-off open | Verification/design owner | 2026-12-25 |
-| A-06 | Source of truth: **fixed-RTL baseline** `bpd@7c15546` (`1 defect early`) + `bpd@7781aa6` (`2 flush table`), merged by `b91cee9`, collateral `f9eeb05` (RTL == `bpd@7781aa6`); pre-fix baseline `bpd@8b25359` is historical; verification runs on a clean checkout and records tree/commit hash | Baseline/tree hash recorded for every regression run; `BPU-RISK-11`; clean regression 2026-12-25 on `71a681a` in `proposals/INT4.md` (83/101; RTL unchanged); historical `f9eeb05` in `proposals/FIXINT.md` |
-| A-07 | Simulator: **xsim 2023.2** is the target simulator; **owner 2026-12-21 interim code-coverage tool is xsim 2023.2 `--cc_type sbct`** (statement/branch/condition/toggle, `xcrg`); FSM/MC-DC tool later (deferred, not waiver). Verilator 5.055 is an auxiliary/open-source regression/coverage flow (provisional, 2-state); not the reference for SVA/SFC/code coverage | SVA/coverage constructs restricted to standard SystemVerilog where tool support differs; `BPU-RISK-08`; Verilator codecov **139/139** provisional (RTL 69.16/62.50/71.04/62.53; BPU 95.45/95.24/92.86/85.54; IFU 95.65/96.55/94.44/80.75; EXU 98.90/98.00/91.23/83.04; scope 96.92/96.86/92.97/83.53; §5.3 not met); **xsim flow run 2026-12-25 on `71a681a`: 101/101, 890 s; SCOPE 96.87/96.90/96.00/32.16%**; FSM/MC-DC deferred (not waiver) |
+| A-11 | `0b76537` (2026-12-25; RTL/TB/tests unchanged == `71a681a`/`bpd@7781aa6`): **COV2** (`6e5aba7`: `run_codecov.sh` default 139 L2 + 4 wait-state runs = **143/143 PASS**, codecov scope **97.36/97.21/94.00/83.56**; RTL 69.51/62.80/71.31/62.55; IFU 96.74/97.24/96.49/80.91; BPU toggle 85.54; EXU 83.04; **§5.3 targets proven unreachable in current scope — owner decision on target/waiver/exclusions needed**) and **BINS2** (`0b76537`: N-1 CG-04 `rvc×p1×rviun_straddle`, N-2 CG-06 `steer_misfetch×halfword` **structurally unreachable under contract**; SMC without `fence.i` outside contract removes barrier — diagnostics only in `proposals/bins2_diag/`, NOT baseline; N-2 rationale corrected; recommend reclassify N-1/N-2 remaining→waiver; if approved 138/115/86.04%, +N-3 139/114/86.15%). `71a681a` (2026-12-25): COVLINE+COVTOG integrated (6+8 tests; ISS/TB error-injection + TDU/trigger model + `+SB_FULL_TRAPS` default off; TB-only fix `scr1_memory_tb_ahb.sv`; RTL unchanged); earlier `171a073` had C31F + WTESTS integrated (C31F follow-up documented limitations: NMI absent non-feature, debug entry/exit unreachable in TB, MIE=1 store→IRQ timing; T-1 `bpu_smc_ibtb_other` closes 2 CG-13 bins — W-35/W-37 covered/removed; T-3 `bpu_ras_early_trained` integrated but `early×trained` unreachable — W-33 keep corrected rationale; T-4 `imem×yes` structurally unreachable — N-3 candidate; T-2 CG-07 config-scoped plan not implemented). FORMAL4 evidence (`proposals/FORMAL4.md`): default-size bounded PASS, fix A formally proven, variant B proposal (RTL unchanged); re-run in `71a681a` unchanged. Backend: FPGA core-cluster measured 2026-12-25 (`proposals/BACKEND.md`), not ASIC; ASIC sign-off open | Verification/design owner | 2026-12-25 |
+| A-06 | Source of truth: **fixed-RTL baseline** `bpd@7c15546` (`1 defect early`) + `bpd@7781aa6` (`2 flush table`), merged by `b91cee9`, collateral `f9eeb05` (RTL == `bpd@7781aa6`); pre-fix baseline `bpd@8b25359` is historical; verification runs on a clean checkout and records tree/commit hash | Baseline/tree hash recorded for every regression run; `BPU-RISK-11`; current HEAD `0b76537` (COV2+BINS2 on `71a681a`; RTL/TB/tests unchanged; clean regression 2026-12-25 on `71a681a` in `proposals/INT4.md` (83/101) carried unchanged; COV2 codecov **143/143** on `6e5aba7`; BINS2 diagnostics only in `proposals/bins2_diag/`); historical `f9eeb05` in `proposals/FIXINT.md` |
+| A-07 | Simulator: **xsim 2023.2** is the target simulator; **owner 2026-12-21 interim code-coverage tool is xsim 2023.2 `--cc_type sbct`** (statement/branch/condition/toggle, `xcrg`); FSM/MC-DC tool later (deferred, not waiver). Verilator 5.055 is an auxiliary/open-source regression/coverage flow (provisional, 2-state); not the reference for SVA/SFC/code coverage | SVA/coverage constructs restricted to standard SystemVerilog where tool support differs; `BPU-RISK-08`; Verilator codecov **143/143** (139 default + 4 wait-state; COV2; provisional): RTL **69.51/62.80/71.31/62.55**; BPU 95.45/95.24/92.86/85.54; IFU **96.74/97.24/96.49/80.91**; EXU 98.90/98.00/91.23/83.04; scope **97.36/97.21/94.00/83.56**; **§5.3 targets proven unreachable in current scope** (line/toggle in principle; branch/expr need debug/DM + TB warm reset; FSM 100% not measured; owner decision on target/waiver/exclusions needed); **xsim flow run 2026-12-25 on `71a681a`: 101/101, 890 s; SCOPE 96.87/96.90/96.00/32.16%; not rerun for COV_WAIT**; FSM/MC-DC deferred (not waiver) |
 | A-08 | Coverage model (§5) is tool-independent. Where SFC/`covergroup` is supported, groups are realized natively; otherwise the same bins are collected as procedural bin counters/cover properties over the same definitions | Mapping documented in the coverage report; `BPU-RISK-16`, `OI-08` |
 | A-09 | gshare (`SCR1_BP_GSHARE` present but commented out; `SCR1_BP_GHR_W` = 2) is disabled in this baseline and not verified in this release | Not in the configuration matrix |
 | A-10 | Benchmark-based performance verification (CoreMark, Embench) is **out of scope** for this release (owner 2026-12-21: P06/P07/P09 out of scope); CoreMark is unsuitable for this design, Embench deferred. Performance gates use microbenchmarks and synthetic workloads (§8); claims in `bpd_docs/` are reference targets | `BPU-RISK-07`, `OI-01` |
@@ -472,18 +485,25 @@ the integration level.
 | BPU-F-028 | RVIUN: predecode early steer for 32-bit transfers crossing a fetch-word boundary (straddle, `pc[1]=1`); delayed arm/apply redirect, target-alignment flag, commit skip of co-resident fall-through half (`+3`) | P1 | RVIUN spec |
 | BPU-F-029 | RVCLO: predecode early steer for compressed transfers in the lower half of the fetch word (`pc[1]=0`), gated by the fetch-side entered-high alignment check; per-halfword steer marking, commit skip (`+2`), alignment | P1 | RVCLO spec |
 
-**Feature status summary (fixed-RTL baseline `71a681a`, clean regression 2026-12-25):** all P1 features are
-implemented and verified on the fixed-RTL baseline (`71a681a` == `bpd@7781aa6`; RTL unchanged;
-COVLINE+COVTOG integrated: 14 tests, 83 BPU tests / 101 core runs (71 plain + 30 special); L2
-83/83, sweeps 498/498, core 101/101 → 709/962 unchanged, X 90/90, codecov 139/139); D-01/OI-11
-(safe/rvc_low steer gated by `~entered_high`; A-037) and D-02/OI-13 (BTB flush on `fence.i`) are
-**Fixed/Closed (verified)**. Open coverage/formal gaps remain for M2/M4/M6 (see §12, report
-[`verification_report.md`](verification_report.md) §7); C31 IRQ follow-up integrated/verified with
-documented limitations (owner acceptance remains), RAS check completed 2026-12-25 and
-backend ASIC sign-off remains owner-required open work (FPGA core-cluster measured
-2026-12-25, `proposals/BACKEND.md`). COVLINE/COVTOG closed IFU/EXU error/trap/TDU/WFI
-line/branch/expr and BPU/IFU/EXU toggle; functional coverage unchanged (0 closed/0 new bins);
-TB-only fix `scr1_memory_tb_ahb.sv` (RTL/ISS unchanged). F-026: trace/replay verified; optional profile counters
+**Feature status summary (fixed-RTL baseline `0b76537`, RTL/TB/tests unchanged == `71a681a`/`bpd@7781aa6`; clean regression 2026-12-25 carried from `71a681a` plus COV2+BINS2):** all P1 features are
+implemented and verified on the fixed-RTL baseline (RTL unchanged; COVLINE+COVTOG integrated:
+14 tests, 83 BPU tests / 101 core runs (71 plain + 30 special); L2 83/83, sweeps 498/498, core
+101/101 → 709/962 unchanged, X 90/90; **COV2** codecov **143/143** (139 default + 4 wait-state),
+scope **97.36/97.21/94.00/83.56**); D-01/OI-11 (safe/rvc_low steer gated by `~entered_high`;
+A-037) and D-02/OI-13 (BTB flush on `fence.i`) are **Fixed/Closed (verified)**. **BINS2:** N-1
+(N-1 `rvc×p1×rviun_straddle`) and N-2 (`steer_misfetch×halfword`) are structurally unreachable
+under the contract; diagnostics in `proposals/bins2_diag/` are not baseline; recommend
+reclassify N-1/N-2 remaining→waiver (not approved; conditional 138/115/86.04%; +N-3
+139/114/86.15%). Open coverage/formal gaps remain for M2/M4/M6 (see §12, report
+[`verification_report.md`](verification_report.md) §7): **§5.3 targets are proven unreachable
+in current scope** (line ≥99 / toggle ≥90 in principle; branch ≥98 / expr ≥95 need debug/DM +
+TB warm reset; FSM 100% not measured) — **owner decision on target/waiver/exclusions needed**;
+C31 IRQ follow-up integrated/verified with documented limitations (owner acceptance remains),
+RAS check completed 2026-12-25 and backend ASIC sign-off remains owner-required open work (FPGA
+core-cluster measured 2026-12-25, `proposals/BACKEND.md`). COVLINE/COVTOG + COV2 closed IFU
+line 450/branch 450/7 expr/4 toggle and earlier IFU/EXU error/trap/TDU/WFI line/branch/expr +
+BPU/IFU/EXU toggle; functional coverage unchanged (0 closed/0 new bins); TB-only fix
+`scr1_memory_tb_ahb.sv` (RTL/ISS unchanged). F-026: trace/replay verified; optional profile counters
 (TP-071) out of scope.
 
 ---
@@ -697,7 +717,7 @@ create a result.
 | `run_xsim_full.sh` | xsim/full-regression wrapper | Pending (M6/M7); code-coverage flow = `run_xsim_codecov.sh` above |
 | `run_perf.sh`, `perf_metrics.py` | M5 microbenchmarks P01–P05 + BPU-off P08 | Implemented (M5 in-scope, fixed-RTL numbers unchanged and confirmed via CFG-01 row in clean regression 2026-12-25 on `71a681a`: P01–P05 −20.67%, +stress −24.60%; CFG-01 cycles 696; `performance.md` §4); CG-10 41/136 default **101-run**, `-a`-equivalent 44/136 (712/962/86.2763/114 remaining/86.20%); P06/P07/P09 out-of-scope (owner 2026-12-21); historical pre-fix numbers `performance.md` §4a; historical `171a073` 87-run and `f9eeb05` 77/78-run: 41/136, `-a` 44/136 → 710/962/86.0599/86.17% |
 | `run_cfg.sh`, `run_cfg_cg09.sh` | Config matrix 52 configs + CG-09 core UVM merge | Implemented (M6): **fixed-RTL clean regression 2026-12-25 on `71a681a`: 52/52 configs PASS on the current 83-test set**, `failures=0`, `micro_bad=0`, `repeat_match=yes`, **273 s**; CFG-01/02/09/12 **83/83**, CFG-13 **44/44** (2 new RVC-dependent tests excluded), CFG-15 37×6/6; CG-09 **13/13 PASS, config-matrix merged 31/34** (3 structural proposed waivers). Historical: `171a073` 69-test set (52/52, 69/69, 37/37, 290 s), 62-test `f9eeb05` (52/52, 62/62, 30/30, 206 s), C31-baseline 58/72 (52/52, 58/58, 28/28, 208 s), 53-test `0d7c20a` |
-| `run_codecov.sh`, `codecov_report.py` | Verilator code coverage (line/branch/expr/toggle), provisional | Implemented (M6): **fixed-RTL clean regression 2026-12-25 on `71a681a`: 139/139 L2** (83 BPU + 56 ISA; provisional): RTL 69.16/62.50/71.04/62.53; BPU 95.45/95.24/92.86/**85.54**, IFU 95.65/96.55/94.44/80.75, EXU 98.90/98.00/91.23/83.04, scope 96.92/96.86/92.97/**83.53**; toggle BPU +33.56 pp, scope +17.57 pp vs `171a073`; `uncovered` sha `41c543c7…`, toggle sha `b3340fca…`; closed IFU/EXU error/trap/TDU/WFI line/branch/expr; remaining debug/HDU-only, IFU discard/q_full, RAS structural; targets §5.3 **not met**; FSM/MC-DC not measured; waiver/exclusion list not approved. **Owner 2026-12-21: interim xsim 2023.2 `--cc_type sbct`** (run 2026-12-25 on `71a681a`: 101/101, 890 s; SCOPE 96.87/96.90/96.00/32.16%); FSM/MC-DC tool later (deferred, not waiver). Historical: `171a073` 125/125 (69 BPU), `f9eeb05` 118/118 (62 BPU), 114/114 (58 BPU, C31-baseline), 109/109 (53 BPU), 111/111 (`e08ca8d`) |
+| `run_codecov.sh`, `codecov_report.py` | Verilator code coverage (line/branch/expr/toggle), provisional | Implemented (M6): **COV2 (`6e5aba7`) — fixed-RTL 2026-12-25 (`0b76537`): 143/143 L2** = 139 default (83 BPU + 56 ISA) + 4 wait-state runs (provisional): RTL **69.51/62.80/71.31/62.55**; BPU 95.45/95.24/92.86/**85.54**, IFU **96.74/97.24/96.49/80.91**, EXU 98.90/98.00/91.23/83.04, scope **97.36/97.21/94.00/83.56**; `uncovered` sha `41e33a26…`, toggle sha `19a06684…`; closed IFU line 450, branch 450 `else`, 7 expr, 4 toggle (+ earlier COVLINE/COVTOG); remaining debug/HDU, structural `q_full`/`discard_cnt`/1243/1301/1053, toggle structural/open; **targets §5.3 not met and proven unreachable in current scope — owner decision on target/waiver/exclusions needed**; FSM/MC-DC not measured; waiver/exclusion list not approved. Historical `71a681a` 139/139 (pre-COV2; RTL 69.16/62.50/71.04/62.53; BPU toggle 85.54; IFU 95.65/96.55/94.44/80.75; EXU 98.90/98.00/91.23/83.04; scope 96.92/96.86/92.97/83.53; sha `41c543c7…`/`b3340fca…`); `171a073` 125/125. **Owner 2026-12-21: interim xsim 2023.2 `--cc_type sbct`** (run 2026-12-25 on `71a681a`: 101/101, 890 s; SCOPE 96.87/96.90/96.00/32.16%); FSM/MC-DC tool later (deferred, not waiver). Historical: `171a073` 125/125 (69 BPU), `f9eeb05` 118/118 (62 BPU), 114/114 (58 BPU, C31-baseline), 109/109 (53 BPU), 111/111 (`e08ca8d`) |
 | `bpu_checker`, `bpu_cov` (white-box) | Diagnostic internal checker and coverage counters | Diagnostic only, not gates |
 | `bpu_coverage` / black-box scenario coverage | Core-level coverage of control-flow scenarios | Auxiliary diagnostics |
 | Formal miters (`bpd_docs/formal`) | L4 FPV (BHT/BTB/RAS/IBTB/arbiter/IFU/EXU) | Partial M4; re-run 2026-12-25 on `f9eeb05`: leaf 59 covers, mut 4/4; EXU BMC d4/d5 covers 32/32, mut 7/7; IFU BMC d8 covers 17/17 depth 10, mut 2/2; FV-001..006/013 unbounded small configs; FV-012 leaf + bounded IFU/EXU reset; IFU FV-007/008/009/011/014 bounded d6..10; **FV-016 coherent learning + limitation (not closed)**; **owner 2026-12-21 requires stronger** (default sizes, remove FV-016 limitation, 4-state); GSHARE/FV-014 unbounded/assumptions open — `formal/REPORT.md` |
@@ -979,23 +999,39 @@ Detailed coverpoint and bin definitions: Appendix B.
 Exclusions are maintained in a versioned exclusion file; no exclusion is granted for lines that
 implement a P1 feature without a coverage bin and a test.
 
-**Current status (baseline `71a681a`, 2026-12-25; [`proposals/INT4.md`](proposals/INT4.md) §4–§5, [`proposals/COVLINE.md`](proposals/COVLINE.md), [`proposals/COVTOG.md`](proposals/COVTOG.md)):**
-code coverage **139/139** L2 (83 BPU + 56 ISA) with Verilator 5.055 **provisional** — RTL
-69.16/62.50/71.04/62.53; BPU line 95.45 / branch 95.24 / expr 92.86 / toggle **85.54**; IFU
-95.65/96.55/94.44/80.75; EXU 98.90/98.00/91.23/83.04; scope 96.92/96.86/92.97/**83.53**;
-**targets above are NOT met** (line ≥99, branch ≥98, expr/condition ≥95, toggle ≥90, FSM 100%
-not measured). **Owner 2026-12-21:** interim tool is xsim 2023.2 (`--cc_type sbct`);
-**flow implemented and run 2026-12-25: 101/101 PASS, rc=0, 890 s; SCOPE 96.87/96.90/96.00/32.16%**
-(309/319, 250/258, 72/75, 17202/53488; fileavg 50.42; BPU 92.86/94.74/100/30.17; IFU
-96.50/96.72/100/49.68; EXU 99.17/97.96/78.57/63.05; RTL 75.04/63.64/56.23/34.61; ALL
-81.44/66.41/66.88/27.94); coverage-closing tests **partially done** — COVLINE/COVTOG closed
-IFU/EXU error/trap/TDU/WFI line/branch/expr and toggle (BPU toggle 85.54, IFU 80.75, EXU 83.04,
-scope 83.53); remaining: debug/HDU-only, IFU discard/q_full (at `IMEM=FFFFFFFF`), RAS
-flush/pop+push structural; toggle BPU/IFU/EXU <90; FSM and MC/DC are deferred until the later
-tool, **not waived**; exclusions are a separate revised/minimized list requiring approval
-(review 118 keep/11 reclassify/9 drop→test prepared; T-1 integrated → recount; **not approved**).
-Historical `171a073`: 125/125 (69 BPU); `f9eeb05`: 118/118 (BPU toggle 50.16; IFU 74.73; EXU
-76.83; scope 64.99); C31-baseline 114/114.
+**Current status (baseline `0b76537`, 2026-12-25; COV2 [`proposals/COV2.md`](proposals/COV2.md), [`proposals/INT4.md`](proposals/INT4.md) §4–§5, [`proposals/COVLINE.md`](proposals/COVLINE.md), [`proposals/COVTOG.md`](proposals/COVTOG.md)):**
+code coverage **143/143** L2 — **139 default (83 BPU + 56 ISA) + 4 additive wait-state runs**
+(COV2 `6e5aba7`: `COV_WAIT=1` default: `bpu_wfi_halt`, `bpu_imem_err` × `IMEM_PATTERN=FFFFFFF0`,
+`00000000`; `COV_WAIT=0` disables; configurable `COV_WAIT_PATTERNS`/`COV_WAIT_TESTS`) — with
+Verilator 5.055 **provisional**: RTL **69.51/62.80/71.31/62.55**; BPU line 95.45 / branch 95.24
+/ expr 92.86 / toggle **85.54**; IFU **96.74/97.24/96.49/80.91**; EXU 98.90/98.00/91.23/83.04;
+scope **97.36/97.21/94.00/83.56** (221/227, 279/287, 642/683, 8542/10222); IFU line 450, branch
+450 else, 7 expr (393,450,656,657,748,769[0],776), 4 toggle closed; sha `41e33a26…`/`19a06684…`;
+RTL/TB/tests unchanged. **Targets above are NOT met and are PROVEN UNREACHABLE in the current
+scope (COV2 §4–§5 upper bounds):** line 221/227 = 97.36% (debug max 224/227 = 98.68% ⇒ line ≥99
+impossible; 3 structural); branch 279/287 = 97.21%, with debug max 283/287 = 98.60% (≥98 needs
+all 4 debug points; 4 structural remain); expr 642/683 = 94.00%, M-mode max 643/683 = 94.14%,
+debug+warm reset max 663/683 = 97.07% (≥95 unreachable in M-mode; 20 structural); toggle
+8542/10222 = 83.56%, M-mode max 8601/10222 = 84.14%, debug max 8753/10222 = 85.63% (≥90
+impossible; ~1469 structural); FSM 100% not measured (no tool; deferred). Structural: `q_full` /
+`discard_cnt[1:2]` (`pnd∈{0,1}`), expr 1243/1301 (mutually exclusive predicates), 1053
+warm-reset-only. **⇒ §5.3 targets require an owner decision on target/waiver/exclusions
+(scope revision) and, for branch/expr, debug/DM + TB warm-reset coverage; they are not
+attainable by M-mode tests alone.** **Owner 2026-12-21:** interim tool is xsim 2023.2
+(`--cc_type sbct`); **flow implemented and run 2026-12-25: 101/101 PASS, rc=0, 890 s; SCOPE
+96.87/96.90/96.00/32.16%** (309/319, 250/258, 72/75, 17202/53488; fileavg 50.42; BPU
+92.86/94.74/100/30.17; IFU 96.50/96.72/100/49.68; EXU 99.17/97.96/78.57/63.05; RTL
+75.04/63.64/56.23/34.61; ALL 81.44/66.41/66.88/27.94) — **not rerun for COV_WAIT** (only
+`run_codecov.sh` changed). Coverage-closing tests **partially done** — COVLINE/COVTOG + COV2
+closed IFU line 450/branch 450/7 expr/4 toggle and earlier IFU/EXU error/trap/TDU/WFI
+line/branch/expr + toggle (BPU toggle 85.54, IFU 80.75→80.91, EXU 83.04, scope 83.53→83.56; pre-COV2→COV2);
+remaining: debug/HDU-only (IFU 913/927, EXU 803/597; 152 toggle), structural `q_full`/
+`discard_cnt`/1243/1301, 1053 warm-reset-only, WFI-open 683; FSM and MC/DC are deferred until
+the later tool, **not waived**; exclusions are a separate revised/minimized list requiring
+approval (review 118 keep/11 reclassify/9 drop→test prepared; T-1 integrated → recount; **not
+approved**). Historical: `71a681a` **139/139** (scope 96.92/96.86/92.97/83.53 — **pre-COV2**);
+`171a073`: 125/125 (69 BPU); `f9eeb05`: 118/118 (BPU toggle 50.16; IFU 74.73; EXU 76.83; scope
+64.99); C31-baseline 114/114.
 
 ### 5.4 Assertion and formal coverage
 
@@ -1017,15 +1053,25 @@ Historical `171a073`: 125/125 (69 BPU); `f9eeb05`: 118/118 (BPU toggle 50.16; IF
    with reason and expiry (milestone).
 5. **Owner 2026-12-21:** the waiver/exclusion list must be a **separate revised/minimized list**;
    check the necessity of all proposed functional waivers and minimize them. At baseline
-   `71a681a` (2026-12-25): **136 proposed / 117 remaining**, **not approved** (functional
-   coverage unchanged by COVLINE+COVTOG: 0 closed/0 new bins); W-35/W-37 covered by
-   T-1 `bpu_smc_ibtb_other` and removed (138→136; CG-13 **37/38**); **W-33 keep** with corrected
-   rationale (T-3 integrated; `early×trained` unreachable due to model reset-hook ordering);
-   **N-3** `imem×yes` candidate (T-4 structurally unreachable; if approved 137/116, 85.94%);
-   N-1 (`rvc×p1×rviun_straddle`) / N-2 (`steer_misfetch×halfword`) candidates; T-2 CG-07
-   BHT16/BTB256 config-scoped plan (not implemented); 3 structural CG-09 cross proposed.
-   Review 2026-12-25 (118 keep / 11 reclassify / 9 drop→test; recommended 129/131) is **not
-   approved**; recount needed for T-1.
+   `0b76537` (2026-12-25; RTL/TB/tests unchanged == `71a681a`): **136 proposed / 117 remaining**,
+   **not approved** (functional coverage unchanged by COVLINE+COVTOG/COV2/BINS2: 0 closed/0 new
+   bins); W-35/W-37 covered by T-1 `bpu_smc_ibtb_other` and removed (138→136; CG-13 **37/38**);
+   **W-33 keep** with corrected rationale (T-3 integrated; `early×trained` unreachable due to
+   model reset-hook ordering); **BINS2 (`0b76537`; [`proposals/BINS2.md`](proposals/BINS2.md)):
+   N-1 (`rvc×p1×rviun_straddle`) / N-2 (`steer_misfetch×halfword`) are structurally unreachable
+   under the contract (SMC only with `fence.i`, D-02 fix A); SMC without `fence.i` (outside
+   contract) removes the barrier — diagnostics only in `proposals/bins2_diag/` (not baseline);
+   N-2 rationale corrected (in-contract true, out-of-contract incomplete); recommendation:
+   reclassify N-1/N-2 remaining→waiver; if approved: proposed **138**, remaining **115**,
+   covered 709/962 unchanged, adjusted **709/824 = 86.04%**; with N-3: **139/114/86.15%** (not
+   approved)**; **N-3** `imem×yes` candidate (T-4 structurally unreachable; if only N-3
+   approved 137/116, 85.94%); T-2 CG-07 BHT16/BTB256 config-scoped plan (not implemented);
+   3 structural CG-09 cross proposed. Review 2026-12-25 (118 keep / 11 reclassify / 9
+   drop→test; recommended 129/131) is **not approved**; recount needed for T-1.
+   **Code-coverage exclusions:** no versioned/approved list; **COV2 proves that line ≥99 and
+   toggle ≥90 are structurally unreachable in current scope, and branch ≥98 / expr ≥95 require
+   debug/DM + TB warm reset + exclusions — owner decision on §5.3 targets/waivers/exclusions
+   needed** (§5.3).
 
 ---
 
@@ -1117,6 +1163,8 @@ succeeds).
 | BPU-FV-013 | IBTB hit/tag/update equivalence with independent last-target model; no false hit under index alias | IBTB | equivalence/safety | Bounded/unbounded |
 | BPU-FV-014 | Steer-class rules: safe/rvc_low/straddle steer gating, delayed arm/apply, per-class priority and commit/squash consistency | IFU/steer | safety | Bounded |
 
+**Status (2026-12-25, baseline `0b76537`):** formal results are unchanged from `71a681a` (RTL unchanged; COV2/BINS2 affect only coverage/analysis artifacts and do not change formal): leaf 59 covers / 4/4 mutations, EXU d4/d5 32/32 / 7/7, IFU d8 17/17 / 2/2, bounded/small-config PASSED; **FORMAL4** default-size bounded PASS, fix A formally proven, variant B proposal (RTL unchanged); FV-016 corrupt/non-SMC limitation, default-size unbounded (except RAS4), FV-014 unbounded/GSHARE, FV-009 composition, 4-state (FV-012 tool blocker) and assumptions remain open — **M4 OPEN** (§7.4, [`proposals/FORMAL4.md`](proposals/FORMAL4.md)).
+
 ### 7.3 Assumptions and constraints
 
 - Inputs constrained to legal protocol (fetch handshake, resolve/train timing) — assumptions
@@ -1131,7 +1179,7 @@ succeeds).
 
 Each property has a cover trace; vacuity checks enabled; counterexample traces are minimized
 and triaged as RTL or assumption defects. Formal sign-off requires: all P1 properties proven
-**Current status (2026-12-25, baseline `71a681a`; [`proposals/FORMAL4.md`](proposals/FORMAL4.md), [`proposals/INT4.md`](proposals/INT4.md) §8):**
+**Current status (2026-12-25, baseline `0b76537`; unchanged from `71a681a` — RTL unchanged; COV2/BINS2 do not change formal; [`proposals/FORMAL4.md`](proposals/FORMAL4.md), [`proposals/INT4.md`](proposals/INT4.md) §8):**
 re-run on fixed RTL PASSED bounded/small-config (also re-run in `INT4` on `71a681a`, unchanged;
 RTL unchanged): leaf 59 covers, mut 4/4; EXU d4/d5 covers 32/32,
 mut 7/7; IFU d8 covers 17/17 depth 10, mut 2/2; FV-001..006/013 unbounded only on small configs.
@@ -1348,15 +1396,19 @@ links and explicit list of what was not verified.
 | **M6 — Coverage closure** | M2–M5 | 100% functional bins (or waivers), code coverage targets, assertion/formal coverage; all P1 testpoints closed |
 | **M7 — Release sign-off** | M6 | Exit checklist §12.2 satisfied; sign-off report issued; regression run on the release tree hash passes |
 
-**Status на 2026-12-25 (baseline `71a681a`; clean regression; [`proposals/INT4.md`](proposals/INT4.md), [`proposals/COVLINE.md`](proposals/COVLINE.md), [`proposals/COVTOG.md`](proposals/COVTOG.md), [`proposals/FORMAL4.md`](proposals/FORMAL4.md)):**
+**Status на 2026-12-25 (baseline `0b76537` = COV2+BINS2 on top of `71a681a`; RTL/TB/tests unchanged; clean regression carried from `71a681a`; [`proposals/COV2.md`](proposals/COV2.md), [`proposals/BINS2.md`](proposals/BINS2.md), [`proposals/INT4.md`](proposals/INT4.md), [`proposals/COVLINE.md`](proposals/COVLINE.md), [`proposals/COVTOG.md`](proposals/COVTOG.md), [`proposals/FORMAL4.md`](proposals/FORMAL4.md)):**
 M1 MET; **M2 OPEN** (**709/962 = 73.70%**, 101 runs (71 plain + 30 special), Score **86.1011**,
-**136 proposed/117 remaining**, adjusted **85.84%**; functional coverage **unchanged** vs
-87-run `171a073` — 0 closed/0 new bins; `-a`-equivalent **712/962 = 74.01%**,
-86.2763, CG-10 44/136, 114 remaining, 86.20%; waivers not approved; W-35/W-37 covered/removed;
-W-33 keep corrected; N-3 candidate; T-2 plan; owner — separate revised/minimized list);
-**M3 PARTIAL** (D-01/D-02 fixed/verified; COVLINE+COVTOG integrated; L2 **83/83**, ISA 56/56,
-dmem/imem **498/498**, X L1 130/0 + core **90/90**, core **101/101**, TB-only fix
-`scr1_memory_tb_ahb.sv`, B10 verified, TP-064 verified, **C31/OI-03 follow-up
+**136 proposed/117 remaining**, adjusted **85.84%**; functional coverage **unchanged** — 0
+closed/0 new bins; `-a`-equivalent **712/962 = 74.01%**, 86.2763, CG-10 44/136, 114 remaining,
+86.20%; waivers not approved; W-35/W-37 covered/removed; W-33 keep corrected; **BINS2: N-1/N-2
+structurally unreachable under contract — waiver candidates (SMC-without-`fence.i` diagnostics
+only in `proposals/bins2_diag/`, NOT baseline; N-2 rationale corrected); recommendation:
+reclassify N-1/N-2 remaining→waiver — if approved: 138 proposed/115 remaining, covered 709/962
+unchanged, adjusted 709/824 = 86.04%; with N-3: 139/114/86.15% (not approved)**; N-3 candidate;
+T-2 plan; owner — separate revised/minimized list);
+**M3 PARTIAL** (D-01/D-02 fixed/verified; COVLINE+COVTOG integrated; COV2/BINS2 do not change
+M3; L2 **83/83**, ISA 56/56, dmem/imem **498/498**, X L1 130/0 + core **90/90**, core **101/101**,
+TB-only fix `scr1_memory_tb_ahb.sv`, B10 verified, TP-064 verified, **C31/OI-03 follow-up
 Integrated/Verified with documented limitations** (NMI absent non-feature; debug entry/exit
 unreachable in TB; MIE=1 store→IRQ timing); T-1/T-3 integrated; T-4 structurally unreachable
 (N-3 candidate); open: owner acceptance of limitations, formal 4-state (M4); RAS check done
@@ -1364,16 +1416,22 @@ unreachable in TB; MIE=1 store→IRQ timing); T-1/T-3 integrated; T-4 structural
 `INT4` unchanged; FORMAL4: default-size bounded PASS, fix A formally proven, variant B proposal
 only; open: default-size unbounded except RAS4, FV-016 limitation, 4-state tool blocker,
 FV-014, assumptions); **M5 MET (in-scope, unchanged)** (fixed RTL −20.67% / −24.60%; CFG-01
-row identical, cycles 696; aggregates 227980/580591); **M6 PARTIAL**
-(matrix **52/52** (83/83; CFG-13 44/44; 273 s), CG-09 **31/34**, Verilator codecov **139/139**
-provisional, xsim **101/101** (890 s; SCOPE 96.87/96.90/96.00/32.16%); targets §5.3 not met;
-FSM/MC-DC deferred; coverage-closing tests partially done; remaining toggle/debug/HDU, IFU
-discard/q_full, RAS structural; exclusions/waivers not approved (review 118/11/9; T-1
-integrated)); **M7 OPEN / NOT READY FOR SIGN-OFF** (backend unchanged — FPGA
-core-cluster measured 2026-12-25 (`proposals/BACKEND.md`), ASIC sign-off open (no
-PDK/OpenSTA/SAIF); final clean-tree regression at release commit, review and sign-off pending).
-Historical: `171a073` 69/87 (709/962/86.1011/136/117/85.84%; codecov 125/125; xsim 87/87; X
-76/76; CFG 52/52, 290 s; `INT3.md`).
+row identical, cycles 696; aggregates 227980/580591; COV2/BINS2 do not change M5);
+**M6 PARTIAL** (matrix **52/52** (83/83; CFG-13 44/44; 273 s), CG-09 **31/34**, **COV2:
+Verilator codecov 143/143 = 139 default + 4 wait-state runs** — RTL 69.51/62.80/71.31/62.55;
+BPU 95.45/95.24/92.86/85.54; IFU 96.74/97.24/96.49/80.91; EXU 98.90/98.00/91.23/83.04; scope
+**97.36/97.21/94.00/83.56**; **§5.3 targets proven unreachable in current scope** — line ≥99 and
+toggle ≥90 in principle; branch ≥98 / expr ≥95 need debug/DM + TB warm reset; FSM 100% not
+measured, deferred — **owner decision on target/waiver/exclusions needed**; xsim **101/101**
+(890 s; SCOPE 96.87/96.90/96.00/32.16%; not rerun for COV_WAIT); coverage-closing tests
+partially done — COVLINE/COVTOG + COV2 closed IFU line 450/branch 450/7 expr/4 toggle; remaining
+debug/HDU, structural `q_full`/`discard_cnt`/1243/1301/1053, toggle structural/open;
+exclusions/waivers not approved (review 118/11/9; T-1 integrated)); **M7 OPEN / NOT READY FOR
+SIGN-OFF** (backend unchanged — FPGA core-cluster measured 2026-12-25 (`proposals/BACKEND.md`),
+ASIC sign-off open (no PDK/OpenSTA/SAIF); final clean-tree regression at release commit, review
+and sign-off pending). Historical: `71a681a` 139/139 codecov (pre-COV2; scope
+96.92/96.86/92.97/83.53); `171a073` 69/87 (codecov 125/125; xsim 87/87; X 76/76; CFG 52/52,
+290 s; `INT3.md`).
 
 ### 12.2 Exit (sign-off) checklist
 
@@ -1397,27 +1455,44 @@ Historical: `171a073` 69/87 (709/962/86.1011/136/117/85.84%; codecov 125/125; xs
 - [x] CO-01 / Plan Rev. 1.1 / RU copy approved (2026-12-21); RTL fixes and contract changes
       approved 2026-12-22; D-01/OI-11 (imem 498/498, A-037, contract) and D-02/OI-13 (BTB flush
       on `fence.i`, SMC 3/3) **Fixed/Closed (verified)**; RTL unchanged in `71a681a`.
-- [x] Clean regression on baseline `71a681a`: L2 **83/83**, ISA 56/56, dmem/imem
-      **498/498**, X L1 **130/0** + core **90/90**, CFG **52/52** (CFG-01/02/09/12 83/83, CFG-13
-      44/44, 273 s), CG-09 13/13 → **31/34**, codecov **139/139** (provisional; RTL
-      69.16/62.50/71.04/62.53; BPU 95.45/95.24/92.86/85.54; IFU 95.65/96.55/94.44/80.75; EXU
-      98.90/98.00/91.23/83.04; scope 96.92/96.86/92.97/83.53), core **101/101** →
+- [x] Clean regression (carried from `71a681a` to `0b76537`; RTL/TB/tests unchanged) + COV2 +
+      BINS2: L2 **83/83**, ISA 56/56, dmem/imem **498/498**, X L1 **130/0** + core **90/90**,
+      CFG **52/52** (CFG-01/02/09/12 83/83, CFG-13 44/44, 273 s), CG-09 13/13 → **31/34**,
+      **COV2 codecov 143/143** (139 default + 4 wait-state; provisional; RTL
+      69.51/62.80/71.31/62.55; BPU 95.45/95.24/92.86/85.54; IFU 96.74/97.24/96.49/80.91; EXU
+      98.90/98.00/91.23/83.04; scope 97.36/97.21/94.00/83.56), core **101/101** →
       709/962/86.1011/136/117/85.84% (**unchanged**, 0 closed/0 new bins), `-a`-equivalent
       712/962/86.2763/CG-10 44/136/114/86.20%, xsim 101/101 (890 s; SCOPE
-      96.87/96.90/96.00/32.16%), formal bounded PASSED (leaf 59 covers/4/4; EXU 32/32, 7/7; IFU
-      17/17, 2/2) + FORMAL4, M5 fixed-RTL unchanged (`lfsr` 51598, `mix` 26049, `stress` 352611;
-      CFG-01 cycles 696; P01–P05 −20.67%, +stress −24.60%); TB-only fix `scr1_memory_tb_ahb.sv`
-      (pipelined SIM_IRQ read; 10/10 isolated, 498/498 sweeps; RTL/ISS unchanged). Historical
-      `171a073` clean regression: L1 9/9, 69/69, 414/414, X 76/76, CFG 52/52 (290 s), codecov
-      125/125, xsim 87/87 (701 s), core 87/87.
+      96.87/96.90/96.00/32.16%; not rerun for COV_WAIT), formal bounded PASSED (leaf 59
+      covers/4/4; EXU 32/32, 7/7; IFU 17/17, 2/2) + FORMAL4, M5 fixed-RTL unchanged (`lfsr`
+      51598, `mix` 26049, `stress` 352611; CFG-01 cycles 696; P01–P05 −20.67%, +stress −24.60%);
+      TB-only fix `scr1_memory_tb_ahb.sv` (pipelined SIM_IRQ read; 10/10 isolated, 498/498
+      sweeps; RTL/ISS unchanged); **BINS2:** N-1/N-2 structural-unreachable analysis;
+      diagnostics only in `proposals/bins2_diag/`, not baseline. Historical `71a681a` 139/139
+      codecov (pre-COV2); `171a073` clean regression: L1 9/9, 69/69, 414/414, X 76/76, CFG 52/52
+      (290 s), codecov 125/125, xsim 87/87 (701 s), core 87/87.
 - [ ] Functional coverage 100% or approved waivers: **OPEN** (136 proposed/117 remaining; separate
       revised/minimized list not approved; W-35/W-37 covered/removed; W-33 keep; N-3 candidate;
-      N-1/N-2 candidates; T-2 plan; COVLINE+COVTOG added no bins).
-- [ ] Code coverage targets §5.3 / FSM / MC-DC: **OPEN** (targets not met — line 96.92<99,
-      branch 96.86<98, expr 92.97<95, toggle 83.53<90, FSM 100% not measured; Verilator 139/139
-      provisional; xsim 101/101 (890 s; SCOPE 96.87/96.90/96.00/32.16%); FSM/MC-DC deferred, not
-      waived; coverage-closing tests partially done — remaining toggle/debug/HDU, IFU
-      discard/q_full, RAS structural; exclusions not approved).
+      **BINS2 (0b76537): N-1 (`rvc×p1×rviun_straddle`) and N-2 (`steer_misfetch×halfword`) are
+      structurally unreachable under the contract (SMC only with `fence.i`, D-02 fix A); SMC
+      without `fence.i` (outside contract) removes the barrier — diagnostics only in
+      `proposals/bins2_diag/` (`bpu_smc_rvc_p1_nofence` hit=2, `bpu_smc_misfetch_half` hit=1;
+      with `fence.i` hit=0), NOT baseline tests; N-2 rationale corrected; recommendation:
+      reclassify N-1/N-2 remaining→waiver — if approved 138/115, covered 709/962 unchanged,
+      adjusted 86.04%; +N-3: 139/114/86.15%; baseline remains 136/117/85.84%**; T-2 plan;
+      COVLINE+COVTOG/COV2/BINS2 added/closed no functional bins).
+- [ ] Code coverage targets §5.3 / FSM / MC-DC: **OPEN** (**targets not met AND proven
+      unreachable in current scope** — line 97.36<99 (max 97.36 M-mode, 98.68 with debug; 3
+      structural), branch 97.21<98 (max 98.60 with debug; 4 structural), expr 94.00<95 (M-mode
+      max 94.14, 97.07 debug+warm reset; 20 structural), toggle 83.56<90 (M-mode max 84.14,
+      85.63 debug; ~1469 structural), FSM 100% not measured; **COV2: Verilator 143/143** (139
+      default + 4 wait-state; provisional; scope 97.36/97.21/94.00/83.56; RTL
+      69.51/62.80/71.31/62.55; IFU 96.74/97.24/96.49/80.91); **owner decision on §5.3
+      target/waiver/exclusions needed**; xsim 101/101 (890 s; SCOPE 96.87/96.90/96.00/32.16%;
+      not rerun for COV_WAIT); FSM/MC-DC deferred, not waived; coverage-closing tests partially
+      done — COVLINE/COVTOG + COV2 closed IFU line 450/branch 450/7 expr/4 toggle; remaining
+      debug/HDU, structural `q_full`/`discard_cnt`/1243/1301/1053, toggle structural/open;
+      exclusions not approved).
 - [ ] Formal: **OPEN** (owner requires stronger; FORMAL4: default-size bounded PASS, fix A
       formally proven, variant B proposal; open: default-size unbounded except RAS4, FV-016
       corrupt/non-SMC limitation, 4-state FV-012 tool blocker, FV-014 unbounded/GSHARE,
@@ -1450,11 +1525,15 @@ functional/architectural waivers), expiry milestone. Waivers are reviewed at eac
 must not be used to bypass an S1/S2 defect.
 **Owner 2026-12-21:** functional and code-coverage waivers/exclusions are to be prepared as a
 separate revised/minimized list; check whether all proposed waivers are needed and reduce them.
-At baseline `71a681a`: **136 proposed / 117 remaining**, **not approved** (functional coverage
-unchanged by COVLINE+COVTOG — 0 closed/0 new bins); W-35/W-37 covered by
-T-1 `bpu_smc_ibtb_other` and removed; W-33 keep corrected rationale; N-3 candidate; N-1/N-2
-candidates; CG-09 3 structural cross; review 118 keep/11 reclassify/9 drop→test prepared (recount
-for T-1). D-01/D-02 were fixed, not waived.
+At baseline `0b76537` (RTL/TB/tests unchanged == `71a681a`): **136 proposed / 117 remaining**,
+**not approved** (functional coverage unchanged by COVLINE+COVTOG/COV2/BINS2 — 0 closed/0 new
+bins); W-35/W-37 covered by T-1 `bpu_smc_ibtb_other` and removed; W-33 keep corrected rationale;
+N-3 candidate; **N-1/N-2 waiver candidates (BINS2: structurally unreachable under contract;
+SMC-without-`fence.i` diagnostics only in `proposals/bins2_diag/`, not baseline; if approved:
+138/115, adjusted 86.04%; +N-3: 139/114/86.15%)**; CG-09 3 structural cross; review 118 keep/11
+reclassify/9 drop→test prepared (recount for T-1). **Code-coverage exclusions are not approved;
+COV2 proves the §5.3 targets are unreachable in the current scope — a separate owner decision on
+targets/waivers/exclusions is required** (§5.3, §7.4(d)). D-01/D-02 were fixed, not waived.
 
 ---
 
@@ -1496,16 +1575,16 @@ for T-1). D-01/D-02 were fixed, not waived.
 | `OI-06` | SVA suite (BPU-A-001..037) to be implemented | Verification | Implemented — **37 IDs** (BPU-A-001..036 + **BPU-A-037** for D-01; A-012 updated), **0 failures** in 101 coverage logs, L2 83/83, X 90/90 (carried from 87-run counts: A-037 suppressed=1455/steer=32861, fails=0; A-016 hits=1; A-028 exercised; A-035 closed — historical detail); COVLINE adds BPU-A-028 exception for IMEM-error fetch stop |
 | `OI-07` | Final memory image compare and end-of-test memory compare to be implemented | Verification | Implemented (fixed RTL `71a681a`: full-trap L2 **83/83 + 56/56** memory images identical; TB-only fix `scr1_memory_tb_ahb.sv` for pipelined SIM_IRQ read; historical `171a073`: 69/69, 62/62, 58/58, 53/53) |
 | `OI-11` | **D-01: baseline RTL BPU/IFU early safe-class BTB steer не подавлялся при входе в fetch-word с high half (`entered_high=1`) под I-side wait states** | Verification + design owner | **Fixed / Closed (verified) 2026-12-22/25** — RTL fix `7c15546` (`1 defect early`: `entered_high` under `SCR1_BP_BTB`, redirect/handshake branch `pc_new_i2[1] & ~imem_handshake_done`, `btb_steerable` gated by `~entered_high_ff`; 1 file, +29/−22), merged `b91cee9` (RTL == `bpd@7781aa6`; unchanged in `71a681a`); contract change (`safe`/`rvc_low` only when `~entered_high`; RM/A-012/A-037/FV-007/FV-014) approved 2026-12-22, integrated `f9eeb05`. Evidence clean regression 2026-12-25 (`proposals/INT4.md`): imem **498/498** (6×83, `bpu_overlap_rvi` 6/6), L2 83/83, core 101/101 → 709/962, A-037 fails=0, X 90/90, formal IFU BMC d8 PASS covers 17/17 mut 2/2; recovery `bpu_steer_rvc_misfetch` + special `bpu_overlap_rvi_imemwait0`; TB-only fix `scr1_memory_tb_ahb.sv` (pipelined SIM_IRQ read; RTL/ISS unchanged). History (pre-fix `bpd@8b25359`): imem 345/348 (`bpu_overlap_rvi` 3/6), proposal `d01fix` — `proposals/D01_FIX.md` historical, report §5.1 |
-| `OI-12` | Остаточные coverage-бины | Verification | **Integrated** (cycle 6 `e08ca8d` + T-1/T-3 in `171a073`; COVLINE+COVTOG in `71a681a` added 0 closed/0 new bins): current baseline 83 tests/101 runs: **709/962 = 73.70%**, Score 86.1011, **136 proposed / 117 remaining**, adjusted 85.84%; W-35/W-37 covered/removed by T-1; W-33 keep corrected rationale; N-1/N-2/N-3 candidates (N-3 structurally unreachable — T-4); T-2 plan; `-a`-equivalent 712/962 (74.01%), 86.2763, CG-10 44/136, remaining 114, 86.20%; waivers not approved (owner: separate revised/minimized list) |
+| `OI-12` | Остаточные coverage-бины | Verification | **Integrated** (cycle 6 `e08ca8d` + T-1/T-3 in `171a073`; COVLINE+COVTOG in `71a681a` and BINS2 in `0b76537` added 0 closed/0 new bins): current baseline `0b76537` 83 tests/101 runs: **709/962 = 73.70%**, Score 86.1011, **136 proposed / 117 remaining**, adjusted 85.84%; W-35/W-37 covered/removed by T-1; W-33 keep corrected rationale; **N-1/N-2/N-3 candidates: BINS2 (`0b76537`) — N-1 `rvc×p1×rviun_straddle` and N-2 `steer_misfetch×halfword` structurally unreachable under the contract (SMC only with `fence.i`, D-02 fix A); SMC without `fence.i` (outside contract) removes the barrier — diagnostics `bpu_smc_rvc_p1_nofence` hit=2, `bpu_smc_misfetch_half` hit=1 (with `fence.i` hit=0) only in `proposals/bins2_diag/` (NOT baseline); N-2 rationale corrected; recommendation: reclassify N-1/N-2 remaining→waiver; if approved: proposed 138 / remaining 115 / adjusted 709/824 = 86.04%; with N-3: 139/114/86.15%; baseline unchanged**; N-3 structurally unreachable — T-4; T-2 plan; `-a`-equivalent 712/962 (74.01%), 86.2763, CG-10 44/136, remaining 114, 86.20%; waivers not approved (owner: separate revised/minimized list) |
 | `OI-13` | **D-02: stale BTB target after SMC + `fence.i`** (SMC-модификация кода) | Verification + design owner | **Fixed / Closed (verified) 2026-12-22/25** — RTL fix `7781aa6` (`2 flush table`: `btb_flush_i`, `valid_q <= '0` with priority over write; EXU `exu2ifu_fencei_o = exu_queue_vd & exu_queue.fencei_req`; IFU/top connections; 4 files, +31/−5), merged `b91cee9` (RTL == `bpd@7781aa6`; unchanged in `71a681a`); contract change (BTB flush on `fence.i`) approved 2026-12-22, integrated `f9eeb05` with mandatory UVM model `btb_flush`, formal updates, 3 SMC regressions `bpu_smc_btb*` 3/3 PASS and recovery `bpu_steer_rvc_misfetch`. Evidence clean regression 2026-12-25 (`proposals/INT4.md`): L2 83/83, imem 498/498, core 101/101 → 709/962, X 90/90, FORMAL4 fix A formally proven (leaf flush unbounded, EXU/IFU d6). **Open (M4):** FV-016 corrupt/non-SMC target limitation (variant B proposal only; RTL unchanged). History: CFG-01/06/15-03/15-21/15-22 FAIL pre-fix; `proposals/D02_FIX.md` historical |
-| `OI-10` | M2 exit metric ambiguity: plan §12.1 says ≥95% for CG-01..07/09/11..13 without specifying xcrg `Coverage Score` (CP/cross average) vs explicit bin coverage; under approved waivers | Verification lead / owner | Open (decision); current evidence on `71a681a`: **709/962 bins = 73.70%** (101 runs), adjusted **709/826 = 85.84%** with **136 proposed / 117 remaining**, xcrg Score **86.1011**; functional unchanged vs `171a073` 87-run (0 closed/0 new); `-a`-equivalent 712/962 = 74.01%, 86.2763, CG-10 44/136, 114 remaining, adjusted 86.20%; CG-10 30.1% default (M5); CG-09 matrix 31/34 |
-| `OI-08` | Coverage implementation tooling: native SFC where available; procedural bin counters otherwise; **owner 2026-12-21: interim code-coverage tool xsim 2023.2 `--cc_type sbct`; FSM/MC-DC tool later (deferred, not waiver)** | Verification | **xsim flow implemented/run 2026-12-25 on `71a681a`: 101/101 PASS, 890 s; SCOPE 96.87/96.90/96.00/32.16%** (`proposals/XSIM_COV.md`, `INT4.md` §5; historical `171a073`: 87/87, 701 s, SCOPE 94.36/91.86/94.67/6.99%); **FSM/MC-DC deferred**; coverage-closing tests partially done (COVLINE/COVTOG); remaining toggle/debug/HDU, IFU discard/q_full, RAS structural; Verilator 5.055 **139/139** (83 BPU + 56 ISA; RTL 69.16/62.50/71.04/62.53; BPU 95.45/95.24/92.86/85.54; IFU 95.65/96.55/94.44/80.75; EXU 98.90/98.00/91.23/83.04; scope 96.92/96.86/92.97/83.53; targets §5.3 not met) provisional |
+| `OI-10` | M2 exit metric ambiguity: plan §12.1 says ≥95% for CG-01..07/09/11..13 without specifying xcrg `Coverage Score` (CP/cross average) vs explicit bin coverage; under approved waivers | Verification lead / owner | Open (decision); current evidence on `0b76537` (RTL/TB/tests unchanged == `71a681a`): **709/962 bins = 73.70%** (101 runs), adjusted **709/826 = 85.84%** with **136 proposed / 117 remaining**, xcrg Score **86.1011**; functional unchanged (0 closed/0 new); `-a`-equivalent 712/962 = 74.01%, 86.2763, CG-10 44/136, 114 remaining, adjusted 86.20%; **BINS2: N-1/N-2 structurally unreachable under contract — waiver candidates; if approved 138/115, adjusted 86.04%; +N-3 139/114/86.15%**; CG-10 30.1% default (M5); CG-09 matrix 31/34 |
+| `OI-08` | Coverage implementation tooling: native SFC where available; procedural bin counters otherwise; **owner 2026-12-21: interim code-coverage tool xsim 2023.2 `--cc_type sbct`; FSM/MC-DC tool later (deferred, not waiver)** | Verification | **xsim flow implemented/run 2026-12-25 on `71a681a`: 101/101 PASS, 890 s; SCOPE 96.87/96.90/96.00/32.16%** (`proposals/XSIM_COV.md`, `INT4.md` §5; not rerun for COV_WAIT; historical `171a073`: 87/87, 701 s, SCOPE 94.36/91.86/94.67/6.99%); **FSM/MC-DC deferred**; **COV2: Verilator 5.055 143/143** (139 default + 4 wait-state; RTL 69.51/62.80/71.31/62.55; BPU 95.45/95.24/92.86/85.54; IFU 96.74/97.24/96.49/80.91; EXU 98.90/98.00/91.23/83.04; scope 97.36/97.21/94.00/83.56; targets §5.3 not met and proven unreachable in current scope — owner decision on target/waiver/exclusions needed); coverage-closing tests partially done (COVLINE/COVTOG + COV2); remaining debug/HDU, structural `q_full`/`discard_cnt`/1243/1301/1053, toggle structural/open |
 | `OI-09` | RAS flush/restore on EXU redirect / `fence.i` | Design owner + verification | **Checked 2026-12-25 (done):** architectural correctness verified; stale RAS prediction corrected by EXU (`ras_hit`, `ras_miss=2`); no RTL change for correctness; test `bpu_ras_fencei` proposal (not in baseline); optional blanket flush tested, not adopted; flush/restore remains future-release quality item |
 | `OI-14` | **C31/OI-03 follow-up** (vectored `mtvec` DUT test, `mtime` model, other IPIC inputs, NMI/debug/WFI/late-reset with pending IRQ, deterministic timing) | Verification + design owner | **Integrated/Verified with documented limitations in `171a073`, carried in `71a681a` (C31F)** — 5 tests + `mtime`/IPIC16/vectored `mtvec`; NMI absent in SCR1 (non-feature); debug entry/exit with pending IRQ unreachable in TB (no JTAG/DM, `tck=0`); `MIE=1` store→IRQ timing-dependent (tests use `MIE=0`→`csrsi`); **owner acceptance of documented limitations remains**; details `proposals/C31F.md`, `INT4.md` §3 |
 | `OI-15` | **Backend** (synthesis, STA/timing, area, power) | Design owner + verification | **FPGA core-cluster measured 2026-12-25 (`proposals/BACKEND.md`; unchanged in `71a681a`; fixed vs pre-fix; durable logs); ASIC sign-off OPEN** — required for sign-off (owner 2026-12-21); no PDK/OpenSTA/SAIF; raw utilization/power reports not preserved, regenerate ~20 min |
-| `OI-16` | **Code-coverage closure**: interim xsim flow (`--cc_type sbct`), directed/random tests to close toggle/IFU/EXU, FSM/MC-DC later tool, separate revised/minimized exclusion list | Verification + design owner | **Open** (owner 2026-12-21); xsim 101/101 run 2026-12-25 (890 s; SCOPE 96.87/96.90/96.00/32.16%); Verilator 139/139 provisional (RTL 69.16/62.50/71.04/62.53; BPU toggle 85.54; IFU 80.75; EXU 83.04; scope toggle 83.53); targets §5.3 not met; FSM/MC-DC deferred, not waived; coverage-closing tests partially done — remaining toggle/debug/HDU, IFU discard/q_full, RAS structural; exclusions not approved |
-| `OI-17` | **Waiver/exclusion list**: **136 proposed / 117 remaining** at `71a681a` (W-35/W-37 covered/removed; W-33 keep corrected rationale; N-1/N-2/N-3 candidates; T-2 plan; functional unchanged by COVLINE+COVTOG); code-coverage exclusions and CFG-12 queue-2 waiver | Verification lead + design owner | **Open** — separate revised/minimized list required (owner 2026-12-21); review 118 keep/11 reclassify/9 drop→test prepared (recount for T-1); **not approved** |
-| `OI-18` | **Final release sign-off**: clean-tree regression at release commit (after C31 limitation acceptance, formal stronger (M4: default-unbounded/FV-016/4-state), backend ASIC sign-off (FPGA measured 2026-12-25), coverage-closing tests/waiver approval; RAS check done 2026-12-25; xsim flow done 2026-12-25; T-1/T-3 integrated; COVLINE/COVTOG integrated 2026-12-25), report review, document baseline hash | Verification lead + owner | **Open** — M7 NOT READY FOR SIGN-OFF; current clean regression on `71a681a` PASS |
+| `OI-16` | **Code-coverage closure**: interim xsim flow (`--cc_type sbct`), directed/random tests to close toggle/IFU/EXU, FSM/MC-DC later tool, separate revised/minimized exclusion list | Verification + design owner | **Open** (owner 2026-12-21); **COV2 (`6e5aba7`): Verilator 143/143** (139 default + 4 wait-state) provisional (RTL 69.51/62.80/71.31/62.55; BPU toggle 85.54; IFU 96.74/97.24/96.49/80.91; EXU 83.04; scope 97.36/97.21/94.00/83.56); **§5.3 targets proven unreachable in current scope** — line ≥99 / toggle ≥90 in principle; branch ≥98 / expr ≥95 need debug/DM + TB warm reset; FSM 100% not measured (deferred, not waived); **owner decision on target/waiver/exclusions needed**; xsim 101/101 run 2026-12-25 (890 s; SCOPE 96.87/96.90/96.00/32.16%; not rerun for COV_WAIT); coverage-closing tests partially done — COVLINE/COVTOG + COV2 closed IFU line 450/branch 450/7 expr/4 toggle; remaining debug/HDU, structural `q_full`/`discard_cnt`/1243/1301/1053, toggle structural/open; exclusions not approved |
+| `OI-17` | **Waiver/exclusion list**: **136 proposed / 117 remaining** at `0b76537` (W-35/W-37 covered/removed; W-33 keep corrected rationale; **BINS2: N-1/N-2 structurally unreachable under contract — waiver candidates, recommend reclassify remaining→waiver; if approved 138/115/86.04%; +N-3 139/114/86.15%**; N-3 candidate; T-2 plan; functional unchanged by COVLINE+COVTOG/COV2/BINS2); code-coverage exclusions (**COV2: §5.3 targets unreachable in current scope — owner target/waiver/exclusions decision needed**) and CFG-12 queue-2 waiver | Verification lead + design owner | **Open** — separate revised/minimized list required (owner 2026-12-21); review 118 keep/11 reclassify/9 drop→test prepared (recount for T-1); **not approved** |
+| `OI-18` | **Final release sign-off**: clean-tree regression at release commit (after C31 limitation acceptance, formal stronger (M4: default-unbounded/FV-016/4-state), backend ASIC sign-off (FPGA measured 2026-12-25), coverage-closing tests/waiver approval + **§5.3 target/waiver/exclusion decision (COV2: targets unreachable in current scope)** + **N-1/N-2 waiver decision (BINS2)**; RAS check done 2026-12-25; xsim flow done 2026-12-25; T-1/T-3 integrated; COVLINE/COVTOG integrated 2026-12-25; COV2 integrated `6e5aba7`; BINS2 analysis `0b76537`), report review, document baseline hash | Verification lead + owner | **Open** — M7 NOT READY FOR SIGN-OFF; current clean regression carried from `71a681a` on `0b76537` PASS; codecov 143/143 |
 Dependencies: xsim 2023.2 environment; SymbiYosys/Z3; microbenchmark images; clean checkout of the
 baseline commit; design owner for specification decisions.
 

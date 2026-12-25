@@ -13,6 +13,16 @@
 > dmem ack) was required for the clean dmem sweep; RTL unchanged. See
 > [`COVLINE.md`](COVLINE.md) and [`WAIVERS_REVIEW.md`](WAIVERS_REVIEW.md) Addendum 3.
 
+> **COV2 note (2026-12-25; integrated `6e5aba7`):** **wait-state coverage runs are added
+> on top** by COV2: `run_codecov.sh` default is now **139 default + 4 wait-state = 143 L2
+> PASS**; scope **97.36/97.21/94.00/83.56**; RTL 69.51/62.80/71.31/62.55; BPU toggle
+> **85.54** unchanged (3709/4336), IFU toggle 80.91 (2081/2572, +4 from discard points);
+> EXU toggle 83.04 unchanged. The COVTOG/INT4 numbers in this document are the
+> **139-default** integrated results and remain valid for that baseline; COV2 numbers and
+> upper bounds are in [`COV2.md`](COV2.md) and [`../code_coverage.md`](../code_coverage.md).
+> RTL/TB/tests unchanged; baseline still 83 BPU / 101 core runs; functional 709/962,
+> waivers 136/117.
+
 Дата: 2026-12-25. База: `/home/toast/pvo_covtog` @ `872b1f1` (baseline 69 BPU-тестов, 125 L2-тестов с 56 ISA; RTL == bpd@7781aa6). RTL/TB/скрипты не изменялись; коммитов/push нет; новые worktree не создавались. Все числа ниже — фактические результаты прогонов (логи `/tmp/covtog_*`), без оценок и без waiver'ов.
 
 ## 1. Итог

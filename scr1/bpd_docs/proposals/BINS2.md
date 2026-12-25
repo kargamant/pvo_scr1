@@ -1,5 +1,23 @@
 # BINS2 — достижимость CG-04 `rvc×p1×rviun_straddle` (N-1) и CG-06 `steer_misfetch×halfword` (N-2)
 
+> **ANALYSIS committed in `0b76537` (2026-12-25; branch `verif_bpd`, current tree
+> `0b76537`; COV2 `6e5aba7`).** The analysis and the 5 diagnostic `.S/.ld` files were
+> committed by the lead as `0b76537` ("Add N-1/N-2 functional-bin reachability analysis
+> (BINS2): structurally unreachable under contract; outside-contract SMC-without-fence.i
+> diagnostics confirm barrier; recommend waivers"). **Diagnostics live only in
+> `scr1/bpd_docs/proposals/bins2_diag/`**, not in `scr1/sim/tests/bpu`, and are **not**
+> baseline tests; `bins2.patch` adds only that evidence. **Baseline unchanged: 83 BPU
+> tests / 101 core runs; covered 709/962; 136 proposed / 117 remaining; adjusted
+> 709/826 = 85.84%**; RTL/TB/tests/coverage model unchanged. **Recommendation: reclassify
+> N-1 and N-2 remaining→waiver** (structurally unreachable in-contract; out-of-contract
+> SMC-without-`fence.i` diagnostics: N-1 `bpu_smc_rvc_p1_nofence` **hit=2**, N-2
+> `bpu_smc_misfetch_half` **hit=1**; with `fence.i` hit=0). **N-2 rationale corrected:**
+> "SMC doesn't lift the barrier" is true **in-contract** (SMC+`fence.i`) only; without
+> `fence.i` a stale `is_cond=0` jump BTB record lifts it. **Conditional counts if
+> N-1+N-2 approved: 138 proposed / 115 remaining / adjusted 709/824 = 86.04%; with N-3:
+> 139/114/86.15%** (N-3 alone 137/116/85.94%; none approved). Pre-commit analysis state
+> below (`/home/toast/pvo_bins2`, HEAD `22a7325`) is retained as the proposal record.
+
 **Baseline:** `/home/toast/pvo_bins2` HEAD `22a7325` (83 BPU tests / 101 core runs, RTL == `bpd@7781aa6`, D-01/D-02 fixed, C31 integrated; functional 709/962 = 73.70%, 136 proposed / 117 remaining).
 **Дата:** 2026-12-25. **RTL / TB / coverage-модель / baseline-тесты не изменялись.** Новых **in-contract** тестов нет (бины не закрываются легально). `bins2.patch` содержит только 5 диагностических `.S/.ld` вне-контрактных SMC-проб под `scr1/bpd_docs/proposals/bins2_diag/` (не входят в `scr1/sim/tests/bpu`, baseline 83/101 не меняют); apply-check на чистом `22a7325` OK. Логи — в `/tmp/bins2_*`.
 

@@ -315,10 +315,11 @@
 ## 2026-12-25 (5) — COVLINE + COVTOG интеграция, 83/101, codecov/xsim, TB fix
 
 > Ранние записи (2026-12-21, 2026-12-22, 2026-12-25 (1)–(4)) — **исторические снимки** на свои
-> даты/хеши; не переписываются. Актуальный baseline — **`71a681a`** (branch `verif_bpd`,
+> даты/хеши; не переписываются. Baseline на момент записи (5) — **`71a681a`** (branch `verif_bpd`,
 > 2026-12-25); RTL `scr1/src/**` **не менялся** (== `bpd@7781aa6`, fixes `7c15546`+`7781aa6`,
 > merge `b91cee9`, collateral `f9eeb05`). Durable-отчёты: [`proposals/INT4.md`](proposals/INT4.md),
 > [`proposals/COVLINE.md`](proposals/COVLINE.md), [`proposals/COVTOG.md`](proposals/COVTOG.md).
+> **Актуальная запись — (6) ниже (`0b76537`, COV2+BINS2).**
 
 - **Интегрировано в baseline `71a681a` (2026-12-25):**
   - **COVLINE** (`proposals/COVLINE.md`, `covline.patch`): ISS/TB error-injection
@@ -385,3 +386,84 @@
   `run_perf.sh` и L1 leaf/replay не перезапускались (RTL/TB L1 не менялись); формальный
   4-state не выполнялся; `-a` полным 102-run циклом `run_cov.sh` не запускался (эквивалент
   merged 101 + `wl_stress`); коммитов/push нет (doc-sync snapshot).
+
+## 2026-12-25 (6) — COV2 wait-state coverage + BINS2 N-1/N-2; §5.3 targets недостижимы
+
+> Ранние записи (2026-12-21, 2026-12-22, 2026-12-25 (1)–(5)) — **исторические снимки** на свои
+> даты/хеши; не переписываются. Актуальный baseline после COV2 + BINS2 — **`0b76537`** (branch
+> `verif_bpd`, 2026-12-25); RTL `scr1/src/**`, TB и тесты **не менялись** (RTL == `bpd@7781aa6`;
+> **83 BPU tests / 101 core runs / 56 ISA**; functional **709/962 = 73.70%**, Score **86.1011**,
+> **136 proposed/117 remaining**, adjusted **85.84%**; `-a`-экв. 712/962, 86.2763, CG-10
+> 44/136, 114 remaining, 86.20%). Durable-отчёты: [`proposals/COV2.md`](proposals/COV2.md),
+> [`proposals/BINS2.md`](proposals/BINS2.md), [`proposals/INT4.md`](proposals/INT4.md).
+
+- **COV2 (wait-state coverage closure; `6e5aba7`; [`proposals/COV2.md`](proposals/COV2.md),
+  `proposals/cov2.patch`):** в `scr1/sim/run_codecov.sh` добавлены wait-state coverage runs:
+  по умолчанию `COV_WAIT=1` — после штатных **139 L2-прогонов** (83 BPU + 56 ISA) выполняются
+  **4 аддитивных wait-state L2-прогона** (`bpu_wfi_halt`, `bpu_imem_err` × `IMEM_PATTERN=FFFFFFF0`,
+  `00000000`), тем же строгим L2-гейтом (full-trap + memory; датасеты
+  `cov/<test>__imem<pattern>.dat`); `COV_WAIT=0` отключает (ровно 139), конфигурируемые
+  `COV_WAIT_PATTERNS`/`COV_WAIT_TESTS` (`all` — все выбранные тесты). Итог: **143/143 PASS**
+  (139 default + 4 wait), ~2m40s (2m38.7s), 0 failed; RTL/TB/tests не менялись (`git diff
+  -- scr1/src` пуст; `cov2.patch` — только `run_codecov.sh`, +59/−3). `build_info.txt`:
+  `default_imem_pattern`, `cov_wait`, `wait_patterns`, `wait_tests`.
+- **Новые codecov числа (139 default + 4 wait; Verilator 5.055 provisional):**
+  **RTL 69.51/62.80/71.31/62.55** (было 69.16/62.50/71.04/62.53); BPU 95.45/95.24/92.86/85.54;
+  **IFU 96.74/97.24/96.49/80.91** (было 95.65/96.55/94.44/80.75); EXU 98.90/98.00/91.23/83.04;
+  **scope 97.36/97.21/94.00/83.56** (было 96.92/96.86/92.97/83.53; 221/227 line, 279/287 branch,
+  642/683 expr, 8542/10222 toggle). Закрыто ровно 1 line, 1 branch, 7 expr, 4 toggle в IFU:
+  line 450 (`imem_resp_discard_req=1`), branch 450 `else`, expr 393/450/656/657/748/769[0]/
+  776 (`stop_fetch && !q_has_free_slots`); toggle `imem_resp_discard_cnt[0]`,
+  `imem_resp_discard_req`. Новые sha: `uncovered.txt` `41e33a26…`, `uncovered_toggle.txt`
+  `19a06684…` (baseline 139: `41c543c7…`/`b3340fca…`). Старые 139-числа (96.92/96.86/92.97/
+  83.53 и т.д.) — **historical** (до COV2).
+- **Доказанные верхние границы §5.3 (`proposals/COV2.md` §4–§5):** line осталось 6 (debug/HDU 3
+  + structural 3) → M-mode max **221/227 = 97.36%**, даже с debug max 224/227 = 98.68% ⇒
+  **line ≥ 99 недостижима**; branch осталось 8 (debug 4 + structural 4) → M-mode 97.21%,
+  с debug max 98.60% (98% требует закрыть все debug); expr осталось 41 (debug 19 + structural 20
+  + reset-only 1 + WFI-open 1) → M-mode max 643/683 = **94.14%**, с debug+warm reset 97.07% ⇒
+  **expr ≥ 95 в M-mode недостижима**; toggle осталось 1680 (structural ~1469 + debug 152 +
+  open 59) → M-mode max **84.14%**, с debug 85.63% ⇒ **toggle ≥ 90 недостижима**; FSM 100%
+  не измеряется (нет инструмента; deferred). **Вывод: цели §5.3 (line ≥99, branch ≥98,
+  expr ≥95, toggle ≥90, FSM 100%) в текущем объёме недостижимы без исключений/пересмотра
+  scope и debug/DM/TB; нужно решение owner по §5.3 target/waiver.** Структурно: `q_full` /
+  `discard_cnt[1:2]` (router пропускает ≤1 незавершённую транзакцию; `pnd∈{0,1}`), expr
+  1243/1301 (взаимоисключающие предикаты), 1053 warm-reset-only. xsim code coverage 101/101
+  (890 s) для COV_WAIT не перезапускался; числа прежние (SCOPE 96.87/96.90/96.00/32.16%).
+- **BINS2 (functional bins N-1/N-2; `0b76537`; [`proposals/BINS2.md`](proposals/BINS2.md),
+  `proposals/bins2.patch`, `proposals/bins2_diag/`):** N-1 CG-04 `rvc×p1×rviun_straddle` и
+  N-2 CG-06 `steer_misfetch×halfword` **структурно недостижимы при действующем контракте**
+  (SMC только с `fence.i`, D-02 fix A): N-1 — прямое противоречие BTB-записи (RVI-high ⇒
+  `w0[17:16]==11`) и `fetch_decode` RVC-high (требует `w0[17:16]!=11`); N-2 — halfword-цель
+  только для RVC-low/RVI-high, BHT-индекс совпадает, valid-BHT MSB 1→0 без mispredict
+  невозможен (BFS + 1-цикл consume→retire). **SMC без `fence.i` (вне контракта)** снимает
+  барьер: диагностические `bpu_smc_rvc_p1_nofence` hit=2, `bpu_smc_misfetch_half` hit=1
+  (L2/core PASS; с `fence.i` hit=0). Прежний rationale N-2 «SMC не снимает барьер» **неполон** —
+  верен для in-contract, не для out-of-contract. Диагностики — только в
+  `proposals/bins2_diag/` (НЕ baseline-тесты; baseline остаётся 83/101, 709/962, 136/117,
+  85.84%). **Рекомендация: reclassify N-1/N-2 remaining→waiver.** При approval N-1+N-2:
+  proposed **136→138**, remaining **117→115**, covered 709/962 без изменений, adjusted
+  709/824 = **86.04%**; с N-3: **139/114/86.15%**.
+- **Статусы на `0b76537` (2026-12-25):** **M2 OPEN** (709/962; 136/117 not approved; кандидаты
+  N-1/N-2/N-3, W-33/T-2, CG-09 3 cross; `-a` 712/962/86.20%); **M3 PARTIAL**; **M4 OPEN**;
+  **M5 MET** (unchanged); **M6 PARTIAL** — codecov существенно улучшен (scope
+  97.36/97.21/94.00/83.56; BPU toggle 85.54; IFU 96.74/97.24/96.49/80.91; EXU
+  98.90/98.00/91.23/83.04), но **цели §5.3 доказанно недостижимы в текущем scope** (line/toggle —
+  в принципе; branch/expr требуют debug+exclusion); FSM/MC-DC deferred; waivers/§5.3 decision
+  needed; **M7 OPEN / NOT READY** (backend FPGA unchanged, ASIC open; final clean-tree
+  regression/review/sign-off pending). **Not sign-off.**
+- **Рекомендации owner/lead:** (1) N-1/N-2 — reclassify remaining→waiver (обоснование BINS2;
+  не закрывать диагностическими SMC-без-fence тестами — они вне контракта); (2) решение по
+  §5.3 — пересмотр target/waiver/exclusions (line/toggle недостижимы в принципе; branch/expr —
+  только с debug/DM и TB warm reset; FSM/MC-DC — инструмент позже); (3) для branch/expr, если
+  target сохраняется, — debug/HDU-режим (DM/JTAG) и warm reset в L2 coverage TB (1053);
+  (4) N-3 (`imem×yes`, T-4) — waiver-кандидат; (5) `-a` (712/962) — отдельно, не входит в
+  baseline; (6) waivers 136/117 и CG-09 3 cross — **не одобрены**, отдельный
+  revised/minimized список нужен.
+- **Что не делалось:** RTL/TB/тесты не менялись; functional bins не закрывались (N-1/N-2 не
+  закрыты; diagnostics не в baseline); waivers/CG-09 не утверждались; §5.3 targets/scope не
+  пересматривались; debug/DM/JTAG и warm reset в L2 coverage TB не моделировались; xsim
+  codecov 101 и полный UVM 83/101 для COV_WAIT не перезапускались (менялся только
+  `run_codecov.sh`; проверены 2 representative core UVM xsim); ASIC backend / formal / L1 /
+  `run_perf.sh` не перезапускались; финальный clean-tree regression/sign-off не выполнялись;
+  коммитов/push нет.

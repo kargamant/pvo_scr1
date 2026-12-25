@@ -1,5 +1,19 @@
 # XSIM_COV_REPORT — interim xsim 2023.2 code coverage (`--cc_type sbct`)
 
+> **Post-COV2 status note (baseline `0b76537`, 2026-12-25; COV2 integrated in `6e5aba7`):**
+> this report is for baseline `71a681a`; **xsim was not re-run after COV2**. Its result
+> **101/101 PASS (890 s)** and **all xsim numbers below are unchanged** (baseline 83 BPU
+> tests / 101 core runs; RTL/TB/tests unchanged). COV2 adds **wait-state coverage runs**
+> (`COV_WAIT=1` default: `bpu_wfi_halt`, `bpu_imem_err` × `IMEM_PATTERN=FFFFFFF0`,
+> `00000000`) **only to the Verilator `run_codecov.sh`**; the xsim flow
+> (`run_xsim_codecov.sh`) was **not updated** and has no `COV_WAIT`. COV2 coverage numbers
+> (Verilator 143 L2 runs = 139 default + 4 wait; scope **97.36/97.21/94.00/83.56**; RTL
+> 69.51/62.80/71.31/62.55; BPU 95.45/95.24/92.86/85.54; IFU 96.74/97.24/96.49/80.91; EXU
+> 98.90/98.00/91.23/83.04) are **Verilator-only** and do not replace xsim numbers. **Plan
+> (not done):** if wait-state coverage is wanted on the interim xsim tool, add the same two
+> tests under the two `IMEM_PATTERN` patterns to `run_xsim_codecov.sh` (101 → 105 runs) and
+> re-run; see [`COV2.md`](COV2.md) and [`../code_coverage.md`](../code_coverage.md).
+
 **Дата:** 2026-12-25  
 **Baseline (current):** `71a681a` (COVLINE + COVTOG integrated; RTL unchanged == `bpd@7781aa6`; **83 BPU tests / 101 core runs** = 71 plain + 30 special). Historical: `171a073` (69 tests / 87 runs); `/home/toast/pvo_xsimcov`, detached HEAD `f4f4864777b7` (fixed-RTL baseline, 62 tests / 77 runs).
 **Инструмент:** Vivado Simulator / `xelab` / `xcrg` 2023.2 (build 4029153), `--cc_type sbct` = statement, branch, condition, toggle  
@@ -7,7 +21,7 @@
 
 **Коротко (current default 101; statement / branch / condition / toggle bits):** SCOPE **309/319 (96.87%) / 250/258 (96.90%) / 72/75 (96.00%) / 17202/53488 (32.16%)** (fileavg 50.42%); BPU **52/56 (92.86%) / 36/38 (94.74%) / 12/12 (100.00%) / 14894/49364 (30.17%)** (fileavg 48.04%); IFU **138/143 (96.50%) / 118/122 (96.72%) / 49/49 (100.00%) / 1086/2186 (49.68%)**; EXU **119/120 (99.17%) / 96/98 (97.96%) / 11/14 (78.57%) / 1222/1938 (63.05%)**; RTL **1867/2488 (75.04%) / 1080/1697 (63.64%) / 158/281 (56.23%) / 25363/73282 (34.61%)** (fileavg 44.77%); ALL **5112/6277 (81.44%) / 1930/2906 (66.41%) / 410/613 (66.88%) / 28397/101630 (27.94%)** (fileavg 35.77%). FSM и MC/DC не измеряются; xcrg dashboard Toggle — per-file average, не bit-weighted. **Historical 87/87 (`171a073`)**: SCOPE 94.36/91.86/94.67/6.99; BPU 92.86/94.74/100/3.31; IFU 95.80/93.44/97.96/47.44; EXU 93.33/88.78/78.57/55.26; RTL 68.77/58.99/46.62/15.39; ALL 78.92/63.49/62.11/14.04. **Historical 77/77**: SCOPE 94.36/91.86/93.33/6.35; BPU 92.86/94.74/100/2.77; IFU 95.80/93.44/97.96/47.44; EXU 93.33/88.78/71.43/51.29; RTL 66.52/55.86/45.20/14.07; ALL 77.99/61.63/60.46/13.06.
 
-> **Границы измерения.** xsim 2023.2 `--cc_type sbct` не поддерживает FSM и MC/DC; они **не измерены** (отложены до появления инструмента, **не waiver**). Condition coverage xsim — это outcome-покрытие условий, **не MC/DC**. В текущем наборе появились gap-closing тесты COVLINE/COVTOG (кодовое покрытие; toggle/error/TDU/CSR/WFI), но functional-бины не изменились (709/962, 136/117), и §5.3 не выполнен. Числа Verilator 5.055 (current 139/139: 83 BPU + 56 ISA) остаются отдельными provisional-числами; они не заменены и не совпадают с xsim по определениям метрик и набору тестов.
+> **Границы измерения.** xsim 2023.2 `--cc_type sbct` не поддерживает FSM и MC/DC; они **не измерены** (отложены до появления инструмента, **не waiver**). Condition coverage xsim — это outcome-покрытие условий, **не MC/DC**. В текущем наборе появились gap-closing тесты COVLINE/COVTOG (кодовое покрытие; toggle/error/TDU/CSR/WFI), но functional-бины не изменились (709/962, 136/117), и §5.3 не выполнен. Числа Verilator 5.055 (current, после COV2: 143 L2 = 139 default + 4 wait, 83 BPU + 56 ISA; scope 97.36/97.21/94.00/83.56) остаются отдельными provisional-числами; они не заменены и не совпадают с xsim по определениям метрик и набору тестов. xsim после COV2 не перезапускался; COV_WAIT есть только в Verilator-скрипте.
 
 **Артефакты (current):** этот отчёт; рабочие логи/БД/HTML — `/tmp/int4_xsim_cc/work101/` (101 прогон; `report/`, `logs/`, `run_meta.json`); stdout — `/tmp/int4_logs/xsim_cc.log`. Historical: `/tmp/int3_xsim_cc/work87/` (87), `/tmp/xsimcov_work/` (77), `/tmp/xsimcov_work_a/` (78, `-a`), `/tmp/xsimcov_smoke/`, `/tmp/xsimcov_full.log`, `/tmp/xsimcov_full_a.log`; [`xsimcov.patch`](xsimcov.patch) (diff от `f4f4864`, historical first version).
 
@@ -314,9 +328,17 @@ xcrg dashboard (78): files=44 modules=50 instances=4602; Statement=78.0375 Branc
 - **xcrg HTML quirks:** текстовый отчёт не поддерживается; одиночная БД вызывает segfault при генерации `file10.html` (см. §2); `Total Instances` в dashboard/HTML после merge растёт как N×инстансы (mcopy), поэтому это не уникальные инстансы; `Toggle Coverage Score` в dashboard — среднее per-file, не глобальные биты.
 - **Что не входит:** `bpu_stress` (если не `-a`), ISA-тесты L2 (56 тестов в Verilator-наборе 139) и debug/HDU-пути не запускались в xsim; **101 прогон** — это core UVM default из `run_cov.sh` на 88 hex-образах (historical 87 — на 74 hex, 77 — на 67 hex).
 
-## 5. Сравнение с Verilator 5.055 (provisional, 139 тестов)
+## 5. Сравнение с Verilator 5.055 (provisional, 139 default тестов; COV2 — 143 с wait)
 
-Числа Verilator взяты из `scr1/bpd_docs/code_coverage.md` (current baseline `71a681a`,
+> **Post-COV2 note:** Verilator current is the **143-run** set (139 default + 4 wait-state;
+> scope **97.36/97.21/94.00/83.56**; RTL 69.51/62.80/71.31/62.55; IFU 96.74/97.24/96.49/80.91;
+> BPU/EXU unchanged; see [`../code_coverage.md`](../code_coverage.md) and
+> [`COV2.md`](COV2.md)). The table below compares xsim 101 (unchanged) against the
+> **139-default** Verilator run and is retained for continuity; COV2 numbers are
+> Verilator-only (xsim not re-run; COV_WAIT not in the xsim flow). No xsim re-run / table
+> change was made.
+
+Числа Verilator взяты из `scr1/bpd_docs/code_coverage.md` (139-default baseline `71a681a`,
 139/139 L2 PASS: 83 BPU + 56 ISA; line/branch/expr/toggle; `/tmp/int4_codecov/work/`) и
 **не пересчитывались** в этой задаче. Historical Verilator 125/125 (`171a073`) и 118/118
 (`f9eeb05`) числа — в §1/истории `code_coverage.md`. Сравнение качественное/количественное, совпадения не
@@ -425,6 +447,12 @@ Merged DB: `/tmp/int4_xsim_cc/work101/merged/xsim.codeCov/merged/xsim.CCInfo`; �
 
 **Что осталось / не сделано (честно):**
 - FSM coverage и MC/DC не измерялись (инструмент 2023.2 не поддерживает; отложены, не waiver).
+- **COV2 wait-state покрытие в xsim не добавлялось:** `COV_WAIT` (4 доп. прогона:
+  `bpu_wfi_halt`, `bpu_imem_err` × `IMEM_PATTERN=FFFFFFF0/00000000`) есть только в
+  Verilator `run_codecov.sh`; xsim 101/101 (890 s) после COV2 **не перезапускался**, числа
+  xsim не изменились, COV2-числа — Verilator-only. План (если нужно): добавить те же 2
+  теста × 2 паттерна в `run_xsim_codecov.sh` (101 → 105 прогонов), пересобрать/прогнать и
+  сравнить scope xsim; в этой задаче не выполнялось.
 - Gap-closing тесты добавлены в `71a681a` (COVLINE/COVTOG: toggle/TDU/error/CSR/WFI), но §5.3 не выполнен (line 96.87, branch 96.90, condition 96.00, toggle 32.16); FSM-переходы/MC/DC не добавлялись. Числа — покрытие текущего default-набора, не закрытие §5.3.
 - Waiver/exclusion список не пересматривался в xsim-задаче и не утверждён; актуально
   **136 proposed / 117 remaining** (W-35/W-37 covered; N-3 candidate 137/116/85.94% not

@@ -8,7 +8,7 @@
 | **Design (RTL) baseline** | `bpd@8b25359` + fixed-RTL commits **`7c15546`** (`1 defect early`) and **`7781aa6`** (`2 flush table`); merged into the verification branch by **`b91cee9`**. `git diff origin/bpd..HEAD -- scr1/src` is empty: RTL in `f9eeb05` **is** `bpd@7781aa6` |
 | **Approval** | Project owner, 2026-12-22: RTL fixes committed to branch `bpd`; contract changes (steerability gating / BTB flush on `fence.i`) approved |
 | **Logs** | `/tmp/fixint_logs/*`, `/tmp/fixint_*`, `/tmp/x4_fixint`, `/tmp/fixint_cg09`, `/tmp/fixint_cfg` — **ephemeral `/tmp` artifacts; this tracked report is the durable record**. Raw logs may disappear; key numbers are reproduced here and in [`verification_report.md`](../verification_report.md) |
-| **Status** | Clean regression **all executed gates PASS** on `f9eeb05`; D-01/OI-11 and D-02/OI-13 **Fixed / Closed (verified)**. Release is **NOT READY FOR SIGN-OFF** (M2 waiver approval, C31 follow-up, stronger formal, backend ASIC sign-off, coverage-closing tests, final clean-tree release regression and owner sign-off remain open — see §6). **Snapshot note:** this is the clean-regression report at `f9eeb05` (2026-12-25); **actual baseline is `71a681a`** (83 tests/101 runs, 709/962/136/117; COVLINE+COVTOG integrated; codecov 139/139, xsim 101/101; see `INT4.md`; earlier `171a073` 69/87 see `INT3.md`); later 2026-12-25 work is recorded in `verification_report.md`/`owner_decisions.md`: RAS check done, interim xsim flow run (now 101/101, 890 s; SCOPE 96.87/96.90/96.00/32.16%), waiver review prepared (118/11/9; not approved), C31F/WTESTS integrated in `171a073`, backend FPGA core-cluster measured (`proposals/BACKEND.md`; fixed vs pre-fix; ASIC sign-off open, no PDK/OpenSTA/SAIF; raw Vivado utilization/power reports not preserved) |
+| **Status** | Clean regression **all executed gates PASS** on `f9eeb05`; D-01/OI-11 and D-02/OI-13 **Fixed / Closed (verified)**. Release is **NOT READY FOR SIGN-OFF** (M2 waiver approval, C31 follow-up, stronger formal, backend ASIC sign-off, coverage-closing tests, final clean-tree release regression and owner sign-off remain open — see §6). **Snapshot note:** this is the clean-regression report at `f9eeb05` (2026-12-25); **actual baseline is `0b76537`** (COV2 + BINS2 on top of `71a681a`; 83 tests/101 runs, 709/962/136/117; RTL/TB/tests unchanged; COVLINE+COVTOG integrated; codecov **143/143** = 139 default + 4 wait-state runs, scope 97.36/97.21/94.00/83.56, §5.3 targets proven unreachable; BINS2 N-1/N-2 structurally unreachable under contract — waiver candidates; xsim 101/101 unchanged; see `COV2.md`, `BINS2.md`, `INT4.md`; earlier `171a073` 69/87 see `INT3.md`); later 2026-12-25 work is recorded in `verification_report.md`/`owner_decisions.md`: RAS check done, interim xsim flow run (now 101/101, 890 s; SCOPE 96.87/96.90/96.00/32.16%), waiver review prepared (118/11/9; not approved), C31F/WTESTS integrated in `171a073`, backend FPGA core-cluster measured (`proposals/BACKEND.md`; fixed vs pre-fix; ASIC sign-off open, no PDK/OpenSTA/SAIF; raw Vivado utilization/power reports not preserved) |
 
 > **SNAPSHOT NOTE (2026-12-25, added at baseline `171a073`).** This document is a **snapshot at
 > `f9eeb05` / 62 tests / 77 core runs / 67 hex** and its numbers are **historical** after the
@@ -30,8 +30,8 @@
 > **M4 OPEN; M7 NOT READY.**
 >
 > **Snapshot note update (2026-12-25, after baseline `71a681a`).** This document remains a
-> **snapshot at `f9eeb05` / 62 tests / 77 runs**; its numbers are historical. **Actual baseline is
-> `71a681a`** — COVLINE + COVTOG integrated (14 new tests): **83/101 — 83 BPU tests / 101 core runs
+> **snapshot at `f9eeb05` / 62 tests / 77 runs**; its numbers are historical. **Baseline at that update was
+> `71a681a`** (historical; superseded by the 0b76537 update below) — COVLINE + COVTOG integrated (14 new tests): **83/101 — 83 BPU tests / 101 core runs
 > (71 plain + 30 special) / 56 ISA** — L2 **83/83**, imem/dmem **498/498** (6×83), ISA **56/56**,
 > core **101/101 → 709/962 = 73.70%** (functional coverage **unchanged**; 0 closed/0 new bins),
 > Score 86.1011, **136 proposed/117 remaining**, adjusted 85.84%; `-a`-equivalent **712/962 =
@@ -46,6 +46,36 @@
 > [`INT4.md`](INT4.md), [`COVLINE.md`](COVLINE.md), [`COVTOG.md`](COVTOG.md). Earlier `171a073`
 > 69/87 (709/962/86.1011/136/117/85.84%, codecov 125/125, xsim 87/87, X 76/76) is also historical
 > (`INT3.md`).
+>
+> **Snapshot note update (2026-12-25, after COV2 + BINS2; HEAD `0b76537`).** This document remains
+> a **snapshot at `f9eeb05` / 62 tests / 77 runs**; its numbers (707/962, 85.8847, 138/117, 85.80%,
+> 118/118, 372/372, 77/77, etc.) are **historical** and are not rewritten. **Actual baseline is
+> `0b76537`** (branch `verif_bpd`; RTL `scr1/src/**` unchanged == `bpd@7781aa6`; RTL/TB/tests
+> unchanged since `71a681a`): **83 BPU tests / 101 core runs (71 plain + 30 special) / 56 ISA**;
+> core **101/101 → 709/962 = 73.70%**, Score **86.1011**, **136 proposed/117 remaining**, adjusted
+> **85.84%** (unchanged; 0 closed/0 new bins); `-a`-equivalent **712/962 = 74.01%**, Score
+> **86.2763**, CG-10 44/136, 114 remaining, 86.20%.
+> **COV2 (`6e5aba7`, [`COV2.md`](COV2.md), `cov2.patch`):** `run_codecov.sh` default now runs
+> **139 L2 (83 BPU + 56 ISA) + 4 additive wait-state L2 runs** (`COV_WAIT=1`: `bpu_wfi_halt`,
+> `bpu_imem_err` × `IMEM_PATTERN=FFFFFFF0`, `00000000`; `COV_WAIT=0` disables) — **143/143 PASS**,
+> ~2m40s; RTL/TB/tests unchanged. New codecov (provisional): RTL **69.51/62.80/71.31/62.55**;
+> BPU 95.45/95.24/92.86/85.54; IFU **96.74/97.24/96.49/80.91**; EXU 98.90/98.00/91.23/83.04;
+> scope **97.36/97.21/94.00/83.56** (221/227, 279/287, 642/683, 8542/10222); IFU line 450 /
+> branch 450 else / 7 expr closed; sha `41e33a26…` / `19a06684…`. The earlier `71a681a` 139-run
+> codecov numbers (96.92/96.86/92.97/83.53) are **historical (pre-COV2)**. Upper-bound proof:
+> §5.3 targets are unreachable in current scope (line ≥99 and toggle ≥90 structurally impossible;
+> branch ≥98 / expr ≥95 need debug/DM + TB warm reset; FSM not measured) — owner decision on
+> target/waiver/exclusions required; xsim 101/101 (890 s) not rerun for COV_WAIT.
+> **BINS2 (`0b76537`, [`BINS2.md`](BINS2.md), `bins2.patch`, `bins2_diag/`):** N-1 CG-04
+> `rvc×p1×rviun_straddle` and N-2 CG-06 `steer_misfetch×halfword` are structurally unreachable
+> under the contract (SMC only with `fence.i`, D-02 fix A); SMC without `fence.i` (outside
+> contract) removes the barrier (diagnostics `bpu_smc_rvc_p1_nofence` hit=2, `bpu_smc_misfetch_half`
+> hit=1; with `fence.i` hit=0); N-2 rationale corrected ("SMC does not remove barrier" is true
+> in-contract only). Diagnostics live in `proposals/bins2_diag/` and are **not baseline tests**;
+> baseline stays 83/101, 709/962, 136/117, 85.84%. Recommendation: reclassify N-1/N-2
+> remaining→waiver; if approved: proposed **136→138**, remaining **117→115**, adjusted
+> **709/824 = 86.04%**; with N-3: **139/114/86.15%** (not approved). Durable reports:
+> [`COV2.md`](COV2.md), [`BINS2.md`](BINS2.md), [`INT4.md`](INT4.md).
 >
 > **Scope note.** This report records one clean regression run of the fixed-RTL baseline
 > (`b91cee9` + collateral `f9eeb05`) executed 2026-12-25. It is **not** a sign-off and does not

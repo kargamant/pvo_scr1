@@ -9,6 +9,13 @@
 internal X benign). RTL `scr1/src/**`, общие доки, `tb_top.sv`, `run_cov.sh` и
 существующие тесты не изменялись; новые файлы — только в зоне x4-задачи (см. §8).
 
+> **COV2/BINS2 note (2026-12-25; COV2 `6e5aba7`, BINS2 `0b76537`):** neither changes the
+> X4 baseline: COV2 only adds wait-state coverage runs to the Verilator `run_codecov.sh`
+> (RTL/TB/tests unchanged; 139 default + 4 wait = 143 L2), BINS2 only adds functional-bin
+> analysis + diagnostics under `proposals/bins2_diag/` (not baseline). **X4 results
+> unchanged: L1 130/0, core 90/90**; baseline 83 BPU / 101 core runs; RTL unchanged ==
+> `bpd@7781aa6`. Numbers below remain valid.
+
 > **Baseline `71a681a` (current, 2026-12-25; INT4 — COVLINE + COVTOG integrated;
 > [`proposals/INT4.md`](proposals/INT4.md)):** baseline
 > is fixed RTL unchanged == `bpd@7781aa6`, with integrated COVLINE + COVTOG collateral

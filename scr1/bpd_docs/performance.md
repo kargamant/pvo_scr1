@@ -22,6 +22,8 @@
 > 86.20%**. CG-10 default остаётся **41/136**. Исторические: `171a073` 69/87 (709/962, 86.1011,
 > 136/117, 85.84%; codecov 125/125; xsim 87/87; X 76/76; 290 s; [`proposals/INT3.md`](proposals/INT3.md));
 > `f9eeb05` 62/77 (707/962, 138/117, 85.80%; `-a` 710/962, 86.0599; [`proposals/FIXINT.md`](proposals/FIXINT.md)).
+>
+> **COV2 + BINS2 note (2026-12-25, HEAD `0b76537`; [`proposals/COV2.md`](proposals/COV2.md), [`proposals/BINS2.md`](proposals/BINS2.md)):** **M5 unchanged** — RTL `scr1/src/**` не менялся (== `bpd@7781aa6`); COV2 (`6e5aba7`) меняет только `scr1/sim/run_codecov.sh` (139 default + 4 additive wait-state L2 прогона; codecov scope 97.36/97.21/94.00/83.56), BINS2 (`0b76537`) — только анализ достижимости N-1/N-2 и диагностики в `proposals/bins2_diag/` (не baseline-тесты; baseline 83/101, 709/962, 136/117/85.84% unchanged). M5-числа §4 и строка CFG-01 не затронуты; **M5 — MET (in-scope)**.
 
 ## 1. Цель и скоуп
 
@@ -285,7 +287,7 @@ bash scr1/sim/run_perf.sh -r       # reuse готовых Verilator-билдов
 - **Fixed-RTL clean regression (2026-12-25):** `run_perf.sh` не перезапускался (RTL identical
   измеренному fixed RTL); числа §4 подтверждены CFG-01 row (`/tmp/int4_logs/cfg.log`). L2/ISA/
   sweep/core/coverage/X/formal — см. [`proposals/INT4.md`](proposals/INT4.md) (83/83, ISA 56/56,
-  498/498 sweeps, core 101/101, codecov 139/139, xsim 101/101, X 90/90, formal; historical
+  498/498 sweeps, core 101/101, **COV2 codecov 143/143** (139 default + 4 wait-state; pre-COV2 139/139 historical), xsim 101/101, X 90/90, formal; historical
   [`proposals/INT3.md`](proposals/INT3.md), [`proposals/FIXINT.md`](proposals/FIXINT.md));
   историческая L2-регрессия 28 тестов ниже — pre-C31 (28 passed) и не является текущим срезом.
 
@@ -367,12 +369,16 @@ self-check'и PASS. Числа подтверждены строкой CFG-01 cl
 **498/498** (6×83; D-01 fixed; TB-only fix pipelined SIM_IRQ read); ISA **56/56**; core **101/101** →
 709/962/86.1011/136/117/85.84% (functional unchanged); (`-a`-эквивалент 712/962/86.2763/CG-10 44/136/114/86.20%);
 X-sweep L1 130/0 + core 90/90; formal bounded PASSED (re-run unchanged) + FORMAL4;
-config matrix 52/52 (273 s; CFG-01/02/09/12 83/83, CFG-13 44/44); codecov 139/139 (provisional);
+config matrix 52/52 (273 s; CFG-01/02/09/12 83/83, CFG-13 44/44); **COV2 codecov 143/143** (139 default + 4 wait-state; provisional; §5.3 targets proven unreachable in current scope — owner decision needed);
 xsim codecov 101/101 (890 s; SCOPE 96.87/96.90/96.00/32.16%). Historical `171a073`: 69/87, L2 69/69,
 414/414, core 87/87, X 76/76, 52/52 (290 s), codecov 125/125, xsim 87/87. M5 — **MET (in-scope)**; backend:
 FPGA core-cluster измерен 2026-12-25 (`proposals/BACKEND.md`), ASIC sign-off open; owner-required
 open items (C31 follow-up, stronger formal, coverage-closing tests/FSM-MC-DC, waivers approval;
 RAS check и xsim flow выполнены 2026-12-25) остаются открытыми и не входят в M5.
+**COV2 + BINS2 (HEAD `0b76537`, 2026-12-25) M5 не меняют:** RTL не изменялся (== `bpd@7781aa6`);
+COV2 меняет только `run_codecov.sh` (139+4 wait → codecov 143/143, scope 97.36/97.21/94.00/83.56),
+BINS2 — анализ/диагностики N-1/N-2 (`proposals/bins2_diag/`, не baseline); M5-числа и CFG-01
+row не затронуты; M5 — **MET (in-scope)**.
 
 CG-10 подключается штатными плюсаргами и сэмплирует `cg_perf` на каждом workload
 (7/136 бинов на прогон; merged 41/136 в default 101-прогоне, `-a`-эквивалент 44/136, off-union 59/136

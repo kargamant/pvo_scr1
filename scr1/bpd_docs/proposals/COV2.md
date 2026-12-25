@@ -1,5 +1,22 @@
 # COV2 — wait-state coverage closure для IFU discard/queue и разбор остатка §5.3
 
+> **INTEGRATED in `6e5aba7` (2026-12-25; branch `verif_bpd`, current tree `0b76537`).**
+> Committed by the lead as `6e5aba7` ("Add wait-state coverage runs to run_codecov.sh
+> (COV_WAIT, default 139+4): IFU discard closure; scope codecov 97.36/97.21/94.00/83.56;
+> upper-bound proof that §5.3 targets are unreachable without exclusions/debug").
+> Final integrated run: **139 default + 4 wait = 143 L2 PASS**; scope
+> **97.36/97.21/94.00/83.56** (221/227, 279/287, 642/683, 8542/10222); RTL
+> **69.51/62.80/71.31/62.55**; BPU 95.45/95.24/92.86/85.54; IFU 96.74/97.24/96.49/80.91;
+> EXU 98.90/98.00/91.23/83.04; uncovered sha256 `41e33a26…` /
+> toggle `19a06684…`. Upper bounds in §4.5 stand: line 97.36% M-mode / 98.68% debug;
+> branch 97.21% / 98.60%; expr 94.14% / 97.07%; toggle 84.14% / 85.63% — **§5.3 targets
+> are unreachable in the current scope** without exclusions/scope revision/debug/TB.
+> **RTL/TB/tests unchanged**; baseline remains **83 BPU tests / 101 core runs**;
+> functional coverage **709/962**; waivers **136/117**; xsim **101/101** (890 s) unchanged
+> and not re-run (COV_WAIT is Verilator-only). `cov2.patch` = `scr1/sim/run_codecov.sh`
+> only (+59/−3). Pre-integration notes below (`/home/toast/pvo_cov2`, HEAD `22a7325`,
+> "коммитов/push нет") describe the proposal state before `6e5aba7`.
+
 **Дата:** 2026-12-25  
 **Репозиторий:** `/home/toast/pvo_cov2`, HEAD `22a7325` (RTL == `bpd@7781aa6`)  
 **RTL `scr1/src/**`:** не изменялся (0 файлов в патче).  

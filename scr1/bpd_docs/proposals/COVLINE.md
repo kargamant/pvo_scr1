@@ -15,6 +15,15 @@
 > it under random dmem ack; RTL unchanged. See also [`COVTOG.md`](COVTOG.md) and
 > [`WAIVERS_REVIEW.md`](WAIVERS_REVIEW.md) Addendum 3.
 
+> **COV2 note (2026-12-25; integrated `6e5aba7`):** **wait-state coverage runs are added
+> on top** by COV2: `run_codecov.sh` default is now **139 default + 4 wait-state = 143 L2
+> PASS** (IFU **96.74/97.24/96.49/80.91**; scope **97.36/97.21/94.00/83.56**; RTL
+> 69.51/62.80/71.31/62.55; closed IFU line 450, branch 450 else, 7 expr, 4 toggle). The
+> COVLINE/INT4 numbers in this document are the **139-default** integrated results and
+> remain valid for that baseline; COV2 numbers, structural proofs and upper bounds are in
+> [`COV2.md`](COV2.md) and [`../code_coverage.md`](../code_coverage.md). RTL/TB/tests
+> unchanged; baseline still 83 BPU / 101 core runs; functional 709/962, waivers 136/117.
+
 Рабочая копия: `/home/toast/pvo_covline`, HEAD `872b1f1` (baseline 69 BPU-тестов / 87 прогонов,
 RTL == `bpd@7781aa6`). RTL `scr1/src/**` не изменялся (проверка: `grep -c '^diff --git a/scr1/src/' covline.patch == 0`).
 Коммитов/push нет; другие worktree не затрагивались.

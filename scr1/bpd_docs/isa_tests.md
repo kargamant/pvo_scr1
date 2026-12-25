@@ -8,6 +8,13 @@
 | **Verified build** | Current: baseline `71a681a` (fixed RTL unchanged == `bpd@7781aa6`; integrated COVLINE + COVTOG: 14 new tests + TB-only memory-model fix `scr1_memory_tb_ahb.sv`), clean run 2026-12-25 on build `872b1f1` (RTL/TB identical; `71a681a` adds docs only). Historical: `171a073` (C31F + WTESTS), clean run 2026-12-25; fixed RTL `f9eeb05` (`bpd` `7c15546`/`7781aa6`, merge `b91cee9`), clean run 2026-12-24; ISS/scripts committed in `02f6327`; ISA 56/56 and BPU 41/41 verified at `484eee4`; C31-baseline re-run 2026-12-20 (`89154fe` + `c31.patch`: ISS IRQ model + 3 tests; RTL baseline unchanged) |
 | **Toolchain** | `riscv-none-elf-gcc` 15.2.0 (xpack), riscv-tests at `5f8a4918c6482e65c67a2b7decd5c2af3e3fe0e5` |
 
+**COV2/BINS2 note (2026-12-25; COV2 `6e5aba7`, BINS2 `0b76537`):** neither changes the ISA
+baseline — **56/56 PASS**, 14 592 instructions, 68 trap records, 56/56 memory images, BPU
+L2 83/83, core UVM 101/101, RTL/TB/tests unchanged. COV2 adds only 4 wait-state coverage
+runs (`bpu_wfi_halt`, `bpu_imem_err` × `IMEM_PATTERN=FFFFFFF0/00000000`) to the Verilator
+`run_codecov.sh` (same baseline tests, not ISA tests; 139 default + 4 wait = 143 L2); BINS2
+adds functional-bin analysis only (diagnostics under `proposals/bins2_diag/`, not baseline).
+
 ## 1. What was added
 
 | File | Change |

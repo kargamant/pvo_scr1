@@ -1,6 +1,29 @@
 # WAIVERS_REVIEW — пересмотр и минимизация исключений покрытия BPU
 
-> **Актуальный статус — baseline `71a681a` (2026-12-25; INT4 — COVLINE + COVTOG):**
+> **Актуальный статус — BINS2 (`0b76537`, 2026-12-25; COV2 `6e5aba7`):** functional
+> покрытие/waivers **не изменились**: **709/962 = 73.70%**, Score **86.1011**, **136
+> proposed / 117 remaining**, adjusted **709/826 = 85.84%** (baseline 83 BPU tests / 101
+> core runs; RTL unchanged == `bpd@7781aa6`). **BINS2** ([`BINS2.md`](BINS2.md)):
+> **N-1** `CG-04 x_rvc_pc1_class: rvc×p1×rviun_straddle` и **N-2** `CG-06 x_reason_align:
+> steer_misfetch×halfword` **структурно недостижимы при действующем контракте** (SMC
+> обязан сопровождаться `fence.i`, а D-02 fix A сбрасывает BTB на `fence.i` и
+> уничтожает stale запись). Вне-контрактные диагностики SMC **без** `fence.i` (только
+> `proposals/bins2_diag/`, не baseline): N-1 **hit=2** (`bpu_smc_rvc_p1_nofence`), N-2
+> **hit=1** (`bpu_smc_misfetch_half`); с `fence.i` — hit=0. **Поправка к rationale N-2:**
+> прежнее «SMC не снимает BHT-барьер» верно только **in-contract** (SMC+fence.i); SMC без
+> `fence.i` снимает барьер через stale BTB-запись `is_cond=0` (jump), обученную до
+> подмены кода, при invalid BHT (N-2 hit=1). Верный rationale: «структурно при
+> контракте SMC+fence.i», а не «SMC не помогает». **Рекомендация: reclassify N-1/N-2
+> remaining→waiver** (решение lead/owner; **не утверждено**). Условные counts при
+> approval: **N-1+N-2 → 138 proposed / 115 remaining / adjusted 86.04%**; **+N-3 →
+> 139 / 114 / 86.15%**; только N-3 → 137/116/85.94%. Baseline остаётся **136/117/85.84%**;
+> covered 709/962 не меняется. **W-35/W-37** covered (CG-13 37/38, остаётся W-36);
+> **T-2** (CG-07, 6) config-scoped plan; **CG-09** 3 cross не утверждены;
+> `-a`-эквивалент **712/962 = 74.01%**, Score 86.2763, CG-10 44/136, remaining 114,
+> adjusted **86.20%**. Детали/доказательства — **Addendum 4** в конце; блок ниже
+> (`71a681a`, COVLINE+COVTOG) сохраняет актуальные functional-числа и историю INT4.
+
+> **Baseline `71a681a` (2026-12-25; INT4 — COVLINE + COVTOG; functional counts unchanged by COV2/BINS2):**
 > интегрированы COVLINE + COVTOG: **83 BPU tests / 101 core runs** (71 plain + 30
 > special); RTL unchanged == `bpd@7781aa6`. Default coverage: **709/962 = 73.70%**, xcrg
 > Score **86.1011**, **proposed waivers 136 / remaining 117**, adjusted **709/826 =
@@ -384,7 +407,13 @@ baseline; historical — см. актуальный блок выше). **Ста
 `bht_index=pc[10:1]` совпадает с head-index, а для misfetch нужна смена BHT между
 fetch и head-consume. Рекомендуется в отчётности объединить W-16 (2 бина) и N-2
 (1 бин) в одну группу «misfetch barrier (stored/head BHT index)» — 3 бина, одно
-доказательство.
+доказательство. **Поправка BINS2 (Addendum 4):** формулировка «SMC не снимает барьер»
+верна только **при контракте** (SMC+fence.i, BTB флашится); SMC **без** `fence.i`
+снимает барьер через stale BTB-запись `is_cond=0` (jump), обученную до подмены кода, при
+invalid BHT — диагностика `bpu_smc_misfetch_half` даёт `steer_misfetch×halfword` hit=1
+(с `fence.i` hit=0). Вердикт W-16 **keep** (structural in-contract) и N-2 в
+waiver сохраняется, но rationale для обоих должно явно говорить «при контракте
+SMC+fence.i»; см. [`BINS2.md`](BINS2.md) и Addendum 4.
 
 ---
 
@@ -507,7 +536,7 @@ Addendum 2026-12-25 (WTESTS)); в baseline не интегрированы (base
 | T-4 | directed `imem×yes`: long EXU op (DIV/load+`+DMEM_STALL`) держит q=8 до redirect + `+IMEM_STALL` | CG-08 `imem×yes` (1) | +1 covered, remaining→0 | **2026-12-25: структурно недостижим** (`imem_wait`→`~ack`, `ack=~req_fifo_full`; q=8 redirect → FIFO пуст → ack=1; `imem_wait=1`→q≤7; N-3 waiver rationale) |
 | T-5 | включить `-a` (`wl_stress`) в default-регламент | CG-10 stress (3) | +3 covered, 710/962, 44/136 | существующий прогон; в clean 77 не перезапускался |
 | — | CG-09: использовать merged 31/34 для M2 | 19 remaining default-run | 31/31=100% | уже выполнено (13 сборок) |
-| — | N-1/N-2: reclassify remaining→waiver | CG-04 `rvc×p1×rviun_straddle`, CG-06 `steer_misfetch×halfword` | 2 бина в excluded; M2 +0.3% (99.57→99.85/100) | решение lead/owner; запуск не нужен |
+| — | N-1/N-2: reclassify remaining→waiver | CG-04 `rvc×p1×rviun_straddle`, CG-06 `steer_misfetch×halfword` | 2 бина в excluded; baseline 136/117/85.84% → при approval N-1+N-2 138/115/86.04%, +N-3 139/114/86.15% | **BINS2 (`0b76537`)**: доказательства in-contract; вне-контрактные SMC-без-fence.i диагностики hit=2 (N-1), hit=1 (N-2); рекомендация reclassify; **решение lead/owner, не утверждено** |
 
 **Риски/оговорки:**
 - T-1: если IBTB начнут флашить на `fence.i` (или иным образом сбрасывать stale
@@ -670,3 +699,74 @@ Addendum 2026-12-25 (WTESTS)); в baseline не интегрированы (base
   CG-10 **44/136**, remaining **114**, adjusted **86.20%** — also unchanged.
 - **Not approved:** all 136 proposed waivers, N-3 (137), CG-09 3 cross. Historical
   77-run 138/117 text above is retained and not rewritten.
+
+---
+
+## Addendum 4 — 2026-12-25: BINS2 (`0b76537`) — N-1/N-2 structural proof, out-of-contract diagnostics, rationale correction
+
+- **Baseline unchanged:** `0b76537` (COV2 integrated in `6e5aba7`); **83 BPU tests / 101
+  core runs**; RTL, TB, tests and the coverage model were not changed by BINS2. Functional
+  coverage: **709/962 = 73.70%**, Score **86.1011**, **136 proposed / 117 remaining**,
+  adjusted **709/826 = 85.84%**. BINS2 adds only analysis and 5 diagnostic `.S/.ld` files
+  under `scr1/bpd_docs/proposals/bins2_diag/` (not in `scr1/sim/tests/bpu`, baseline 83/101
+  unchanged; `bins2.patch` apply-check on `22a7325` OK).
+- **N-1 (`CG-04 rvc×p1×rviun_straddle`) — structural in-contract:** a `rviun_straddle` BTB
+  record is trained by an RVI branch in the high half (`pc[1]=1, rvc=0`; safe=0, rvclo=0),
+  so the word has `w0[17:16]==11`; `fetch_decode` for `rvc=1` with `off[1]=1` requires the
+  high half of the **same word** to be an RVC instruction (`w0[17:16]!=11`) — direct
+  contradiction (BTB key is the word; `pc[1]` is not in the key). The outcome path requires
+  `q_head_is_rvi` (`f4_rvc=0`), and the abort path copies `rvc/pc1` only from the issue
+  sample. The only way to reach class=`rviun_straddle` with `rvc=1, p1=1` is a **stale
+  BTB** (SMC changing RVI→RVC without `fence.i`); the contract requires `fence.i`, and
+  D-02 fix A flushes BTB on `fence.i`. **Evidence:** `bpu_smc_rvc_p1` with `fence.i`:
+  L2/core PASS, target **hit=0**; `bpu_smc_rvc_p1_nofence` (diagnostic, out-of-contract):
+  L2 PASS (98 instr, 0 mismatches), core PASS, target **hit=2**; 11-test targeted merge
+  target 0.
+- **N-2 (`CG-06 steer_misfetch×halfword`) — structural in-contract; rationale corrected:**
+  a halfword target at `reason=steer_misfetch` requires `rvclo_low` (RVC-low, `pc[1]=0`,
+  `+2`) or `rviun_straddle` (RVI-high, `pc[1]=1`, `+4`), with the conditional branch
+  predicted not-taken at the head. For both classes the stored `btb_bht_index=pc[10:1]`
+  equals the head index (GSHARE off), and misfetch needs a BHT `valid&taken` →
+  not-taken change between fetch and head-consume without redirect/flush. Exhaustive BFS
+  over `(valid,sat,pending_pred,outcome)` finds no such hazard transition from a valid
+  BHT without a mispredict; an invalid BHT with a trained BTB conditional branch is
+  impossible because the same `bpu_btb_upd_vd` cycle sets `bht_valid` at the same index,
+  and `bht_valid` is reset-only. **Out-of-contract bypass:** stale BTB with `is_cond=0` —
+  train the word with a jump (RVC-low `c.j` / RVI-high `jal`), then SMC **without**
+  `fence.i` to a conditional branch of the same class; `btb_dir_ok=1` (jump record is not
+  BHT-gated), BHT stays invalid, the head predicts BTFN not-taken → `bp_steer_misfetch`
+  and the `bp_seq_pc` target is halfword. **Diagnostics:** `bpu_smc_misfetch_half` (SMC
+  without `fence.i`): L2 PASS (75 instr, 0 traps, 0 mismatches, 1 MiB memory identical),
+  core PASS, `steer_misfetch×halfword` **hit=1**; `bpu_smc_misfetch_half_fence` (with
+  `fence.i`): L2 PASS (76 instr), core PASS, **hit=0**. 101-run baseline:
+  `steer_misfetch×word`=26, `×halfword`=0.
+- **Rationale correction:** the earlier wording «SMC не снимает BHT-барьер»
+  (`REMAINING_117.md` §2.2, `WAIVERS_REVIEW.md` §3.8) is incomplete and is refuted by the
+  hit=1 diagnostic: it is true only when SMC includes `fence.i` (BTB flushed), and false
+  without `fence.i` (stale `is_cond=0` jump record + invalid BHT). The in-contract verdict
+  stands: SMC **without** `fence.i` is out-of-contract. The same caveat applies to the
+  shared-barrier wording for **W-16** (CG-04 W2, 2 bins): verdict **keep** (structural
+  in-contract), but the rationale must say «при контракте SMC+fence.i», not «SMC не
+  помогает».
+- **Recommendation:** reclassify **N-1 and N-2** remaining→waiver with class S-K
+  (structural under the SMC+`fence.i` contract), rationale per above. Do **not** integrate
+  the diagnostic tests into baseline (they violate the contract and would hide the
+  barrier). Owner/lead approval is pending.
+- **Conditional counts (baseline is unchanged; these are not applied):**
+
+| Scenario | Proposed | Remaining | Covered | Adjusted (default-run) |
+|---|---:|---:|---:|---:|
+| Baseline `0b76537` | 136 | 117 | 709/962 | 709/826 = 85.84% |
+| N-3 alone (not approved) | 137 | 116 | 709/962 | 709/825 = 85.94% |
+| **N-1+N-2 (recommended, not approved)** | **138** | **115** | 709/962 | **709/824 = 86.04%** |
+| N-1+N-2+N-3 | 139 | 114 | 709/962 | 709/823 = 86.15% |
+
+  `-a` equivalent (101 + `wl_stress`): **712/962 = 74.01%**, Score **86.2763**, CG-10
+  44/136, remaining **114**, adjusted **86.20%** (baseline; conditional `-a` arithmetic
+  follows the same +2 / +3 waivers). W-35/W-37 remain covered/removed; CG-13 37/38 (only
+  W-36); T-2 (CG-07, 6) config-scoped plan; CG-09 3 cross not approved; covered 709/962
+  does not change with N-1/N-2.
+- **Evidence:** [`BINS2.md`](BINS2.md), `bins2.patch`, `bins2_diag/`
+  (`bpu_smc_rvc_p1_nofence.S/.ld`, `bpu_smc_misfetch_half.S/.ld`,
+  `bpu_smc_misfetch_half_fence.S`); logs `/tmp/bins2_*` (analysis worktree
+  `/home/toast/pvo_bins2`, baseline `22a7325`, before commit `0b76537`).

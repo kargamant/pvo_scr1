@@ -1,5 +1,12 @@
 # M6: Configuration Matrix and Parameter Verification
 
+> **COV2/BINS2 note (2026-12-25; COV2 `6e5aba7`, BINS2 `0b76537`):** COV2 adds 4 wait-state
+> coverage runs to the Verilator `run_codecov.sh` (139 default + 4 wait = 143 L2; RTL/TB/
+> tests unchanged); BINS2 adds functional-bin reachability analysis only (diagnostics under
+> `proposals/bins2_diag/`, not baseline). **Neither changes this matrix baseline:** 83 BPU
+> tests / 101 core runs, **matrix 52/52**, CFG-09 13/13 → 31/34, functional 709/962,
+> waivers 136/117; RTL unchanged == `bpd@7781aa6`. All numbers below remain valid.
+
 > **Baseline `71a681a` (current, 2026-12-25; INT4 — COVLINE + COVTOG integrated):** the
 > current tree has **83 BPU tests** (69 + 6 COVLINE + 8 COVTOG; 101 core runs = 71 plain +
 > 30 special), RTL unchanged == `bpd@7781aa6` (`git diff -- scr1/src` empty). Clean re-run:
