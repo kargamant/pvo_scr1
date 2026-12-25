@@ -497,10 +497,14 @@ Addendum 2026-12-25 (WTESTS)); в baseline не интегрированы (base
   open; `COMBINED.md:75`: «I-BTB/RAS не сбрасываются»).
 - T-2: требует новой CFG-сборки (BHT16/BTB256). Это не полный P09; но если owner
   считает любые новые CFG вне scope — оставить waivers с пометкой config-scoped.
-- T-3: требует теста без crt0 (линковка/заглушка `_start`); без инфраструктуры —
-  reclassify как harness/crt0-scoped (keep).
-- T-4: не доказано; если тест не закроет — кандидат N-3 в waiver (timing invariant);
-  до запуска остаётся remaining.
+  **2026-12-25:** не реализовано — план (см. Addendum).
+- T-3: **2026-12-25:** тест `bpu_ras_early_trained` (no-crt) реализован и PASS, но бин
+  `early×trained` недостижим (reset hook только posedge; модель RAS обновляется после
+  posedge+1ns: N≤10→`early×clean`, N≥11→`mid×trained`) — оставить W-33 waiver с
+  исправленным rationale (reclassify harness/crt0-scoped; тест опционален).
+- T-4: **2026-12-25:** структурно недостижим (`imem_wait=1` требует `~imem_req_ack`, а
+  `ack=~req_fifo_full`; при `q=8` redirect FIFO пуст → `ack=1`; `imem_wait=1`→`q≤7`) —
+  рекомендуется N-3 waiver с этим RTL-rationale (не remaining; см. Addendum).
 - **N-1/N-2** — structural только при действующем контракте (SMC+fence.i); SMC без
   `fence.i` вне контракта. Рекомендуется добавить в waiver list с этой оговоркой
   (или оставить remaining и принять 99.7% adjusted).
@@ -526,9 +530,12 @@ Addendum 2026-12-25 (WTESTS)); в baseline не интегрированы (base
 - Логи/выгрузки: `/tmp/waiv_xcrg/` (HTML-отчёт xcrg), `/tmp/waiv_uncovered*`,
   `/tmp/waiv_summ.json`; исходные логи clean-regression — `/tmp/fixint_cov_work/`.
 
-**Что НЕ делалось:** RTL/тесты/модель покрытия не менялись; новые тесты не
-добавлялись и не запускались; коммитов/push нет; другие worktree не трогались;
-`/home/toast/pvo_scr1` не трогался.
+**Что НЕ делалось (исходный обзор 2026-12-25):** RTL/тесты/модель покрытия не менялись;
+новые тесты не добавлялись и не запускались; коммитов/push нет; другие worktree не
+трогались; `/home/toast/pvo_scr1` не трогался. **Обновление 2026-12-25:** по итогам обзора
+реализованы и провалидированы тесты T-1 (`bpu_smc_ibtb_other`) и T-3
+(`bpu_ras_early_trained`), T-2/T-4 — план/структурный анализ; подробности — Addendum и
+`WTESTS.md`; в baseline тесты не интегрированы (62/77, 707/962, 138/117).
 
 ---
 
