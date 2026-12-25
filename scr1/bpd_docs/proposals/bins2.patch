@@ -1,0 +1,302 @@
+diff --git a/scr1/bpd_docs/proposals/bins2_diag/bpu_smc_misfetch_half.S b/scr1/bpd_docs/proposals/bins2_diag/bpu_smc_misfetch_half.S
+new file mode 100644
+index 0000000..b8c53e0
+--- /dev/null
++++ b/scr1/bpd_docs/proposals/bins2_diag/bpu_smc_misfetch_half.S
+@@ -0,0 +1,54 @@
++// bpu_smc_misfetch_half.S - DIAGNOSTIC ONLY (out-of-contract SMC without fence.i):
++// probes CG-06 x_reason_align steer_misfetch x halfword.
++//
++// Word 0x2000 first holds an RVC c.j (jump, is_cond=0, rvc_low) to 0x1E00: taken
++// retire trains BTB entry word 0x2000 as rvclo_low (safe=0, rvclo=1, is_cond=0,
++// target 0x1E00); BHT is NOT trained (jump).
++// At 0x1E00: store word 0x0001C011 at 0x2000 (low half c.beqz s0,+2 = conditional,
++// forward/NT; high half c.nop), WITHOUT fence.i.  s0=1 so c.beqz is not taken.
++// Jump to 0x1FFC (RVI nop); sequential fetch of word 0x2000 sees the stale BTB
++// entry with is_cond=0 -> btb_dir_ok=1 -> rvclo steer issued; head is the patched
++// c.beqz at 0x2000 (pc[1]=0, RVC): bp_rvclo_pos=1; head BHT index 0 invalid ->
++// BTFN forward not-taken -> bp_predict_taken=0 -> bp_steer_misfetch=1, redirect
++// to bp_seq_pc=0x2002 (halfword target -> x_reason_align halfword). Architectural
++// flow is exact (branch NT -> 0x2002 -> 0x2004); s0 stays 1.
++#include "riscv_macros.h"
++    .option norvc
++    .text
++    .globl main
++main:
++    li   s0, 1
++    j    0x2000
++    li   a0, 3
++    j    SIM_EXIT
++
++    .section .pre,"ax"
++    .option norvc
++pre_w:
++    nop                         // 0x1FFC: 4-byte NOP; next PC 0x2000
++
++    .section .tramp,"ax"
++    .option norvc
++tramp:
++    li   t0, 0x2000
++    li   t1, 0x0001C009         // {c.nop, c.beqz s0,+2}
++    sw   t1, 0(t0)
++    li   s0, 1
++    li   t2, 0x1FFC
++    jr   t2
++
++    .section .old,"ax"
++    .option rvc
++old_word:
++    .word 0x0001B501            // c.j 0x1E00 (offset -512), high c.nop
++
++    .section .post,"ax"
++    .option norvc
++post:
++    li   t3, 1
++    bne  s0, t3, fail
++    li   a0, 0
++    j    SIM_EXIT
++fail:
++    li   a0, 1
++    j    SIM_EXIT
+diff --git a/scr1/bpd_docs/proposals/bins2_diag/bpu_smc_misfetch_half.ld b/scr1/bpd_docs/proposals/bins2_diag/bpu_smc_misfetch_half.ld
+new file mode 100644
+index 0000000..1c2c343
+--- /dev/null
++++ b/scr1/bpd_docs/proposals/bins2_diag/bpu_smc_misfetch_half.ld
+@@ -0,0 +1,41 @@
++OUTPUT_ARCH( "riscv" )
++ENTRY(_start)
++MEMORY { RAM (rwx) : ORIGIN = 0x0, LENGTH = 1M }
++STACK_SIZE = 1024;
++CL_SIZE = 32;
++SECTIONS {
++  .text.init 0 : {
++    FILL(0);
++    . = 0x100 - 12;
++    SIM_EXIT = .;
++    LONG(0x13);
++    SIM_STOP = .;
++    LONG(0x6F);
++    LONG(-1);
++    . = 0x100;
++    PROVIDE(__TEXT_START__ = .);
++    *(.text.init)
++  } >RAM
++  .text : {
++    *crt.o(.text .text.*)
++    *(.text .text.*)
++    *(sc_test_section)
++    . = ALIGN(CL_SIZE);
++    PROVIDE(__TEXT_END__ = .);
++  } >RAM
++  .pre     0x1FFC : { *(.pre) } >RAM
++  .tramp   0x1E00 : { *(.tramp) } >RAM
++  .old     0x2000 : { *(.old) } >RAM
++  .post    0x2004 : { *(.post) } >RAM
++  .data : { *(.data .data.*)  . = ALIGN(CL_SIZE); } >RAM
++  .sdata : {
++    __global_pointer$ = . + 0x800;
++    *(.srodata.cst16) *(.srodata.cst8) *(.srodata.cst4) *(.srodata.cst2) *(.srodata*)
++    *(.sdata .sdata.*) *(.gnu.linkonce.s.*)
++    . = ALIGN(CL_SIZE);
++  } >RAM
++  .sbss : { *(.sbss .sbss.*) *(.gnu.linkonce.sb.*) *(.scommon) } >RAM
++  .bss : { PROVIDE(__BSS_START__ = .); *(.bss .bss.*) . = ALIGN(CL_SIZE); PROVIDE(__BSS_END__ = .); } >RAM
++  PROVIDE(__C_STACK_TOP__ = 0x10000);
++  .stack 0x10000 (NOLOAD) : { . = . + STACK_SIZE; } >RAM
++}
+diff --git a/scr1/bpd_docs/proposals/bins2_diag/bpu_smc_misfetch_half_fence.S b/scr1/bpd_docs/proposals/bins2_diag/bpu_smc_misfetch_half_fence.S
+new file mode 100644
+index 0000000..4aeafb1
+--- /dev/null
++++ b/scr1/bpd_docs/proposals/bins2_diag/bpu_smc_misfetch_half_fence.S
+@@ -0,0 +1,55 @@
++// bpu_smc_misfetch_half.S - DIAGNOSTIC ONLY (out-of-contract SMC without fence.i):
++// probes CG-06 x_reason_align steer_misfetch x halfword.
++//
++// Word 0x2000 first holds an RVC c.j (jump, is_cond=0, rvc_low) to 0x1E00: taken
++// retire trains BTB entry word 0x2000 as rvclo_low (safe=0, rvclo=1, is_cond=0,
++// target 0x1E00); BHT is NOT trained (jump).
++// At 0x1E00: store word 0x0001C011 at 0x2000 (low half c.beqz s0,+2 = conditional,
++// forward/NT; high half c.nop), WITHOUT fence.i.  s0=1 so c.beqz is not taken.
++// Jump to 0x1FFC (RVI nop); sequential fetch of word 0x2000 sees the stale BTB
++// entry with is_cond=0 -> btb_dir_ok=1 -> rvclo steer issued; head is the patched
++// c.beqz at 0x2000 (pc[1]=0, RVC): bp_rvclo_pos=1; head BHT index 0 invalid ->
++// BTFN forward not-taken -> bp_predict_taken=0 -> bp_steer_misfetch=1, redirect
++// to bp_seq_pc=0x2002 (halfword target -> x_reason_align halfword). Architectural
++// flow is exact (branch NT -> 0x2002 -> 0x2004); s0 stays 1.
++#include "riscv_macros.h"
++    .option norvc
++    .text
++    .globl main
++main:
++    li   s0, 1
++    j    0x2000
++    li   a0, 3
++    j    SIM_EXIT
++
++    .section .pre,"ax"
++    .option norvc
++pre_w:
++    nop                         // 0x1FFC: 4-byte NOP; next PC 0x2000
++
++    .section .tramp,"ax"
++    .option norvc
++tramp:
++    li   t0, 0x2000
++    li   t1, 0x0001C009         // {c.nop, c.beqz s0,+2}
++    sw   t1, 0(t0)
++    fence.i
++    li   s0, 1
++    li   t2, 0x1FFC
++    jr   t2
++
++    .section .old,"ax"
++    .option rvc
++old_word:
++    .word 0x0001B501            // c.j 0x1E00 (offset -512), high c.nop
++
++    .section .post,"ax"
++    .option norvc
++post:
++    li   t3, 1
++    bne  s0, t3, fail
++    li   a0, 0
++    j    SIM_EXIT
++fail:
++    li   a0, 1
++    j    SIM_EXIT
+diff --git a/scr1/bpd_docs/proposals/bins2_diag/bpu_smc_rvc_p1_nofence.S b/scr1/bpd_docs/proposals/bins2_diag/bpu_smc_rvc_p1_nofence.S
+new file mode 100644
+index 0000000..dafca80
+--- /dev/null
++++ b/scr1/bpd_docs/proposals/bins2_diag/bpu_smc_rvc_p1_nofence.S
+@@ -0,0 +1,79 @@
++// DIAGNOSTIC ONLY (out-of-contract SMC without fence.i) - evidence for BINS2_REPORT.md;
++// NOT part of the baseline test set (do not integrate without owner contract decision).
++// bpu_smc_rvc_p1.S - CG-04 x_rvc_pc1_class: rvc x p1 x rviun_straddle.
++//
++// Reaches the bin by SELF-MODIFYING CODE + FENCE.I, keeping the architectural
++// flow exact so the test is a valid PASS (no stale-target divergence):
++//   1) Word W=0x2000 initially holds at 0x2002 an RVI JAL to T_old=0x2440
++//      (the JAL straddles W+2..W+5).  Executing it once trains the per-word
++//      BTB entry of W as safe=0, rvclo=0, is_cond=0, target=T_old (class
++//      rviun_straddle; stored bht_index=(0x2002)[10:1]).
++//   2) At T_old the code stores a new word at W: low half c.nop, high half
++//      c.jr a2 (RVC indirect jump to T_old; a2 is held at T_old), then FENCE.I.
++//   3) A two-execution helper J at 0x1F40 (RVI JAL to 0x2002, reached through
++//      the NOP at 0x1F3C) first trains its own BTB entry, then on the second
++//      pass is fetched sequentially and steers the fetch to 0x2002: word W is
++//      fetched with entered_high=1 and pc_new_req=0.  The stale BTB entry for
++//      W is still rviun_straddle (the new c.jr only trains I-BTB, not BTB), so
++//      btb_straddle_arm fires while fetch_decode sees the RVC high half at
++//      offset 2 -> rvc=1, pc1=1, class=rviun_straddle.
++//   Architectural flow: the new c.jr a2 jumps to T_old, exactly the address
++//   the stale straddle steer targets, so fetch and execute agree; on the 2nd
++//   c.jr the trained I-BTB also predicts T_old.  T_old dispatches by s1:
++//   1 = store+fence, 2 = loop to helper, 3 = pass (a0=0, SIM_EXIT).
++#include "riscv_macros.h"
++
++    .option norvc
++    .text
++    .globl main
++main:
++    li   a2, 0x2440               // T_old: target of old JAL and of new c.jr a2
++    li   s1, 0
++    li   t0, 0x2002
++    jr   t0                       // execute old RVI JAL at W+2 (training)
++
++    // 0x1F3C: NOP; 0x1F40: helper RVI JAL -> 0x2002 (trained on 1st pass)
++    .section .pre,"ax"
++    .option norvc
++    nop
++    jal  x0, hi_entry
++
++    // 0x2000: old word = c.nop | low16(JAL x0, T_old); 0x2004 = high16(JAL) | c.nop
++    .section .oldhi,"ax"
++    .option rvc
++    c.nop
++hi_entry:
++    jal  x0, old_entry
++
++    // 0x2400: template word copied to W: c.nop | c.jr a2
++    .section .newcode,"ax"
++    .option rvc
++new_word:
++    c.nop
++    c.jr a2
++    c.nop
++
++    // 0x2440: T_old dispatcher / SMC site
++    .section .old,"ax"
++    .option norvc
++old_entry:
++    addi s1, s1, 1
++    li   t1, 1
++    beq  s1, t1, do_store
++    li   t1, 2
++    beq  s1, t1, go_pre
++    li   t1, 3
++    beq  s1, t1, pass
++    li   a0, 2
++    j    SIM_EXIT
++do_store:
++    la   t2, new_word
++    lw   t3, 0(t2)
++    li   t2, 0x2000
++    sw   t3, 0(t2)                // overwrite W with c.nop | c.jr a2
++go_pre:
++    li   t1, 0x1F3C
++    jr   t1
++pass:
++    li   a0, 0
++    j    SIM_EXIT
+diff --git a/scr1/bpd_docs/proposals/bins2_diag/bpu_smc_rvc_p1_nofence.ld b/scr1/bpd_docs/proposals/bins2_diag/bpu_smc_rvc_p1_nofence.ld
+new file mode 100644
+index 0000000..153b935
+--- /dev/null
++++ b/scr1/bpd_docs/proposals/bins2_diag/bpu_smc_rvc_p1_nofence.ld
+@@ -0,0 +1,43 @@
++/* bpu_smc_rvc_p1.ld: helper 0x1F3C/0x1F40, old W 0x2000, new_word 0x2400,
++ * T_old 0x2440. */
++OUTPUT_ARCH( "riscv" )
++ENTRY(_start)
++MEMORY { RAM (rwx) : ORIGIN = 0x0, LENGTH = 1M }
++STACK_SIZE = 1024;
++CL_SIZE = 32;
++SECTIONS {
++  .text.init 0 : {
++    FILL(0);
++    . = 0x100 - 12;
++    SIM_EXIT = .;
++    LONG(0x13);
++    SIM_STOP = .;
++    LONG(0x6F);
++    LONG(-1);
++    . = 0x100;
++    PROVIDE(__TEXT_START__ = .);
++    *(.text.init)
++  } >RAM
++  .text : {
++    *crt.o(.text .text.*)
++    *(.text .text.*)
++    *(sc_test_section)
++    . = ALIGN(CL_SIZE);
++    PROVIDE(__TEXT_END__ = .);
++  } >RAM
++  .pre     0x1F3C : { *(.pre) } >RAM
++  .oldhi   0x2000 : { *(.oldhi) } >RAM
++  .newcode 0x2400 : { *(.newcode) } >RAM
++  .old     0x2440 : { *(.old) } >RAM
++  .data : { *(.data .data.*)  . = ALIGN(CL_SIZE); } >RAM
++  .sdata : {
++    __global_pointer$ = . + 0x800;
++    *(.srodata.cst16) *(.srodata.cst8) *(.srodata.cst4) *(.srodata.cst2) *(.srodata*)
++    *(.sdata .sdata.*) *(.gnu.linkonce.s.*)
++    . = ALIGN(CL_SIZE);
++  } >RAM
++  .sbss : { *(.sbss .sbss.*) *(.gnu.linkonce.sb.*) *(.scommon) } >RAM
++  .bss : { PROVIDE(__BSS_START__ = .); *(.bss .bss.*) . = ALIGN(CL_SIZE); PROVIDE(__BSS_END__ = .); } >RAM
++  PROVIDE(__C_STACK_TOP__ = 0x10000);
++  .stack 0x10000 (NOLOAD) : { . = . + STACK_SIZE; } >RAM
++}
