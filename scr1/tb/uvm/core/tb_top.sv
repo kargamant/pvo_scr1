@@ -959,6 +959,7 @@ assign pred_vif.imem_resp_vd            = `PIFU.imem_resp_vd;
 assign pred_vif.new_pc_unaligned        = `PIFU.new_pc_unaligned_ff;
 assign pred_vif.new_pc_unaligned_next   = `PIFU.new_pc_unaligned_next;
 assign pred_vif.stop_fetch              = `PIFU.pipe2ifu_stop_fetch_i;
+assign pred_vif.imem_err_stop           = `PIFU.imem_resp_er_discard_pnd;
 localparam int BP_SVA_QH = 2 * SCR1_IFU_QUEUE_SIZE_WORD;
 for (genvar gi = 0; gi < 16; gi++) begin : g_qsteer_vec
     if (gi < BP_SVA_QH) begin : g_on

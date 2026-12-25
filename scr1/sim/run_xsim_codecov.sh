@@ -3,8 +3,8 @@
 #
 # Builds the core UVM tb_top snapshot with Vivado xsim code coverage
 # (--cc_type sbct: statement, branch, condition, toggle), runs the same
-# default test set as scr1/tb/uvm/core/run_cov.sh (55 plain + 22 special =
-# 77 runs; -a adds wl_stress = 78 runs), saves a separate coverage DB per
+# default test set as scr1/tb/uvm/core/run_cov.sh (71 plain + 30 special =
+# 101 runs on the 83-test COVLINE+COVTOG set; -a adds wl_stress = 102 runs), saves a separate coverage DB per
 # test (xsim overwrites its one DB per snapshot), merges them with
 # xcrg -merge_cc and writes HTML + CSV/JSON/Markdown summaries.
 #
@@ -164,6 +164,14 @@ SPECIALS=(
   "bpu_ras_early_trained_mid=bpu_ras_early_trained:MID_RESET_AT_CYCLE=11,MID_RESET_LEN=4"
   "bpu_irq_reset_pending_mid=bpu_irq_reset_pending:MID_RESET_AT_CYCLE=700,MID_RESET_LEN=4"
   "bpu_irq_reset_pending_late=bpu_irq_reset_pending:LATE_RESET_AT_END"
+  # COVLINE trap/error specials (kept in sync with run_cov.sh): multi-trap/TDU/error
+  # tests need +SB_FULL_TRAPS; the AHB error tests also need the error range in the
+  # TB plusargs and the DPI ISS environment (exported below before xsim starts).
+  "bpu_tdu_trigger=bpu_tdu_trigger:SB_FULL_TRAPS"
+  "bpu_tdu_dtrigger=bpu_tdu_dtrigger:SB_FULL_TRAPS"
+  "bpu_illegal_csr=bpu_illegal_csr:SB_FULL_TRAPS"
+  "bpu_imem_err=bpu_imem_err:SB_FULL_TRAPS,IMEM_ERR_LO=9000,IMEM_ERR_HI=9004"
+  "bpu_dmem_err=bpu_dmem_err:SB_FULL_TRAPS,DMEM_ERR_LO=9000,DMEM_ERR_HI=9004"
 )
 PLAIN_ALSO=" bpu_safe bpu_ras bpu_reset_trained bpu_reset_steered bpu_fencei bpu_overlap_rvi bpu_ras_early_trained bpu_irq_reset_pending "
 BENCH_RUNS=(
@@ -254,17 +262,21 @@ for e in $names; do
   seed_md5=$(md5sum "$OUT/xsim_cc_seed/xsim.codeCov/tb/xsim.CCInfo" 2>/dev/null | awk '{print $1}')
   cp "$hex" "$OUT/prog.hex"
   local_args=()
+  err_env=()
   has_test=0
   for a in $args; do
     local_args+=(--testplusarg "$a")
-    case "$a" in UVM_TESTNAME=*) has_test=1 ;; esac
+    case "$a" in
+      UVM_TESTNAME=*) has_test=1 ;;
+      IMEM_ERR_LO=*|IMEM_ERR_HI=*|DMEM_ERR_LO=*|DMEM_ERR_HI=*) err_env+=("$a") ;;
+    esac
   done
   test_arg=()
   [ "$has_test" = 1 ] || test_arg=(--testplusarg "UVM_TESTNAME=bpu_l2_test")
   t0=$(date +%s)
   (
     cd "$OUT" || exit 2
-    timeout "${XSIM_TIMEOUT:-900}" xsim tb -R \
+    env "${err_env[@]}" timeout "${XSIM_TIMEOUT:-900}" xsim tb -R \
       --testplusarg "PROG=prog.hex" --testplusarg "PRELOAD" \
       "${local_args[@]}" --testplusarg "BPU_COV_VERBOSE" "${test_arg[@]}" \
       > "$log" 2>&1

@@ -339,6 +339,16 @@ run_one() { # $1=id
         if grep -qE '\.word[[:space:]]+0xE009' "$src"; then continue; fi
         if [ "$n" = "bpu_overlap_rvi" ]; then continue; fi
         if [ "$n" = "bpu_straddle_pair" ]; then continue; fi
+        # COVLINE/COVTOG tests that are RVC-dependent by semantics even though
+        # they have no c.* line and no .word 0xE009:
+        #  - bpu_imem_err phase 2 executes an RVI at 0x8FFE whose high half is
+        #    the error word 0x9000 (needs RVC / IALIGN=16; with IALIGN=32 the
+        #    target is misaligned and DUT/ISS diverge);
+        #  - bpu_mret_toggle returns via mret to the halfword target 0x70016
+        #    holding a raw c.j (0x2byte 0xA029); with RVC off it traps.
+        # Excluding them keeps the RVC-free CFG-13 set valid: 46 - 2 = 44.
+        if [ "$n" = "bpu_imem_err" ]; then continue; fi
+        if [ "$n" = "bpu_mret_toggle" ]; then continue; fi
         local ldf=(-T "$COMMON/link.ld"); [ -f "$BPU_SRC/$n.ld" ] && ldf=(-T "$BPU_SRC/$n.ld")
         if "$RISCV_GCC" -march=rv32im_zicsr_zifencei -mabi=ilp32 -nostartfiles -nostdlib -O2 \
             -I "$COMMON" -I "$SCR1/src/includes" -static "${ldf[@]}" \

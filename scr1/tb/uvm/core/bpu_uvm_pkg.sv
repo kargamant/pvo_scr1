@@ -148,6 +148,7 @@ package bpu_uvm_pkg;
         bit          active;
         bit          trap_seen;
         bit          allow_dut_trap; // +SB_ALLOW_DUT_TRAP: negative tests whose trap the ISS does not model
+        bit          full_traps;     // +SB_FULL_TRAPS: compare the whole stream incl. handlers/mret
         virtual rip_if vif;
 
         function new(string name, uvm_component parent); super.new(name, parent); endfunction
@@ -156,6 +157,7 @@ package bpu_uvm_pkg;
             if (!uvm_config_db #(virtual rip_if)::get(this, "", "rip_vif", vif))
                 `uvm_fatal("SB", "no rip_vif in config_db")
             allow_dut_trap = $test$plusargs("SB_ALLOW_DUT_TRAP");
+            full_traps     = $test$plusargs("SB_FULL_TRAPS");
         endfunction
 
         // the comparison window is defined by the core's reset: every boot restarts both
@@ -176,11 +178,15 @@ package bpu_uvm_pkg;
             int unsigned v_pc, v_next, v_wdata;
             int          v_rd, v_trap;
             if (!active || done) return;
-            // After the reference trapping record the ISS ends (plan §3.5: the
-            // comparison window ends at the first reference trap). The DUT continues
-            // through the trap handler: check the tail explicitly, do not feed it to
-            // the ISS. The handler's own cause/EPC check is the trap test's TB a0 gate.
-            if (trap_seen) begin
+            // +SB_FULL_TRAPS: the ISS runs the full trap/handler/mret stream (the DPI
+            // model is in full-trap mode with the same TDU/error model as L2), so every
+            // DUT record including handlers and mret is compared field-by-field.
+            // Default (envelope) mode: after the reference trapping record the ISS ends
+            // (plan §3.5: the comparison window ends at the first reference trap). The
+            // DUT continues through the trap handler: check the tail explicitly, do not
+            // feed it to the ISS. The handler's own cause/EPC check is the trap test's
+            // TB a0 gate.
+            if (!full_traps && trap_seen) begin
                 n_tail++;
                 if (n_tail == 1 && t.pc !== 32'h0000_01C0) begin
                     n_err++;
@@ -228,14 +234,14 @@ package bpu_uvm_pkg;
                     `uvm_error("L2", $sformatf("mismatch #%0d: dut %s | iss %s",
                                                n, t.convert2string(), m.convert2string()))
             end
-            if (m.trap) trap_seen = 1'b1;
+            if (!full_traps && m.trap) trap_seen = 1'b1;
             // Negative-test mode (+SB_ALLOW_DUT_TRAP): the DUT takes a synchronous
             // trap the simplified ISS does not model (misaligned load/store). The
             // trapping instruction's architectural fields are still compared above;
             // the trap tail is then checked by the same path as an ISS trap: the next
             // retired PC must be the exception vector 0x1C0, no tail record may trap
             // again, and the handler (which verifies mcause/mtval) must exit with a0=0.
-            if (allow_dut_trap && t.trap === 1'b1 && m.trap !== 1'b1) trap_seen = 1'b1;
+            if (!full_traps && allow_dut_trap && t.trap === 1'b1 && m.trap !== 1'b1) trap_seen = 1'b1;
             if (t.pc == SIM_EXIT) begin
                 done = 1;
                 if (vif.a0 !== 32'd0) begin

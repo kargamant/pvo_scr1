@@ -657,6 +657,7 @@ module bp_core_assertions (
         @(posedge clk) disable iff (!pred.rst_n)
         (pred.imem_req && !pred.imem_ack && !pred.pc_new_req_i2 && !pred.stop_fetch) |=>
             (pred.pc_new_req_i2 || pred.stop_fetch ||
+             pred.imem_err_stop || $past(pred.imem_err_stop) ||
              (pred.imem_req && (pred.imem_addr == $past(pred.imem_addr))));
     endproperty
     ap_bpu_a_028_hold: assert property (p_bpu_a_028_req_held)

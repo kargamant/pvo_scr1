@@ -1,0 +1,1113 @@
+diff --git a/scr1/sim/bpu_l2/iss_main.c b/scr1/sim/bpu_l2/iss_main.c
+index d362f2f..cf3106d 100644
+--- a/scr1/sim/bpu_l2/iss_main.c
++++ b/scr1/sim/bpu_l2/iss_main.c
+@@ -142,6 +142,20 @@ int main(int argc, char **argv) {
+     rv32_env_t env = { ld, st, tcsr, NULL };
+     rv32_reset(&s, &env, reset);
+     rv32_set_full_traps(&s, full);
++    {   /* Optional AHB error injection (same env as the TB plusargs, plain hex or 0x). */
++        const char *e; uint32_t ilo=0, ihi=0, dlo=0, dhi=0;
++        if ((e = getenv("IMEM_ERR_LO")) != NULL) {
++            ilo = (uint32_t)strtoul(e, NULL, 16);
++            e = getenv("IMEM_ERR_HI");
++            ihi = (e != NULL) ? (uint32_t)strtoul(e, NULL, 16) : ilo + 4u;
++        }
++        if ((e = getenv("DMEM_ERR_LO")) != NULL) {
++            dlo = (uint32_t)strtoul(e, NULL, 16);
++            e = getenv("DMEM_ERR_HI");
++            dhi = (e != NULL) ? (uint32_t)strtoul(e, NULL, 16) : dlo + 4u;
++        }
++        rv32_set_mem_err(&s, ilo, ihi, dlo, dhi);
++    }
+     timer_reset();                            /* timer_irq=1 after reset (mtimecmp=0) */
+     long n = 0;
+     int stopped_trap = 0;
+diff --git a/scr1/sim/bpu_l2/run_l2.sh b/scr1/sim/bpu_l2/run_l2.sh
+index b7fa380..efce49a 100755
+--- a/scr1/sim/bpu_l2/run_l2.sh
++++ b/scr1/sim/bpu_l2/run_l2.sh
+@@ -66,13 +66,34 @@ for n in $names; do
+   echo "$n.hex" > "$work/ti.txt"; cp "$hex" "$BUILD/$n.hex"
+   rm -f "$work/res.txt" "$work/$n.dut.log" "$work/$n.ref.log" "$work/$n.ref.err" \
+         "$work/$n.dut.mem" "$work/$n.ref.mem"
++  # Optional AHB error injection (default off). The two error directed tests get
++  # their documented range automatically when no explicit env is supplied; any
++  # test can be pointed at a range with IMEM_ERR_LO/HI or DMEM_ERR_LO/HI.
++  env_imem_lo=${IMEM_ERR_LO:-}; env_imem_hi=${IMEM_ERR_HI:-}
++  env_dmem_lo=${DMEM_ERR_LO:-}; env_dmem_hi=${DMEM_ERR_HI:-}
++  case "$n" in
++    bpu_imem_err) [ -z "$env_imem_lo" ] && { env_imem_lo=9000; env_imem_hi=9004; } ;;
++    bpu_dmem_err) [ -z "$env_dmem_lo" ] && { env_dmem_lo=9000; env_dmem_hi=9004; } ;;
++  esac
++  err_args=()
++  if [ -n "$env_imem_lo" ]; then
++    err_args+=("+IMEM_ERR_LO=${env_imem_lo#0x}")
++    [ -n "$env_imem_hi" ] && err_args+=("+IMEM_ERR_HI=${env_imem_hi#0x}")
++  fi
++  if [ -n "$env_dmem_lo" ]; then
++    err_args+=("+DMEM_ERR_LO=${env_dmem_lo#0x}")
++    [ -n "$env_dmem_hi" ] && err_args+=("+DMEM_ERR_HI=${env_dmem_hi#0x}")
++  fi
+   ( cd "$BUILD" && timeout 900 ./verilator/Vscr1_top_tb_ahb \
+         +test_info="$work/ti.txt" +test_results="$work/res.txt" \
+         +imem_pattern=$IMEM_PATTERN +dmem_pattern=$DMEM_PATTERN \
+-        +rvfi_log="$work/$n.dut.log" +mem_dump="$work/$n.dut.mem" >/dev/null 2>&1 )
++        +rvfi_log="$work/$n.dut.log" +mem_dump="$work/$n.dut.mem" \
++        "${err_args[@]}" >/dev/null 2>&1 )
+   simrc=$?
+   iss_extra=""; cmp_extra=""
+   if [ "$FULL_TRAPS" = 1 ]; then iss_extra="--full-traps"; cmp_extra="--full-traps"; fi
++  IMEM_ERR_LO="$env_imem_lo" IMEM_ERR_HI="$env_imem_hi" \
++  DMEM_ERR_LO="$env_dmem_lo" DMEM_ERR_HI="$env_dmem_hi" \
+   "$ISS" "$hex" --reset 0x200 --stop 0xf8 --dump-mem "$work/$n.ref.mem" $iss_extra \
+         > "$work/$n.ref.log" 2> "$work/$n.ref.err"
+   issrc=$?
+diff --git a/scr1/sim/rvfi_coverif/rv32_iss.c b/scr1/sim/rvfi_coverif/rv32_iss.c
+index 1d56077..8793980 100644
+--- a/scr1/sim/rvfi_coverif/rv32_iss.c
++++ b/scr1/sim/rvfi_coverif/rv32_iss.c
+@@ -97,6 +97,11 @@ uint32_t rv32_rvc_expand(uint16_t c){
+ }
+ 
+ void rv32_set_full_traps(rv32_iss_t *s, int enable){ s->full_traps = enable ? 1 : 0; }
++void rv32_set_mem_err(rv32_iss_t *s, uint32_t imem_lo, uint32_t imem_hi,
++                      uint32_t dmem_lo, uint32_t dmem_hi){
++    s->imem_err_lo=imem_lo; s->imem_err_hi=imem_hi;
++    s->dmem_err_lo=dmem_lo; s->dmem_err_hi=dmem_hi;
++}
+ void rv32_set_irq(rv32_iss_t *s, uint32_t pending){ s->irq_pending = pending & 0x88u; }
+ void rv32_set_time(rv32_iss_t *s, uint64_t mtime){ s->mtime = mtime; }
+ 
+@@ -149,6 +154,78 @@ static uint32_t irq_effective(const rv32_iss_t *s){
+     return p;
+ }
+ 
++/* ---- TDU trigger model (SCR1_TDU_EN: 4 mcontrol + icount) -------------------------- */
++/* MCONTROL readback mirrors scr1_pipe_tdu.sv: type=2, dmode(27), hit(20), action(12),
++ * M(6), execute(2), store(1), load(0); all other fields read 0. Writes to a trigger
++ * whose dmode is already 1 are ignored (tdu_dsbl is 0 in normal run). */
++static uint32_t tdu_tdata1_read(const rv32_iss_t *s){
++    uint32_t i = s->tdu_tselect;
++    if(i < 4u){
++        return (2u << 28)
++             | ((s->tdu_mc_dmode[i] & 1u) << 27)
++             | ((s->tdu_mc_hit[i]   & 1u) << 20)
++             | ((s->tdu_mc_action[i]& 1u) << 12)
++             | ((s->tdu_mc_m[i]     & 1u) << 6)
++             | ((s->tdu_mc_exec[i]  & 1u) << 2)
++             | ((s->tdu_mc_store[i] & 1u) << 1)
++             |  (s->tdu_mc_load[i]  & 1u);
++    }
++    if(i == 4u){
++        return (3u << 28)
++             | ((s->tdu_ic_dmode  & 1u) << 27)
++             | ((s->tdu_ic_hit    & 1u) << 24)
++             | ((s->tdu_ic_count & 0x3FFFu) << 10)
++             | ((s->tdu_ic_m      & 1u) << 9)
++             |  (s->tdu_ic_action & 1u);
++    }
++    return 0u;
++}
++static void tdu_tdata1_write(rv32_iss_t *s, uint32_t w){
++    uint32_t i = s->tdu_tselect;
++    if(i < 4u){
++        if(s->tdu_mc_dmode[i]) return;          /* dmode=1 requires tdu_dsbl (0 here) */
++        s->tdu_mc_dmode[i]  = (w >> 27) & 1u;
++        s->tdu_mc_hit[i]    = (w >> 20) & 1u;
++        s->tdu_mc_action[i] = (((w >> 12) & 0x3Fu) == 1u) ? 1u : 0u;
++        s->tdu_mc_m[i]      = (w >> 6) & 1u;
++        s->tdu_mc_exec[i]   = (w >> 2) & 1u;
++        s->tdu_mc_store[i]  = (w >> 1) & 1u;
++        s->tdu_mc_load[i]   = w & 1u;
++    } else if(i == 4u){
++        if(s->tdu_ic_dmode) return;
++        s->tdu_ic_dmode  = (w >> 27) & 1u;
++        s->tdu_ic_hit    = (w >> 24) & 1u;
++        s->tdu_ic_count  = (w >> 10) & 0x3FFFu;
++        s->tdu_ic_m      = (w >> 9) & 1u;
++        s->tdu_ic_action = ((w & 0x3Fu) == 1u) ? 1u : 0u;
++    }
++}
++/* M-mode execute trigger match on the current instruction address. */
++static int tdu_exec_hit(rv32_iss_t *s, uint32_t pc){
++    int any = 0;
++    for(uint32_t i = 0; i < 4u; i++){
++        if(s->tdu_mc_m[i] && s->tdu_mc_exec[i] && !s->tdu_mc_dmode[i]
++           && !s->tdu_mc_action[i] && s->tdu_tdata2[i] == pc){
++            s->tdu_mc_hit[i] = 1u;
++            any = 1;
++        }
++    }
++    return any;
++}
++/* M-mode data trigger match on a load/store effective address. */
++static int tdu_data_hit(rv32_iss_t *s, uint32_t addr, int is_load){
++    int any = 0;
++    for(uint32_t i = 0; i < 4u; i++){
++        int kind = is_load ? s->tdu_mc_load[i] : s->tdu_mc_store[i];
++        if(s->tdu_mc_m[i] && kind && !s->tdu_mc_dmode[i]
++           && !s->tdu_mc_action[i] && s->tdu_tdata2[i] == addr){
++            s->tdu_mc_hit[i] = 1u;
++            any = 1;
++        }
++    }
++    return any;
++}
++
+ /* ---- SCR1 CSR read/write subset for the full trap mode ------------------------------ */
+ /* Returns 1 and *val when the read is legal, 0 when it raises illegal instruction. */
+ static int csr_read_val(rv32_iss_t *s, uint32_t csr, uint32_t *val, int *timing){
+@@ -170,6 +247,11 @@ static int csr_read_val(rv32_iss_t *s, uint32_t csr, uint32_t *val, int *timing)
+         case 0x343: v=s->csr_mtval; break;
+         case 0x344: v=irq_effective(s); break;   /* mip: pending IRQ lines (IPIC-driven MEIP) */
+         case 0x7E0: v=s->csr_mcounten & 0x5u; break;
++        /* TDU (0x7A0..0x7A7): tselect/tdata1/tdata2/tinfo (mcontrol + icount) */
++        case 0x7A0: v=s->tdu_tselect; break;
++        case 0x7A1: v=tdu_tdata1_read(s); break;
++        case 0x7A2: v=(s->tdu_tselect < 4u) ? s->tdu_tdata2[s->tdu_tselect] : 0u; break;
++        case 0x7A4: v=(s->tdu_tselect < 4u) ? 4u : ((s->tdu_tselect == 4u) ? 8u : 0u); break;
+         /* IPIC (0xBF0..0xBF7): full 16-line model (see rv32_set_irq_lines) */
+         case 0xBF0: v=(s->ipic_cisv < 16u) ? s->ipic_cisv : 0x10u; break; /* CISV */
+         case 0xBF1: { /* CICSR: {IE, IP} of the interrupt currently in service */
+@@ -225,6 +307,12 @@ static int csr_write_val(rv32_iss_t *s, uint32_t csr, uint32_t w){
+         case 0x343: s->csr_mtval=w; return 1;
+         case 0x344: return 1;   /* mip is derived from IRQ lines: write ignored, no exception */
+         case 0x7E0: s->csr_mcounten=w & 0x5u; return 1;
++        case 0x7A0: if((w & 7u) < 5u) s->tdu_tselect = w & 7u; return 1;
++        case 0x7A1: tdu_tdata1_write(s, w); return 1;
++        case 0x7A2: if(s->tdu_tselect < 4u && !s->tdu_mc_dmode[s->tdu_tselect])
++                        s->tdu_tdata2[s->tdu_tselect] = w;
++                    return 1;
++        case 0x7A4: return 1;   /* tinfo is read-only */
+         /* IPIC writes (all 8 registers are legal; CISV/ISVR are read-only/ignored) */
+         case 0xBF0: return 1;                             /* CISV: RO */
+         case 0xBF1: { /* CICSR: set IE of the in-service vector, optional IP clear */
+@@ -281,6 +369,12 @@ void rv32_reset(rv32_iss_t *s, const rv32_env_t *env, uint32_t reset_pc){
+     s->ipic_lines=0; s->ipic_lines_prev=0;
+     s->ipic_ipr=0; s->ipic_ier=0; s->ipic_imr=0; s->ipic_iinvr=0;
+     s->ipic_idxr=0; s->ipic_isvr=0; s->ipic_cisv=16u;
++    s->tdu_tselect=0;
++    for(int i=0;i<4;i++){ s->tdu_tdata2[i]=0; s->tdu_mc_dmode[i]=0; s->tdu_mc_m[i]=0;
++        s->tdu_mc_exec[i]=0; s->tdu_mc_load[i]=0; s->tdu_mc_store[i]=0;
++        s->tdu_mc_action[i]=0; s->tdu_mc_hit[i]=0; }
++    s->tdu_ic_dmode=0; s->tdu_ic_m=0; s->tdu_ic_action=0; s->tdu_ic_hit=0; s->tdu_ic_count=0;
++    s->imem_err_lo=0; s->imem_err_hi=0; s->dmem_err_lo=0; s->dmem_err_hi=0;
+ }
+ 
+ void rv32_step(rv32_iss_t *s, rv32_retire_t *r){
+@@ -308,12 +402,37 @@ void rv32_step(rv32_iss_t *s, rv32_retire_t *r){
+     uint32_t raw=LD(pc,2), insn, ilen;
+     if((raw&3)!=3){ insn=rv32_rvc_expand((uint16_t)raw); ilen=2; }  /* compressed -> expand */
+     else          { insn=LD(pc,4);                       ilen=4; }
++    /* AHB instruction-fetch error injection (mirrors the TB IMEM error range):
++     *  - a fetch word in the error range faults with cause 1, tval=pc, length 4
++     *    (IDU cannot decode a length from an error response -> RVI fault record);
++     *  - an RVI instruction at halfword offset 2 whose high half lies in an error
++     *    word faults with cause 1, tval=pc+2 (inc_pc), length 2 (err_rvi_hi). */
++    int fetch_fault=0; uint32_t fetch_tval=0;
++    if(full && s->imem_err_lo < s->imem_err_hi){
++        uint32_t wa = pc & ~3u;
++        if(wa >= s->imem_err_lo && wa < s->imem_err_hi){
++            fetch_fault=1; fetch_tval=pc; ilen=4u;
++        } else if((pc & 2u) && ((raw & 3u) == 3u)){
++            uint32_t whi = (pc + 2u) & ~3u;
++            if(whi >= s->imem_err_lo && whi < s->imem_err_hi){
++                fetch_fault=1; fetch_tval=pc+2u; ilen=2u;
++            }
++        }
++    }
+     uint32_t opcode=insn&0x7f, rd=(insn>>7)&0x1f, f3=(insn>>12)&7, rs1=(insn>>15)&0x1f, rs2=(insn>>20)&0x1f, f7=(insn>>25)&0x7f;
+     uint32_t a=x[rs1], b=x[rs2];
+     uint32_t seq=pc+ilen, next=seq, rfi_next=seq, wv=0; int wen=0, trap=0, mask_rdd=0;
+     uint32_t trap_cause=0, trap_tval=0;
+     uint32_t mwe=0, mmask=0, maddr=0, mdata=0, cwe=0, ccmd=0, caddr=0, cdata=0;
+ 
++    /* TDU execute trigger: a matching PC raises a breakpoint exception before the
++     * instruction executes (mepc=pc, mcause=3, mtval=pc); the instruction is
++     * re-executed if the handler disables the trigger and mret's. */
++    if(fetch_fault){
++        trap=1; trap_cause=1; trap_tval=fetch_tval;
++    } else if(full && tdu_exec_hit(s, pc)){
++        trap=1; trap_cause=3; trap_tval=pc;
++    } else
+         switch(opcode){
+         case 0x37: wv=insn&0xfffff000; wen=1; break;                       /* LUI  */
+         case 0x17: wv=pc+(insn&0xfffff000); wen=1; break;                  /* AUIPC*/
+@@ -332,6 +451,9 @@ void rv32_step(rv32_iss_t *s, rv32_retire_t *r){
+                     switch(f3){case 0:case 4:break;case 1:case 5:mis=(ad&1u)!=0;break;
+                       case 2:mis=(ad&3u)!=0;break;default:ill=1;break;}
+                     if(ill){ trap=1; trap_cause=2; trap_tval=insn; }
++                    else if(full && !mis && tdu_data_hit(s, ad, 1)){ trap=1; trap_cause=3; trap_tval=ad; }
++                    else if(full && !mis && s->dmem_err_lo < s->dmem_err_hi
++                            && ad >= s->dmem_err_lo && ad < s->dmem_err_hi){ trap=1; trap_cause=5; trap_tval=ad; }
+                     else if(mis && full){ trap=1; trap_cause=4; trap_tval=ad; }
+                     else { wen=1;
+                       switch(f3){case 0:wv=(int32_t)(int8_t)LD(ad,1);break;case 1:wv=(int32_t)(int16_t)LD(ad,2);break;
+@@ -339,6 +461,9 @@ void rv32_step(rv32_iss_t *s, rv32_retire_t *r){
+         case 0x23:{ int32_t imm=(sext(insn>>25,7)<<5)|((insn>>7)&0x1f); uint32_t ad=a+imm; int ill=0, mis=0;
+                     switch(f3){case 0:break;case 1:mis=(ad&1u)!=0;break;case 2:mis=(ad&3u)!=0;break;default:ill=1;break;}
+                     if(ill){ trap=1; trap_cause=2; trap_tval=insn; }
++                    else if(full && !mis && tdu_data_hit(s, ad, 0)){ trap=1; trap_cause=3; trap_tval=ad; }
++                    else if(full && !mis && s->dmem_err_lo < s->dmem_err_hi
++                            && ad >= s->dmem_err_lo && ad < s->dmem_err_hi){ trap=1; trap_cause=7; trap_tval=ad; }
+                     else if(mis && full){ trap=1; trap_cause=6; trap_tval=ad; }
+                     else { switch(f3){case 0:ST(ad,1,b);break;case 1:ST(ad,2,b);break;case 2:ST(ad,4,b);break;}
+                       mwe=1; mmask=(1u<<(1u<<f3))-1; maddr=ad; mdata=b&(f3==2?0xffffffffu:(1u<<(8u<<f3))-1); } } break; /* STORE */
+diff --git a/scr1/sim/rvfi_coverif/rv32_iss.h b/scr1/sim/rvfi_coverif/rv32_iss.h
+index e910723..1dc6af0 100644
+--- a/scr1/sim/rvfi_coverif/rv32_iss.h
++++ b/scr1/sim/rvfi_coverif/rv32_iss.h
+@@ -59,6 +59,19 @@ typedef struct {
+     uint32_t   ipic_ipr, ipic_ier, ipic_imr, ipic_iinvr, ipic_idxr;
+     uint32_t   ipic_isvr;
+     uint32_t   ipic_cisv;
++    /* TDU (SCR1_TDU_EN): 4 mcontrol triggers + icount. M-mode permits dmode=0
++     * triggers with action=0 to raise a breakpoint exception (mcause=3). */
++    uint32_t   tdu_tselect;
++    uint32_t   tdu_tdata2[4];
++    uint32_t   tdu_mc_dmode[4], tdu_mc_m[4], tdu_mc_exec[4];
++    uint32_t   tdu_mc_load[4], tdu_mc_store[4], tdu_mc_action[4], tdu_mc_hit[4];
++    uint32_t   tdu_ic_dmode, tdu_ic_m, tdu_ic_action, tdu_ic_hit;
++    uint32_t   tdu_ic_count;
++    /* Optional AHB error injection ranges, half-open [lo,hi); lo>=hi = disabled.
++     * imem errors raise instruction access fault (cause 1); dmem errors raise load/store
++     * access fault (cause 5/7), mirroring the TB model plusargs IMEM_ERR_LO/HI, DMEM_ERR_LO/HI. */
++    uint32_t   imem_err_lo, imem_err_hi;
++    uint32_t   dmem_err_lo, dmem_err_hi;
+ } rv32_iss_t;
+ 
+ typedef struct {
+@@ -78,6 +91,9 @@ typedef struct {
+ void rv32_reset(rv32_iss_t *s, const rv32_env_t *env, uint32_t reset_pc);
+ /* Enable (1) or disable (0) the SCR1 CSR/trap model. Disabled after rv32_reset. */
+ void rv32_set_full_traps(rv32_iss_t *s, int enable);
++/* Configure AHB error injection ranges (half-open [lo,hi); pass lo=hi=0 to disable). */
++void rv32_set_mem_err(rv32_iss_t *s, uint32_t imem_lo, uint32_t imem_hi,
++                      uint32_t dmem_lo, uint32_t dmem_hi);
+ /* Set the directly modelled pending interrupt bits (MSIP=1<<3, MTIP=1<<7; other bits
+  * ignored). MEIP (1<<11) is derived from the IPIC model and set via rv32_set_irq_lines. */
+ void rv32_set_irq(rv32_iss_t *s, uint32_t pending);
+diff --git a/scr1/sim/tests/bpu/bpu_dmem_err.S b/scr1/sim/tests/bpu/bpu_dmem_err.S
+new file mode 100644
+index 0000000..13b4c43
+--- /dev/null
++++ b/scr1/sim/tests/bpu/bpu_dmem_err.S
+@@ -0,0 +1,91 @@
++// bpu_dmem_err.S - data access AHB ERROR injection (Q10 coverage closure).
++//
++// Run with the TB/ISS error range +DMEM_ERR_LO=9000 +DMEM_ERR_HI=9004
++// (env DMEM_ERR_LO=9000 DMEM_ERR_HI=9004 for run_l2.sh; default off otherwise).
++// Exercises the DMEM error path of scr1_pipe_lsu / scr1_pipe_exu:
++//   Phase 1: lw from 0x9000 -> load access fault (mcause=5), mepc=site,
++//            mtval=0x9000; the destination s5 must keep its old value.
++//   Phase 2: sw to 0x9000 -> store access fault (mcause=7), mepc=site,
++//            mtval=0x9000; the write must be suppressed (verified by the L2 final
++//            memory compare; ISS and DUT leave 0x9000 unchanged).
++//   Phase 3: lb from 0x9002 -> load access fault (mcause=5), mtval=0x9002
++//            (sub-word address passes through the AHB bridge unchanged).
++// The generic handler checks mcause/mepc/mtval against s3/s1/s2, counts traps
++// in s7 and mret's to s4. a0=0 on success.
++#include "riscv_macros.h"
++
++    .text
++    .option norvc
++    .globl main
++
++main:
++    la   t0, trap_handler
++    csrw mtvec, t0
++    li   s0, 0x9000                  // error address
++    li   s7, 0                       // trap count
++    li   s6, 0xA5A5A5A5
++
++    // Phase 1: word load from the error address.
++    li   s5, 0x55
++    li   s3, 5                       // expected mcause = load access fault
++    la   s1, load_site               // expected mepc
++    li   s2, 0x9000                  // expected mtval
++    la   s4, recovery1
++    .balign 4
++load_site:
++    lw   s5, 0(s0)
++recovery1:
++    li   t0, 1
++    bne  s7, t0, main_fail
++    li   t0, 0x55
++    bne  s5, t0, main_fail           // destination must not be written on fault
++
++    // Phase 2: word store to the error address.
++    li   s3, 7                       // expected mcause = store access fault
++    la   s1, store_site
++    li   s2, 0x9000
++    la   s4, recovery2
++    .balign 4
++store_site:
++    sw   s6, 0(s0)
++recovery2:
++    li   t0, 2
++    bne  s7, t0, main_fail
++
++    // Phase 3: byte load at offset 2 inside the error word.
++    li   s3, 5
++    la   s1, bload_site
++    li   s2, 0x9002
++    la   s4, recovery3
++    .balign 4
++bload_site:
++    lb   s5, 2(s0)
++recovery3:
++    li   t0, 3
++    bne  s7, t0, main_fail
++    li   t0, 0x55
++    bne  s5, t0, main_fail
++
++    li   a0, 0
++    j    SIM_EXIT
++
++main_fail:
++    li   a0, 1
++    j    SIM_EXIT
++
++    // Generic handler: expects s3=mcause, s1=mepc, s2=mtval, resumes at s4.
++    .balign 64
++trap_handler:
++    csrr t0, mcause
++    bne  t0, s3, trap_bad
++    csrr t0, mepc
++    bne  t0, s1, trap_bad
++    csrr t0, mtval
++    bne  t0, s2, trap_bad
++    addi s7, s7, 1
++    csrw mepc, s4
++    mret
++
++trap_bad:
++    li   a0, 7
++    j    SIM_EXIT
+diff --git a/scr1/sim/tests/bpu/bpu_illegal_csr.S b/scr1/sim/tests/bpu/bpu_illegal_csr.S
+new file mode 100644
+index 0000000..f61cf0b
+--- /dev/null
++++ b/scr1/sim/tests/bpu/bpu_illegal_csr.S
+@@ -0,0 +1,101 @@
++// bpu_illegal_csr.S - directed illegal-CSR exception profile (Q10 coverage closure).
++//
++// Exercises the CSR-access exception path of scr1_pipe_csr/scr1_pipe_exu that the
++// illegal-opcode tests never reach (csr2exu_rw_exc_i):
++//   1. csrr t0, 0xFFF            - read of an unimplemented CSR (csr_r_exc)
++//   2. csrw 0xFFF, t0            - write of an unimplemented CSR (csr_w_exc)
++//   3. csrw mvendorid, t0        - write of a read-only CSR (0xF11, csr_w_exc)
++//   4. csrrc t0, 0xFFF, zero     - read of an unimplemented CSR via CSRRC
++//   5. csrrw s2, 0xFFF, t0       - CSRRW with rd in x16..x31 (rd_addr[4]=1)
++//   6. csrrs t0, 0xFFF, s2       - CSRRS with rs1 in x16..x31 (rs1_addr[4]=1)
++// Each must trap with mcause=2 (illegal instruction) and mepc = faulting PC;
++// SCR1_MTVAL_ILLEGAL_INSTR_EN is set, so mtval must carry the faulting CSR
++// instruction word. A local trap handler checks mcause/mepc/mtval, advances mepc
++// by 4 and returns with mret; the program then continues to the next phase and
++// finally exits with a0=0.
++#include "riscv_macros.h"
++
++    .text
++    .option norvc
++    .globl main
++
++main:
++    la   t0, trap_handler
++    csrw mtvec, t0
++    li   s2, 0                       // number of handled traps
++
++    // Phase 1: csrr t0, 0xFFF  (csrrs t0, 0xFFF, x0)
++    la   s1, site1
++    li   s0, 0xFFF022F3
++site1:
++    .word 0xFFF022F3
++    li   t0, 1
++    bne  s2, t0, main_fail
++
++    // Phase 2: csrw 0xFFF, t0  (csrrw x0, 0xFFF, t0)
++    la   s1, site2
++    li   s0, 0xFFF29073
++site2:
++    .word 0xFFF29073
++    li   t0, 2
++    bne  s2, t0, main_fail
++
++    // Phase 3: csrw mvendorid, t0  (csrrw x0, 0xF11, t0; read-only CSR write)
++    la   s1, site3
++    li   s0, 0xF1129073
++site3:
++    .word 0xF1129073
++    li   t0, 3
++    bne  s2, t0, main_fail
++
++    // Phase 4: csrrc t0, 0xFFF, zero  (csrrc t0, 0xFFF, x0)
++    la   s1, site4
++    li   s0, 0xFFF032F3
++site4:
++    .word 0xFFF032F3
++    li   t0, 4
++    bne  s2, t0, main_fail
++
++    // Phase 5: csrrw s2, 0xFFF, t0  (rd=18 -> rd_addr[4]=1; trapping write does
++    // not update s2, so the trap counter survives)
++    la   s1, site5
++    li   s0, 0xFFF29973
++site5:
++    .word 0xFFF29973
++    li   t0, 5
++    bne  s2, t0, main_fail
++
++    // Phase 6: csrrs t0, 0xFFF, s2  (rs1=18 -> rs1_addr[4]=1 on the set/write path)
++    la   s1, site6
++    li   s0, 0xFFF922F3
++site6:
++    .word 0xFFF922F3
++    li   t0, 6
++    bne  s2, t0, main_fail
++
++    li   a0, 0
++    j    SIM_EXIT
++
++main_fail:
++    li   a0, 1
++    j    SIM_EXIT
++
++    // Local trap handler: checks mcause=2, mepc/expected(s1), mtval/expected(s0),
++    // advances mepc past the 4-byte faulting instruction and returns via mret.
++    .balign 64
++trap_handler:
++    csrr t0, mcause
++    li   t1, 2                       // SCR1_EXC_CODE_ILLEGAL_INSTR
++    bne  t0, t1, trap_bad
++    csrr t0, mepc
++    bne  t0, s1, trap_bad
++    csrr t0, mtval
++    bne  t0, s0, trap_bad
++    addi s2, s2, 1
++    addi t0, s1, 4
++    csrw mepc, t0
++    mret
++
++trap_bad:
++    li   a0, 7
++    j    SIM_EXIT
+diff --git a/scr1/sim/tests/bpu/bpu_imem_err.S b/scr1/sim/tests/bpu/bpu_imem_err.S
+new file mode 100644
+index 0000000..6f0966f
+--- /dev/null
++++ b/scr1/sim/tests/bpu/bpu_imem_err.S
+@@ -0,0 +1,94 @@
++// bpu_imem_err.S - instruction fetch AHB ERROR injection (Q10 coverage closure).
++//
++// Run with the TB/ISS error range +IMEM_ERR_LO=9000 +IMEM_ERR_HI=9004
++// (env IMEM_ERR_LO=9000 IMEM_ERR_HI=9004 for run_l2.sh; default off otherwise).
++// Exercises the IMEM error paths of scr1_pipe_ifu / scr1_pipe_exu:
++//   Phase 1: direct fetch from the error word 0x9000 -> instruction access fault
++//            (mcause=1), mepc=mtval=0x9000, fault record length 4 (no decode from
++//            an error response). Handler redirects mepc to recovery1.
++//   Phase 2: RVI instruction at 0x8FFE whose high half is the error word 0x9000
++//            (RVC C.NOP at 0x8FFC, then RVI addi a3,0,0x123 at 0x8FFE). The fault
++//            is reported on the RVI with mcause=1, mepc=0x8FFE, mtval=0x9000
++//            (inc_pc = pc+2, instr_fault_rvi_hi) and length 2; the instruction
++//            must not execute (a3 stays 0). Handler redirects mepc to recovery2.
++// The generic trap handler checks mcause/mepc/mtval against s3/s1/s2, counts
++// traps in s7 and mret's to s4. a0=0 on success.
++#include "riscv_macros.h"
++
++    .text
++    .option norvc
++    .globl main
++
++main:
++    la   t0, trap_handler
++    csrw mtvec, t0
++    li   s7, 0                       // trap count
++    li   s8, 0                       // phase-1 marker
++    li   s9, 0                       // phase-2 marker
++    li   a3, 0                       // must stay 0 (phase-2 instruction never runs)
++
++    // Phase 1: jump directly into the error address.
++    li   s3, 1                       // expected mcause = instruction access fault
++    li   s1, 0x9000                  // expected mepc
++    li   s2, 0x9000                  // expected mtval (pc)
++    la   s4, recovery1               // resume address for mret
++    li   t0, 0x9000
++    jalr zero, 0(t0)
++    // not reached
++    li   a0, 2
++    j    SIM_EXIT
++
++recovery1:
++    addi s8, s8, 1
++    li   t0, 1
++    bne  s7, t0, main_fail
++    li   t0, 1
++    bne  s8, t0, main_fail
++
++    // Phase 2: place C.NOP + low half of RVI at 0x8FFC/0x8FFE; high half is at 0x9000.
++    // RVI = addi x13, x0, 0x123 = 0x12300693 -> low half 0x0693, high half 0x1230.
++    li   t0, 0x8FFC
++    li   t1, 0x06930001              // {0x0693, C.NOP 0x0001}
++    sw   t1, 0(t0)
++
++    li   s3, 1                       // expected mcause = instruction access fault
++    li   s1, 0x8FFE                  // expected mepc = RVI low-half address
++    li   s2, 0x9000                  // expected mtval = inc_pc (high half address)
++    la   s4, recovery2
++    li   t0, 0x8FFC
++    jalr zero, 0(t0)
++    // not reached
++    li   a0, 3
++    j    SIM_EXIT
++
++recovery2:
++    addi s9, s9, 1
++    li   t0, 2
++    bne  s7, t0, main_fail
++    li   t0, 1
++    bne  s9, t0, main_fail
++    bne  a3, zero, main_fail         // faulting RVI must not have executed
++
++    li   a0, 0
++    j    SIM_EXIT
++
++main_fail:
++    li   a0, 1
++    j    SIM_EXIT
++
++    // Generic handler: expects s3=mcause, s1=mepc, s2=mtval, resumes at s4.
++    .balign 64
++trap_handler:
++    csrr t0, mcause
++    bne  t0, s3, trap_bad
++    csrr t0, mepc
++    bne  t0, s1, trap_bad
++    csrr t0, mtval
++    bne  t0, s2, trap_bad
++    addi s7, s7, 1
++    csrw mepc, s4
++    mret
++
++trap_bad:
++    li   a0, 7
++    j    SIM_EXIT
+diff --git a/scr1/sim/tests/bpu/bpu_tdu_dtrigger.S b/scr1/sim/tests/bpu/bpu_tdu_dtrigger.S
+new file mode 100644
+index 0000000..325d2eb
+--- /dev/null
++++ b/scr1/sim/tests/bpu/bpu_tdu_dtrigger.S
+@@ -0,0 +1,115 @@
++// bpu_tdu_dtrigger.S - directed TDU data load/store trigger (Q10 coverage closure).
++//
++// Arms TDU trigger 0 as a watchpoint on an aligned .data word (mcontrol: type=2,
++// dmode=0, action=0, M=1) and checks both trigger directions:
++//   Phase 1: load-only trigger (mcontrol=0x20000045): `lw` at the watched address
++//            raises mcause=3 with mtval=address; handler disables the trigger and
++//            mret's; the load then re-executes and returns the expected data.
++//   Phase 2: store-only trigger (mcontrol=0x20000046): `sw` to the watched address
++//            raises mcause=3 with mtval=address and must NOT update memory before
++//            the trap (handler checks the old value, disarms, mret's); the store
++//            then re-executes and the new value is visible.
++// The handler checks mcause/mepc/mtval and the TDU hit bit, disables trigger 0
++// and returns via mret; the program checks the load/store effects and exits 0.
++#include "riscv_macros.h"
++
++    .data
++    .balign 4
++watched:
++    .word 0x11223344
++
++    .text
++    .option norvc
++    .globl main
++
++main:
++    la   t0, trap_handler
++    csrw mtvec, t0
++    li   s0, 0                       // trap count
++    la   s1, data_site1              // expected mepc (phase 1 load)
++    la   s2, watched                 // expected mtval (watched address)
++    la   s4, watched                 // data pointer
++
++    // Arm trigger 0 as load-only watchpoint at `watched`.
++    li   t0, 0
++    csrw 0x7a0, t0
++    mv   t1, s2
++    csrw 0x7a2, t1
++    li   t2, 0x20000041              // type=2, M=1, load=1, action=0
++    csrw 0x7a1, t2
++
++    // Phase 1: load from watched must trap once, then succeed on retry.
++    .balign 4
++data_site1:
++    lw   s5, 0(s4)
++    li   t0, 0x11223344
++    bne  s5, t0, main_fail
++    li   t0, 1
++    bne  s0, t0, main_fail
++
++    // Re-arm as store-only watchpoint at `watched`.
++    li   s7, 2
++    li   t0, 0
++    csrw 0x7a0, t0
++    mv   t1, s2
++    csrw 0x7a2, t1
++    li   t2, 0x20000042              // type=2, M=1, store=1, action=0
++    csrw 0x7a1, t2
++
++    // Phase 2: store must trap once (without modifying memory), retry writes.
++    li   s6, 0xA5A5A5A5
++    la   s1, data_site2
++    .balign 4
++data_site2:
++    sw   s6, 0(s4)
++    lw   t0, 0(s4)
++    bne  t0, s6, main_fail
++    li   t0, 2
++    bne  s0, t0, main_fail
++
++    // Trigger disabled after phase 2.
++    csrr t1, 0x7a1                   // type field (2) remains, m/exec/load/store clear
++    li   t2, 0x20000000
++    bne  t1, t2, main_fail
++
++    li   a0, 0
++    j    SIM_EXIT
++
++main_fail:
++    li   a0, 1
++    j    SIM_EXIT
++
++    // Trap handler: checks breakpoint cause, mepc, mtval and hit bit; verifies
++    // that the phase-2 store did not reach memory before the trap; disarms and
++    // mret's to re-execute the trapping instruction.
++    .balign 64
++trap_handler:
++    csrr t0, mcause
++    li   t1, 3
++    bne  t0, t1, trap_bad
++    csrr t0, mepc
++    bne  t0, s1, trap_bad
++    csrr t0, mtval
++    bne  t0, s2, trap_bad
++    csrr t0, 0x7a1
++    li   t1, 0x00100000
++    and  t0, t0, t1
++    bne  t0, t1, trap_bad
++    // Phase 2 only: before the retried store executes, watched must still
++    // hold 0x11223344 (the store-triggered instruction did not write memory).
++    // Skipped in phase 1 because the load-only trigger would match this load.
++    li   t1, 2
++    bne  s7, t1, 1f
++    lw   t0, 0(s4)
++    li   t1, 0x11223344
++    bne  t0, t1, trap_bad
++1:
++    addi s0, s0, 1
++    li   t0, 0
++    csrw 0x7a0, t0
++    csrw 0x7a1, t0
++    mret
++
++trap_bad:
++    li   a0, 7
++    j    SIM_EXIT
+diff --git a/scr1/sim/tests/bpu/bpu_tdu_trigger.S b/scr1/sim/tests/bpu/bpu_tdu_trigger.S
+new file mode 100644
+index 0000000..bc78247
+--- /dev/null
++++ b/scr1/sim/tests/bpu/bpu_tdu_trigger.S
+@@ -0,0 +1,93 @@
++// bpu_tdu_trigger.S - directed TDU instruction-address trigger (Q10 coverage closure).
++//
++// SCR1 has the Trigger Debug Unit enabled (4 mcontrol triggers + icount).  A
++// trigger can be armed from M-mode with mcontrol.M=1 and dmode=0; with action=0
++// the match raises a breakpoint exception (mcause=3) instead of entering debug
++// mode, so it is reachable from a bare-metal test without a JTAG/DM debugger.
++//
++// This test programs trigger 0 (tselect=0) to match the PC of `trigger_target`
++// with execute=1, M=1, action=0 (mcontrol=0x20000044), verifies the CSRs read
++// back (tdata1/tdata2 and tinfo bit2=1 for an mcontrol trigger), jumps into the
++// target and checks that the trap handler sees mcause=3, mepc=mtval=target PC
++// and that mcontrol.hit (bit20) is set.  The handler then disables the trigger
++// and mret's; the target instruction must execute exactly once afterwards and
++// the trigger must not fire again.  mret continuing is checked by the marker
++// and by reaching SIM_EXIT with a0=0.
++#include "riscv_macros.h"
++
++    .text
++    .option norvc
++    .globl main
++
++main:
++    la   t0, trap_handler
++    csrw mtvec, t0
++    li   s0, 0                       // trap count
++    la   s1, trigger_target          // expected mepc
++    mv   s2, s1                      // expected mtval
++    li   s3, 0                       // target-body marker
++
++    // tselect = 0
++    li   t0, 0
++    csrw 0x7a0, t0
++    // tdata2 = target PC
++    la   t1, trigger_target
++    csrw 0x7a2, t1
++    // tdata1/mcontrol: type=2 (31:28), dmode=0(27), action=0(17:12),
++    // chain=0(11), match=0(10:7), M=1(6), execute=1(2) -> 0x20000044
++    li   t2, 0x20000044
++    csrw 0x7a1, t2
++
++    // CSR readback / info checks before the trigger fires.
++    csrr t3, 0x7a1
++    bne  t3, t2, main_fail
++    csrr t3, 0x7a2
++    bne  t3, t1, main_fail
++    csrr t3, 0x7a4                   // tinfo: mcontrol type support at bit 2
++    li   t4, 4
++    bne  t3, t4, main_fail
++
++    // Trigger target: must execute only on the post-mret retry.
++    .balign 4
++trigger_target:
++    addi s3, s3, 1
++
++    // One trap taken; target executed once; trigger now disabled.
++    li   t0, 1
++    bne  s0, t0, main_fail
++    bne  s3, t0, main_fail
++    csrr t1, 0x7a1                   // type field (2) remains, m/exec/load/store clear
++    li   t2, 0x20000000
++    bne  t1, t2, main_fail
++
++    li   a0, 0
++    j    SIM_EXIT
++
++main_fail:
++    li   a0, 1
++    j    SIM_EXIT
++
++    // Trap handler: verifies breakpoint cause/EPC/tval and the TDU hit bit,
++    // disables the trigger, and mret's back to the trapping instruction.
++    .balign 64
++trap_handler:
++    csrr t0, mcause
++    li   t1, 3                       // SCR1_EXC_CODE_BREAKPOINT
++    bne  t0, t1, trap_bad
++    csrr t0, mepc
++    bne  t0, s1, trap_bad
++    csrr t0, mtval
++    bne  t0, s2, trap_bad
++    csrr t0, 0x7a1                   // tdata1: hit(20) must be set
++    li   t1, 0x00100000
++    and  t0, t0, t1
++    bne  t0, t1, trap_bad
++    addi s0, s0, 1
++    li   t0, 0
++    csrw 0x7a0, t0
++    csrw 0x7a1, t0                   // disarm trigger 0
++    mret
++
++trap_bad:
++    li   a0, 7
++    j    SIM_EXIT
+diff --git a/scr1/sim/tests/bpu/bpu_wfi_halt.S b/scr1/sim/tests/bpu/bpu_wfi_halt.S
+new file mode 100644
+index 0000000..3d538b2
+--- /dev/null
++++ b/scr1/sim/tests/bpu/bpu_wfi_halt.S
+@@ -0,0 +1,74 @@
++// bpu_wfi_halt.S - WFI halt and interrupt wake-up in M-mode with MIE=0.
++//
++// bpu_irq_wfi covers WFI when an interrupt is already pending and locally
++// enabled (WFI completes without halting).  This test covers the complementary
++// path in scr1_pipe_exu.sv: WFI enters the halted state when no locally enabled
++// interrupt is pending, then wakes on a timer interrupt that arrives while
++// halted.  MIE stays 0, so the interrupt is not taken: execution resumes at the
++// instruction after WFI (mepc is not used) and the handler is never entered.
++//
++// The test resets mtime to 0 and programs mtimecmp=8 with the timer running
++// (divider 99 from crt.S) while MIE=0, sets mie.MTIE=1, executes WFI (halts),
++// the timer counter reaches 8, MTIP becomes pending and wakes the hart.  The
++// next instruction marks s8=1.  The test then disarms the timer (mtimecmp=-1)
++// and clears mie.MTIE; mip.MTIP must read 0 afterwards.  No mtime/mip value is
++// read while the IRQ is pending, so the timing-free ISS stays in lock-step.
++//
++// Self-check: s8 == 1 (post-WFI instruction executed), s9 == 1 (post-WFI path),
++// mip after disarm == 0, a0 == 0.
++#include "riscv_macros.h"
++
++    .text
++    .option norvc
++    .globl main
++
++main:
++    li   s8, 0
++    li   s9, 0
++
++    // Timer is already enabled by crt.S (EN=1, DIV=99, mtimecmp=-1).
++    // Reset mtime to 0, then program mtimecmp=8 (hi first? low write while hi=0).
++    li   t0, 0x0049000C
++    sw   zero, 0(t0)                 // MTIMEHI = 0
++    li   t0, 0x00490008
++    sw   zero, 0(t0)                 // MTIMELO = 0
++
++    li   t0, 0x00490010
++    li   t1, 8
++    sw   t1, 0(t0)                   // MTIMECMPLO = 8
++    li   t0, 0x00490014
++    sw   zero, 0(t0)                 // MTIMECMPHI = 0 -> compare not yet true
++
++    // Locally enable the timer interrupt (mie.MTIE), keep global MIE=0.
++    li   t0, 0x80
++    csrs mie, t0
++
++    // Must halt here until mtime reaches mtimecmp; then wake without trapping.
++    wfi
++    addi s8, s8, 1                   // executed after wake-up
++    addi s9, s9, 1
++
++    // Disarm timer: writing mtimecmp re-evaluates and clears timer_irq.
++    li   t0, 0x00490010
++    li   t1, -1
++    sw   t1, 0(t0)
++    li   t0, 0x00490014
++    sw   t1, 0(t0)
++    li   t0, 0x80
++    csrc mie, t0
++
++    // mip.MTIP must now be clear in both DUT and ISS.
++    csrr t0, mip
++    andi t0, t0, 0x80
++    bne  t0, zero, main_fail
++
++    li   t0, 1
++    bne  s8, t0, main_fail
++    bne  s9, t0, main_fail
++
++    li   a0, 0
++    j    SIM_EXIT
++
++main_fail:
++    li   a0, 1
++    j    SIM_EXIT
+diff --git a/scr1/tb/uvm/bp/bp_core_assertions.sv b/scr1/tb/uvm/bp/bp_core_assertions.sv
+index 886c8e5..eb55d20 100644
+--- a/scr1/tb/uvm/bp/bp_core_assertions.sv
++++ b/scr1/tb/uvm/bp/bp_core_assertions.sv
+@@ -657,6 +657,7 @@ module bp_core_assertions (
+         @(posedge clk) disable iff (!pred.rst_n)
+         (pred.imem_req && !pred.imem_ack && !pred.pc_new_req_i2 && !pred.stop_fetch) |=>
+             (pred.pc_new_req_i2 || pred.stop_fetch ||
++             pred.imem_err_stop || $past(pred.imem_err_stop) ||
+              (pred.imem_req && (pred.imem_addr == $past(pred.imem_addr))));
+     endproperty
+     ap_bpu_a_028_hold: assert property (p_bpu_a_028_req_held)
+diff --git a/scr1/tb/uvm/bp/pred_if.sv b/scr1/tb/uvm/bp/pred_if.sv
+index 9593d40..862053b 100644
+--- a/scr1/tb/uvm/bp/pred_if.sv
++++ b/scr1/tb/uvm/bp/pred_if.sv
+@@ -82,6 +82,7 @@ interface pred_if (input logic clk);
+     logic        imem_resp_received, imem_resp_vd;
+     logic        new_pc_unaligned, new_pc_unaligned_next;
+     logic        stop_fetch;
++    logic        imem_err_stop;    // IMEM error response stopping fetch (ifu_stop_req error term)
+ 
+     // IFU steer-class internals
+     logic        btb_dir_ok, btb_rvclo_fetch;
+diff --git a/scr1/tb/uvm/core/bpu_uvm_pkg.sv b/scr1/tb/uvm/core/bpu_uvm_pkg.sv
+index b96b175..bb0e47a 100644
+--- a/scr1/tb/uvm/core/bpu_uvm_pkg.sv
++++ b/scr1/tb/uvm/core/bpu_uvm_pkg.sv
+@@ -148,6 +148,7 @@ package bpu_uvm_pkg;
+         bit          active;
+         bit          trap_seen;
+         bit          allow_dut_trap; // +SB_ALLOW_DUT_TRAP: negative tests whose trap the ISS does not model
++        bit          full_traps;     // +SB_FULL_TRAPS: compare the whole stream incl. handlers/mret
+         virtual rip_if vif;
+ 
+         function new(string name, uvm_component parent); super.new(name, parent); endfunction
+@@ -156,6 +157,7 @@ package bpu_uvm_pkg;
+             if (!uvm_config_db #(virtual rip_if)::get(this, "", "rip_vif", vif))
+                 `uvm_fatal("SB", "no rip_vif in config_db")
+             allow_dut_trap = $test$plusargs("SB_ALLOW_DUT_TRAP");
++            full_traps     = $test$plusargs("SB_FULL_TRAPS");
+         endfunction
+ 
+         // the comparison window is defined by the core's reset: every boot restarts both
+@@ -176,11 +178,15 @@ package bpu_uvm_pkg;
+             int unsigned v_pc, v_next, v_wdata;
+             int          v_rd, v_trap;
+             if (!active || done) return;
+-            // After the reference trapping record the ISS ends (plan §3.5: the
+-            // comparison window ends at the first reference trap). The DUT continues
+-            // through the trap handler: check the tail explicitly, do not feed it to
+-            // the ISS. The handler's own cause/EPC check is the trap test's TB a0 gate.
+-            if (trap_seen) begin
++            // +SB_FULL_TRAPS: the ISS runs the full trap/handler/mret stream (the DPI
++            // model is in full-trap mode with the same TDU/error model as L2), so every
++            // DUT record including handlers and mret is compared field-by-field.
++            // Default (envelope) mode: after the reference trapping record the ISS ends
++            // (plan §3.5: the comparison window ends at the first reference trap). The
++            // DUT continues through the trap handler: check the tail explicitly, do not
++            // feed it to the ISS. The handler's own cause/EPC check is the trap test's
++            // TB a0 gate.
++            if (!full_traps && trap_seen) begin
+                 n_tail++;
+                 if (n_tail == 1 && t.pc !== 32'h0000_01C0) begin
+                     n_err++;
+@@ -228,14 +234,14 @@ package bpu_uvm_pkg;
+                     `uvm_error("L2", $sformatf("mismatch #%0d: dut %s | iss %s",
+                                                n, t.convert2string(), m.convert2string()))
+             end
+-            if (m.trap) trap_seen = 1'b1;
++            if (!full_traps && m.trap) trap_seen = 1'b1;
+             // Negative-test mode (+SB_ALLOW_DUT_TRAP): the DUT takes a synchronous
+             // trap the simplified ISS does not model (misaligned load/store). The
+             // trapping instruction's architectural fields are still compared above;
+             // the trap tail is then checked by the same path as an ISS trap: the next
+             // retired PC must be the exception vector 0x1C0, no tail record may trap
+             // again, and the handler (which verifies mcause/mtval) must exit with a0=0.
+-            if (allow_dut_trap && t.trap === 1'b1 && m.trap !== 1'b1) trap_seen = 1'b1;
++            if (!full_traps && allow_dut_trap && t.trap === 1'b1 && m.trap !== 1'b1) trap_seen = 1'b1;
+             if (t.pc == SIM_EXIT) begin
+                 done = 1;
+                 if (vif.a0 !== 32'd0) begin
+diff --git a/scr1/tb/uvm/core/dpi_iss.c b/scr1/tb/uvm/core/dpi_iss.c
+index 5e0270e..f903b4f 100644
+--- a/scr1/tb/uvm/core/dpi_iss.c
++++ b/scr1/tb/uvm/core/dpi_iss.c
+@@ -97,10 +97,26 @@ static int tcsr(void *ctx, uint32_t csr, uint64_t order, uint32_t *v) {
+ }
+ static rv32_env_t env = { ld, st, tcsr, 0 };
+ 
++static void apply_mem_err_env(void) {
++    const char *e; uint32_t ilo=0, ihi=0, dlo=0, dhi=0;
++    if ((e = getenv("IMEM_ERR_LO")) != NULL) {
++        ilo = (uint32_t)strtoul(e, NULL, 16);
++        e = getenv("IMEM_ERR_HI");
++        ihi = (e != NULL) ? (uint32_t)strtoul(e, NULL, 16) : ilo + 4u;
++    }
++    if ((e = getenv("DMEM_ERR_LO")) != NULL) {
++        dlo = (uint32_t)strtoul(e, NULL, 16);
++        e = getenv("DMEM_ERR_HI");
++        dhi = (e != NULL) ? (uint32_t)strtoul(e, NULL, 16) : dlo + 4u;
++    }
++    rv32_set_mem_err(&iss, ilo, ihi, dlo, dhi);
++}
++
+ void iss_init(int reset_pc) {
+     memset(mem, 0, sizeof mem);
+     rv32_reset(&iss, &env, (uint32_t)reset_pc);
+     rv32_set_full_traps(&iss, 1);   /* full CSR/trap/IRQ model for lock-step */
++    apply_mem_err_env();
+     timer_reset();
+     last_pc = last_pc_next = last_rd_addr = last_rd_wdata = last_trap = 0;
+ }
+@@ -108,6 +124,7 @@ void iss_init(int reset_pc) {
+ void iss_reset(int reset_pc) {
+     rv32_reset(&iss, &env, (uint32_t)reset_pc);   // keeps the loaded memory
+     rv32_set_full_traps(&iss, 1);
++    apply_mem_err_env();
+     timer_reset();
+ }
+ 
+diff --git a/scr1/tb/uvm/core/scr1_memory_tb_ahb.sv b/scr1/tb/uvm/core/scr1_memory_tb_ahb.sv
+index ebc3038..84e8d3d 100644
+--- a/scr1/tb/uvm/core/scr1_memory_tb_ahb.sv
++++ b/scr1/tb/uvm/core/scr1_memory_tb_ahb.sv
+@@ -71,6 +71,33 @@ bit                                     mirage_rangeen;
+ bit [SCR1_AHB_WIDTH-1:0]                mirage_adrlo = '1;
+ bit [SCR1_AHB_WIDTH-1:0]                mirage_adrhi = '1;
+ 
++// Optional AHB ERROR injection (off by default; +IMEM_ERR_LO/HI, +DMEM_ERR_LO/HI).
++// Addresses in [LO,HI) return HRESP=ERROR instead of OKAY (read data is 'x and the
++// write is suppressed). Used by bpu_imem_err / bpu_dmem_err in L2/UVM lock-step;
++// with no plusargs the model behaves exactly as before.
++bit                                     imem_err_en;
++bit                                     dmem_err_en;
++logic [SCR1_AHB_WIDTH-1:0]              imem_err_lo, imem_err_hi;
++logic [SCR1_AHB_WIDTH-1:0]              dmem_err_lo, dmem_err_hi;
++initial begin
++    imem_err_en = 1'b0;
++    dmem_err_en = 1'b0;
++    imem_err_lo = '0; imem_err_hi = '0;
++    dmem_err_lo = '0; dmem_err_hi = '0;
++    if ($value$plusargs("IMEM_ERR_LO=%h", imem_err_lo)) begin
++        if (!$value$plusargs("IMEM_ERR_HI=%h", imem_err_hi))
++            imem_err_hi = imem_err_lo + 4;
++        imem_err_en = 1'b1;
++        $display("MEM_ERR: IMEM error range [%08h,%08h)", imem_err_lo, imem_err_hi);
++    end
++    if ($value$plusargs("DMEM_ERR_LO=%h", dmem_err_lo)) begin
++        if (!$value$plusargs("DMEM_ERR_HI=%h", dmem_err_hi))
++            dmem_err_hi = dmem_err_lo + 4;
++        dmem_err_en = 1'b1;
++        $display("MEM_ERR: DMEM error range [%08h,%08h)", dmem_err_lo, dmem_err_hi);
++    end
++end
++
+ `ifdef VERILATOR
+ logic [255:0]                           test_file;
+ `else // VERILATOR
+@@ -328,9 +355,14 @@ always_comb begin
+         SCR1_AHB_STATE_DATA : begin
+             if (imem_req_ack) begin
+                 imem_hready = 1'b1;
+-
+-                imem_hresp  = SCR1_HRESP_OKAY;
+-                imem_hrdata = imem_hrdata_l;
++                if (imem_err_en & (imem_ahb_addr >= imem_err_lo)
++                               & (imem_ahb_addr <  imem_err_hi)) begin
++                    imem_hresp  = SCR1_HRESP_ERROR;
++                    imem_hrdata = '0;   // don't-care data on ERROR: drive 0 (no X pollution)
++                end else begin
++                    imem_hresp  = SCR1_HRESP_OKAY;
++                    imem_hrdata = imem_hrdata_l;
++                end
+             end
+         end
+         default : begin
+@@ -540,9 +572,15 @@ always_comb begin
+         SCR1_AHB_STATE_DATA : begin
+             if (dmem_req_ack) begin
+                 dmem_hready = 1'b1;
+-                dmem_hresp  = SCR1_HRESP_OKAY;
+-                if (~dmem_ahb_wr) begin
+-                    dmem_hrdata = dmem_hrdata_l;
++                if (dmem_err_en & (dmem_ahb_addr >= dmem_err_lo)
++                               & (dmem_ahb_addr <  dmem_err_hi)) begin
++                    dmem_hresp  = SCR1_HRESP_ERROR;
++                    dmem_hrdata = '0;   // don't-care data on ERROR: drive 0 (no X pollution)
++                end else begin
++                    dmem_hresp  = SCR1_HRESP_OKAY;
++                    if (~dmem_ahb_wr) begin
++                        dmem_hrdata = dmem_hrdata_l;
++                    end
+                 end
+             end
+         end
+@@ -564,7 +602,9 @@ always @(negedge rst_n, posedge clk) begin
+ `endif // SCR1_IPIC_EN
+         if (test_file_init) $readmemh(test_file, memory);
+     end else begin
+-        if ((dmem_ahb_state == SCR1_AHB_STATE_DATA) & dmem_req_ack & dmem_ahb_wr) begin
++        if ((dmem_ahb_state == SCR1_AHB_STATE_DATA) & dmem_req_ack & dmem_ahb_wr
++            & ~(dmem_err_en & (dmem_ahb_addr >= dmem_err_lo)
++                          & (dmem_ahb_addr <  dmem_err_hi))) begin
+             case (dmem_ahb_addr)
+                 // Printing character in the simulation console
+                 SCR1_SIM_PRINT_ADDR : begin
+diff --git a/scr1/tb/uvm/core/tb_top.sv b/scr1/tb/uvm/core/tb_top.sv
+index 67ce2fb..0d1db70 100644
+--- a/scr1/tb/uvm/core/tb_top.sv
++++ b/scr1/tb/uvm/core/tb_top.sv
+@@ -959,6 +959,7 @@ assign pred_vif.imem_resp_vd            = `PIFU.imem_resp_vd;
+ assign pred_vif.new_pc_unaligned        = `PIFU.new_pc_unaligned_ff;
+ assign pred_vif.new_pc_unaligned_next   = `PIFU.new_pc_unaligned_next;
+ assign pred_vif.stop_fetch              = `PIFU.pipe2ifu_stop_fetch_i;
++assign pred_vif.imem_err_stop           = `PIFU.imem_resp_er_discard_pnd;
+ localparam int BP_SVA_QH = 2 * SCR1_IFU_QUEUE_SIZE_WORD;
+ for (genvar gi = 0; gi < 16; gi++) begin : g_qsteer_vec
+     if (gi < BP_SVA_QH) begin : g_on

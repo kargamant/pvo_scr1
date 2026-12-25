@@ -97,10 +97,26 @@ static int tcsr(void *ctx, uint32_t csr, uint64_t order, uint32_t *v) {
 }
 static rv32_env_t env = { ld, st, tcsr, 0 };
 
+static void apply_mem_err_env(void) {
+    const char *e; uint32_t ilo=0, ihi=0, dlo=0, dhi=0;
+    if ((e = getenv("IMEM_ERR_LO")) != NULL) {
+        ilo = (uint32_t)strtoul(e, NULL, 16);
+        e = getenv("IMEM_ERR_HI");
+        ihi = (e != NULL) ? (uint32_t)strtoul(e, NULL, 16) : ilo + 4u;
+    }
+    if ((e = getenv("DMEM_ERR_LO")) != NULL) {
+        dlo = (uint32_t)strtoul(e, NULL, 16);
+        e = getenv("DMEM_ERR_HI");
+        dhi = (e != NULL) ? (uint32_t)strtoul(e, NULL, 16) : dlo + 4u;
+    }
+    rv32_set_mem_err(&iss, ilo, ihi, dlo, dhi);
+}
+
 void iss_init(int reset_pc) {
     memset(mem, 0, sizeof mem);
     rv32_reset(&iss, &env, (uint32_t)reset_pc);
     rv32_set_full_traps(&iss, 1);   /* full CSR/trap/IRQ model for lock-step */
+    apply_mem_err_env();
     timer_reset();
     last_pc = last_pc_next = last_rd_addr = last_rd_wdata = last_trap = 0;
 }
@@ -108,6 +124,7 @@ void iss_init(int reset_pc) {
 void iss_reset(int reset_pc) {
     rv32_reset(&iss, &env, (uint32_t)reset_pc);   // keeps the loaded memory
     rv32_set_full_traps(&iss, 1);
+    apply_mem_err_env();
     timer_reset();
 }
 

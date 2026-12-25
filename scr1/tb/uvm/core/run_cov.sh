@@ -85,6 +85,17 @@ SPECIALS=(
   # C31F pending-IRQ mid/late reset (bpu_irq_reset_pending; plain run kept via PLAIN_ALSO).
   "bpu_irq_reset_pending_mid=bpu_irq_reset_pending:MID_RESET_AT_CYCLE=700,MID_RESET_LEN=4"
   "bpu_irq_reset_pending_late=bpu_irq_reset_pending:LATE_RESET_AT_END"
+  # COVLINE trap/error tests (multi-trap / TDU / AHB error): the default envelope
+  # scoreboard stops at the first reference trap, so these run with +SB_FULL_TRAPS
+  # (whole trap/handler/mret stream compared).  The two AHB-error tests also need
+  # the same error range in the TB (+IMEM_ERR_LO/HI or +DMEM_ERR_LO/HI plusargs)
+  # and in the DPI ISS (IMEM_ERR_LO/HI / DMEM_ERR_LO/HI environment variables; the
+  # run loop below exports them for xsim).  They are special-only: no plain run.
+  "bpu_tdu_trigger=bpu_tdu_trigger:SB_FULL_TRAPS"
+  "bpu_tdu_dtrigger=bpu_tdu_dtrigger:SB_FULL_TRAPS"
+  "bpu_illegal_csr=bpu_illegal_csr:SB_FULL_TRAPS"
+  "bpu_imem_err=bpu_imem_err:SB_FULL_TRAPS,IMEM_ERR_LO=9000,IMEM_ERR_HI=9004"
+  "bpu_dmem_err=bpu_dmem_err:SB_FULL_TRAPS,DMEM_ERR_LO=9000,DMEM_ERR_HI=9004"
 )
 # Tests whose hex is also run in the plain loop (the special entry is an ADDITIONAL
 # run, not a replacement).  Negative misaligned tests need +SB_ALLOW_DUT_TRAP and so
@@ -182,8 +193,18 @@ for e in $names; do
   [ -f "$hex" ] || hex="$PERF_TESTS_DIR/$test.hex"
   if [ ! -f "$hex" ]; then echo "run_cov: missing $TESTS_DIR/$test.hex (or in $PERF_TESTS_DIR)" >&2; fail=$((fail+1)); failed="$failed $label"; continue; fi
   rm -rf "$OUT/xsim.covdb"
+  # AHB error injection: +IMEM_ERR_LO/HI, +DMEM_ERR_LO/HI are passed to the TB as
+  # plusargs (via run.sh) and must also be visible in the environment of xsim for
+  # the DPI ISS (dpi_iss.c reads the same variables).  Only special entries that
+  # name them get the env; all other runs inherit none.
+  err_env=()
+  for a in $args; do
+    case "$a" in
+      IMEM_ERR_LO=*|IMEM_ERR_HI=*|DMEM_ERR_LO=*|DMEM_ERR_HI=*) err_env+=("$a") ;;
+    esac
+  done
   # shellcheck disable=SC2086
-  OUT=$OUT timeout 900 "$HERE/run.sh" run "$hex" PRELOAD $args BPU_COV_VERBOSE > "$WORK/logs/$label.log" 2>&1
+  OUT=$OUT timeout 900 env "${err_env[@]}" "$HERE/run.sh" run "$hex" PRELOAD $args BPU_COV_VERBOSE > "$WORK/logs/$label.log" 2>&1
   rc=$?
   if [ "$rc" != 0 ] || [ ! -d "$OUT/xsim.covdb" ]; then
     echo "COV RUN FAIL $label rc=$rc $( [ -d "$OUT/xsim.covdb" ] || echo '(no covdb)')"

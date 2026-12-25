@@ -71,6 +71,33 @@ bit                                     mirage_rangeen;
 bit [SCR1_AHB_WIDTH-1:0]                mirage_adrlo = '1;
 bit [SCR1_AHB_WIDTH-1:0]                mirage_adrhi = '1;
 
+// Optional AHB ERROR injection (off by default; +IMEM_ERR_LO/HI, +DMEM_ERR_LO/HI).
+// Addresses in [LO,HI) return HRESP=ERROR instead of OKAY (read data is 'x and the
+// write is suppressed). Used by bpu_imem_err / bpu_dmem_err in L2/UVM lock-step;
+// with no plusargs the model behaves exactly as before.
+bit                                     imem_err_en;
+bit                                     dmem_err_en;
+logic [SCR1_AHB_WIDTH-1:0]              imem_err_lo, imem_err_hi;
+logic [SCR1_AHB_WIDTH-1:0]              dmem_err_lo, dmem_err_hi;
+initial begin
+    imem_err_en = 1'b0;
+    dmem_err_en = 1'b0;
+    imem_err_lo = '0; imem_err_hi = '0;
+    dmem_err_lo = '0; dmem_err_hi = '0;
+    if ($value$plusargs("IMEM_ERR_LO=%h", imem_err_lo)) begin
+        if (!$value$plusargs("IMEM_ERR_HI=%h", imem_err_hi))
+            imem_err_hi = imem_err_lo + 4;
+        imem_err_en = 1'b1;
+        $display("MEM_ERR: IMEM error range [%08h,%08h)", imem_err_lo, imem_err_hi);
+    end
+    if ($value$plusargs("DMEM_ERR_LO=%h", dmem_err_lo)) begin
+        if (!$value$plusargs("DMEM_ERR_HI=%h", dmem_err_hi))
+            dmem_err_hi = dmem_err_lo + 4;
+        dmem_err_en = 1'b1;
+        $display("MEM_ERR: DMEM error range [%08h,%08h)", dmem_err_lo, dmem_err_hi);
+    end
+end
+
 `ifdef VERILATOR
 logic [255:0]                           test_file;
 `else // VERILATOR
@@ -328,9 +355,14 @@ always_comb begin
         SCR1_AHB_STATE_DATA : begin
             if (imem_req_ack) begin
                 imem_hready = 1'b1;
-
-                imem_hresp  = SCR1_HRESP_OKAY;
-                imem_hrdata = imem_hrdata_l;
+                if (imem_err_en & (imem_ahb_addr >= imem_err_lo)
+                               & (imem_ahb_addr <  imem_err_hi)) begin
+                    imem_hresp  = SCR1_HRESP_ERROR;
+                    imem_hrdata = '0;   // don't-care data on ERROR: drive 0 (no X pollution)
+                end else begin
+                    imem_hresp  = SCR1_HRESP_OKAY;
+                    imem_hrdata = imem_hrdata_l;
+                end
             end
         end
         default : begin
@@ -388,12 +420,33 @@ always_ff @(negedge rst_n, posedge clk) begin
                         SCR1_HTRANS_NONSEQ : begin
                             if (~dmem_hwrite) begin
                                 case (dmem_haddr)
-                                    SCR1_SIM_SOFT_IRQ_ADDR,
-                                    SCR1_SIM_EXT_IRQ_ADDR
-                                    : begin
-                                        // Skip access, switch to SCR1_AHB_STATE_IDLE
-                                        dmem_ahb_state    <= SCR1_AHB_STATE_IDLE;
+                                    // Pipelined next address is a SIM IRQ read: preload
+                                    // its read data and stay in DATA (as for a regular
+                                    // pipelined read).  Going to IDLE here dropped the
+                                    // slave out of DATA while the master was still in
+                                    // its DATA phase, so the master sampled IDLE's
+                                    // default HRESP=ERROR (load access fault) whenever
+                                    // a SIM_IRQ read was back-to-back with another load
+                                    // under D-side wait states (bpu_data_toggle,
+                                    // dmem pattern 00000000).
+                                    SCR1_SIM_SOFT_IRQ_ADDR : begin
+                                        dmem_hrdata_l <= '0;
+                                        dmem_hrdata_l[0] <= soft_irq_reg;
+                                        dmem_ahb_state    <= SCR1_AHB_STATE_DATA;
                                     end
+`ifdef SCR1_IPIC_EN
+                                    SCR1_SIM_EXT_IRQ_ADDR : begin
+                                        dmem_hrdata_l <= '0;
+                                        dmem_hrdata_l[SCR1_IRQ_LINES_NUM-1:0] <= irq_lines_reg;
+                                        dmem_ahb_state    <= SCR1_AHB_STATE_DATA;
+                                    end
+`else // SCR1_IPIC_EN
+                                    SCR1_SIM_EXT_IRQ_ADDR : begin
+                                        dmem_hrdata_l <= '0;
+                                        dmem_hrdata_l[0] <= ext_irq_reg;
+                                        dmem_ahb_state    <= SCR1_AHB_STATE_DATA;
+                                    end
+`endif // SCR1_IPIC_EN
                                     default : begin
                                         dmem_ahb_state    <= SCR1_AHB_STATE_DATA;
                                     end
@@ -540,9 +593,15 @@ always_comb begin
         SCR1_AHB_STATE_DATA : begin
             if (dmem_req_ack) begin
                 dmem_hready = 1'b1;
-                dmem_hresp  = SCR1_HRESP_OKAY;
-                if (~dmem_ahb_wr) begin
-                    dmem_hrdata = dmem_hrdata_l;
+                if (dmem_err_en & (dmem_ahb_addr >= dmem_err_lo)
+                               & (dmem_ahb_addr <  dmem_err_hi)) begin
+                    dmem_hresp  = SCR1_HRESP_ERROR;
+                    dmem_hrdata = '0;   // don't-care data on ERROR: drive 0 (no X pollution)
+                end else begin
+                    dmem_hresp  = SCR1_HRESP_OKAY;
+                    if (~dmem_ahb_wr) begin
+                        dmem_hrdata = dmem_hrdata_l;
+                    end
                 end
             end
         end
@@ -564,7 +623,9 @@ always @(negedge rst_n, posedge clk) begin
 `endif // SCR1_IPIC_EN
         if (test_file_init) $readmemh(test_file, memory);
     end else begin
-        if ((dmem_ahb_state == SCR1_AHB_STATE_DATA) & dmem_req_ack & dmem_ahb_wr) begin
+        if ((dmem_ahb_state == SCR1_AHB_STATE_DATA) & dmem_req_ack & dmem_ahb_wr
+            & ~(dmem_err_en & (dmem_ahb_addr >= dmem_err_lo)
+                          & (dmem_ahb_addr <  dmem_err_hi))) begin
             case (dmem_ahb_addr)
                 // Printing character in the simulation console
                 SCR1_SIM_PRINT_ADDR : begin

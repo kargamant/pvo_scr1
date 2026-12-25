@@ -1,0 +1,1853 @@
+diff --git a/scr1/sim/tests/bpu/bpu_addr_toggle.S b/scr1/sim/tests/bpu/bpu_addr_toggle.S
+new file mode 100644
+index 0000000..33a5548
+--- /dev/null
++++ b/scr1/sim/tests/bpu/bpu_addr_toggle.S
+@@ -0,0 +1,87 @@
++// bpu_addr_toggle.S - PC/address-bit toggle coverage across the 1 MiB memory map.
++//
++// Executes code at addresses that cover bits 11..19 both as 0 and as 1 (main lives
++// below 0x800 with those bits clear; one block sits at each walking-1 address
++// 0x800, 0x2000, 0x4000, 0x8000, 0x10000, 0x20000, 0x40000, 0x80000), and runs a
++// 2 KiB RVC NOP sled at 0x1000..0x17FF so every PC bit 2..10 is seen as both 0 and
++// 1 along a sequential retire stream (bit 12 = 1 there; bits 2..10 walk the full
++// 2 KiB range). Each block executes a 32-bit taken conditional branch at +4 (BHT/
++// BTB train, BP PC/target) and a direct JAL to the next block; RVC instructions at
++// even halfwords also produce PC bit1 = 1.
++// Self-check: s0 == 9 (one increment per block/continuation; the 1024 NOPs do not
++// touch it), a0 == 0.
++#include "riscv_macros.h"
++
++    .option rvc
++    .text
++    .globl main
++
++main:
++    li   s0, 0
++    j    blk800
++
++check:
++    li   t0, 9
++    bne  s0, t0, fail
++    li   a0, 0
++    j    done
++fail:
++    li   a0, 1
++done:
++    j    SIM_EXIT
++
++    .macro WALKBLK name, next
++    .section .\name, "ax"
++    .org 0
++\name:
++    c.nop                       /* +0, even halfword (bit1 = 0) */
++    c.nop                       /* +2, odd halfword  (bit1 = 1) */
++    .option norvc
++    beq  x0, x0, 1f             /* +4: taken direct branch */
++    .option rvc
++1:  c.addi s0, 1                /* +8: branch target */
++    c.nop                       /* +10 */
++    .option norvc
++    jal  x0, \next              /* +12: direct JAL to the next block */
++    .option rvc
++    .endm
++
++    WALKBLK blk800,   sled
++    WALKBLK blk2000,  blk4000
++    WALKBLK blk4000,  blk8000
++    WALKBLK blk8000,  blk10000
++    WALKBLK blk10000, blk20000
++    WALKBLK blk20000, blk40000
++    WALKBLK blk40000, blk80000
++
++    .section .blk80000, "ax"
++    .org 0
++blk80000:
++    c.nop
++    c.nop
++    .option norvc
++    beq  x0, x0, 1f
++    .option rvc
++1:  c.addi s0, 1
++    c.nop
++    .option norvc
++    jal  x0, check
++    .option rvc
++
++    /* 2 KiB RVC NOP sled at 0x1000..0x17FF: PCs cover bits 2..10 both ways. */
++    .section .sled, "ax"
++    .org 0
++sled:
++    .rept 1024
++    c.nop
++    .endr
++
++    /* continuation at 0x1800 (bits 11 and 12 = 1) */
++    .section .acont, "ax"
++    .org 0
++cont:
++    c.addi s0, 1
++    c.nop
++    .option norvc
++    jal  x0, blk2000
++    .option rvc
+diff --git a/scr1/sim/tests/bpu/bpu_addr_toggle.ld b/scr1/sim/tests/bpu/bpu_addr_toggle.ld
+new file mode 100644
+index 0000000..59b7d36
+--- /dev/null
++++ b/scr1/sim/tests/bpu/bpu_addr_toggle.ld
+@@ -0,0 +1,48 @@
++/* bpu_addr_toggle.ld - walking-1 PC blocks 0x800..0x80000 plus a 2 KiB sled at 0x1000. */
++OUTPUT_ARCH( "riscv" )
++ENTRY(_start)
++MEMORY { RAM (rwx) : ORIGIN = 0x0, LENGTH = 1M }
++STACK_SIZE = 1024;
++CL_SIZE = 32;
++SECTIONS {
++  .text.init 0 : {
++    FILL(0);
++    . = 0x100 - 12;
++    SIM_EXIT = .;
++    LONG(0x13);
++    SIM_STOP = .;
++    LONG(0x6F);
++    LONG(-1);
++    . = 0x100;
++    PROVIDE(__TEXT_START__ = .);
++    *(.text.init)
++  } >RAM
++  .text : {
++    *crt.o(.text .text.*)
++    *(.text .text.*)
++    *(sc_test_section)
++    . = ALIGN(CL_SIZE);
++    PROVIDE(__TEXT_END__ = .);
++  } >RAM
++  .blk800   0x800   : { *(.blk800) } >RAM
++  .sled     0x1000  : { *(.sled) } >RAM
++  .acont    0x1800  : { *(.acont) } >RAM
++  .blk2000  0x2000  : { *(.blk2000) } >RAM
++  .blk4000  0x4000  : { *(.blk4000) } >RAM
++  .blk8000  0x8000  : { *(.blk8000) } >RAM
++  .blk10000 0x10000 : { *(.blk10000) } >RAM
++  .blk20000 0x20000 : { *(.blk20000) } >RAM
++  .blk40000 0x40000 : { *(.blk40000) } >RAM
++  .blk80000 0x80000 : { *(.blk80000) } >RAM
++  .data : { *(.data .data.*)  . = ALIGN(CL_SIZE); } >RAM
++  .sdata : {
++    __global_pointer$ = . + 0x800;
++    *(.srodata.cst16) *(.srodata.cst8) *(.srodata.cst4) *(.srodata.cst2) *(.srodata*)
++    *(.sdata .sdata.*) *(.gnu.linkonce.s.*)
++    . = ALIGN(CL_SIZE);
++  } >RAM
++  .sbss : { *(.sbss .sbss.* .gnu.linkonce.sb.*) *(.scommon) } >RAM
++  .bss : { PROVIDE(__BSS_START__ = .); *(.bss .bss.*) . = ALIGN(CL_SIZE); PROVIDE(__BSS_END__ = .); } >RAM
++  PROVIDE(__C_STACK_TOP__ = 0x10000);
++  .stack 0x10000 (NOLOAD) : { . = . + STACK_SIZE; } >RAM
++}
+diff --git a/scr1/sim/tests/bpu/bpu_btb_toggle.S b/scr1/sim/tests/bpu/bpu_btb_toggle.S
+new file mode 100644
+index 0000000..03e9cb3
+--- /dev/null
++++ b/scr1/sim/tests/bpu/bpu_btb_toggle.S
+@@ -0,0 +1,98 @@
++// bpu_btb_toggle.S - BTB packed-array and address toggle coverage.
++//
++// Fills every one of the 256 directly-mapped BTB entries (index = pc[9:2]) with
++// three different classes of taken direct transfer, so that for each entry the
++// packed arrays (valid/safe/is_cond/rvclo) and the address/tag slices toggle in
++// both directions:
++//   P1 at 0x7FC00: 256 taken RVC conditional branches in the low halfword
++//                  (c.beqz s0, +2): is_cond=1, safe=0, rvclo=1, valid=1.
++//                  PCs cover bits 10..18 = 1, bit19 = 0.
++//   FENCE.I (stub1): clears valid_q for all entries (1->0).
++//   P2 at 0x80010: 256 taken direct 32-bit JALs (jal x0, +4): is_cond=0,
++//                  safe=1, rvclo=0, valid=1. PCs cover bit19=1, bits10..18=0.
++//   P3 at 0x80410: same RVC branch pattern as P1: is_cond=1, safe=0, rvclo=1.
++//   FENCE.I (stub2): clears valid_q again.
++// Stub2 returns to the main self-check: s2 == 510 (255 high-half increments per
++// RVC pass), s3 == 2 (both stubs), a0 == 0.
++#include "riscv_macros.h"
++
++    .text
++    .globl main
++
++main:
++    li   s0, 0                  // c.beqz predicate: always taken
++    li   s2, 0                  // high-half increment counter
++    li   s3, 0                  // post-FENCE.I stub counter
++    j    p1_start
++
++check:
++    li   t0, 510
++    bne  s2, t0, fail
++    li   t0, 2
++    bne  s3, t0, fail
++    li   a0, 0
++    j    done
++fail:
++    li   a0, 1
++done:
++    j    SIM_EXIT
++
++    /* 256 BTB-index words at 0x7FC00: 256 RVC conditional branches (low half)
++       with the taken target at the high half of the same word. The final word
++       branches to stub1 at 0x80000. */
++    .section .p1, "ax"
++    .org 0
++    .option push
++    .option rvc
++p1_start:
++    .rept 255
++    c.beqz s0, 1f
++1:  c.addi s2, 1
++    .endr
++    .2byte 0xC011                /* c.beqz s0, +4 -> stub1 at 0x80000 */
++    c.addi s2, 1
++    .option pop
++
++    /* stub1 at 0x80000: flush BTB, then enter P2 at 0x80010. */
++    .section .stub, "ax"
++    .org 0
++    .option push
++    .option norvc
++stub1:
++    fence.i
++    addi s3, s3, 1
++    j    p2_start
++
++    /* P2 at 0x80010 (256 words, indices 4..255,0..3): 256 taken 32-bit JALs. */
++    .section .p2, "ax"
++    .org 0
++p2_start:
++    .rept 256
++    jal  x0, .+4
++    .endr
++    .option pop
++
++    /* P3 at 0x80410: same as P1, last word branches to stub2 at 0x80810. */
++    .section .p3, "ax"
++    .org 0
++    .option push
++    .option rvc
++p3_start:
++    .rept 255
++    c.beqz s0, 2f
++2:  c.addi s2, 1
++    .endr
++    .2byte 0xC011                /* c.beqz s0, +4 -> stub2 at 0x80810 */
++    c.addi s2, 1
++    .option pop
++
++    /* stub2 at 0x80810: flush BTB again and return to check. */
++    .section .stub2, "ax"
++    .org 0
++    .option push
++    .option norvc
++stub2:
++    fence.i
++    addi s3, s3, 1
++    j    check
++    .option pop
+diff --git a/scr1/sim/tests/bpu/bpu_btb_toggle.ld b/scr1/sim/tests/bpu/bpu_btb_toggle.ld
+new file mode 100644
+index 0000000..02a44b4
+--- /dev/null
++++ b/scr1/sim/tests/bpu/bpu_btb_toggle.ld
+@@ -0,0 +1,59 @@
++/* bpu_btb_toggle.ld - BTB fill blocks at 0x7FC00/0x80010/0x80410 covering all 256 indices and the pc[10..19] bits. */
++OUTPUT_ARCH( "riscv" )
++ENTRY(_start)
++
++MEMORY {
++  RAM (rwx) : ORIGIN = 0x0, LENGTH = 1M
++}
++
++STACK_SIZE = 1024;
++CL_SIZE = 32;
++
++SECTIONS {
++  .text.init 0 : {
++    FILL(0);
++    . = 0x100 - 12;
++    SIM_EXIT = .;
++    LONG(0x13);
++    SIM_STOP = .;
++    LONG(0x6F);
++    LONG(-1);
++    . = 0x100;
++    PROVIDE(__TEXT_START__ = .);
++    *(.text.init)
++  } >RAM
++
++  .text : {
++    *crt.o(.text .text.*)
++    *(.text .text.*)
++    *(sc_test_section)
++    . = ALIGN(CL_SIZE);
++    PROVIDE(__TEXT_END__ = .);
++  } >RAM
++
++  /* 1 KiB BTB fill blocks: P1 covers all indices with pc[10..18]=1,pc[19]=0;
++     P2 (at 0x80010, indices 4..3) covers pc[19]=1,pc[10..18]=0; P3 repeats P1. */
++  .p1    0x7FC00 : { *(.p1) } >RAM
++  .stub  0x80000 : { *(.stub) } >RAM
++  .p2    0x80010 : { *(.p2) } >RAM
++  .p3    0x80410 : { *(.p3) } >RAM
++  .stub2 0x80810 : { *(.stub2) } >RAM
++
++  .data : { *(.data .data.*)  . = ALIGN(CL_SIZE); } >RAM
++  .sdata : {
++    __global_pointer$ = . + 0x800;
++    *(.srodata.cst16) *(.srodata.cst8) *(.srodata.cst4) *(.srodata.cst2) *(.srodata*)
++    *(.sdata .sdata.* .gnu.linkonce.s.*)
++    . = ALIGN(CL_SIZE);
++  } >RAM
++  .sbss : { *(.sbss .sbss.* .gnu.linkonce.sb.*) *(.scommon) } >RAM
++  .bss : {
++    PROVIDE(__BSS_START__ = .);
++    *(.bss .bss.*)
++    . = ALIGN(CL_SIZE);
++    PROVIDE(__BSS_END__ = .);
++  } >RAM
++
++  PROVIDE(__C_STACK_TOP__ = 0x10000);
++  .stack 0x10000 (NOLOAD) : { . = . + STACK_SIZE; } >RAM
++}
+diff --git a/scr1/sim/tests/bpu/bpu_data_toggle.S b/scr1/sim/tests/bpu/bpu_data_toggle.S
+new file mode 100644
+index 0000000..036baae
+--- /dev/null
++++ b/scr1/sim/tests/bpu/bpu_data_toggle.S
+@@ -0,0 +1,166 @@
++// bpu_data_toggle.S - data/address/CSR/exception toggle coverage for the LSU, CSR
++// read datapath and exception channels.
++//
++//  1. Load/store data patterns (0, all-ones, AAAAAAAA, 55555555, walking-1 and
++//     walking-0 over all 32 bits) written with sw and checked with lw; halfword
++//     (0000/FFFF/AAAA/5555) and byte (00/FF/AA/55) patterns via sh/sb and
++//     lh/lhu/lb/lbu at offsets 0..3 (sets address bits 0 and 1 and sign extension).
++//  2. Address-bit sweep: for each bit 2..19 the base address 0x60000 and
++//     0x60000^(1<<bit) are written and read back (all inside the 1 MiB memory, so
++//     the test is X-free in both Verilator L2 and the 4-state xsim UVM TB).
++//  3. CSR read-datapath patterns: mscratch written with 0, all-ones, AAAAAAAA,
++//     55555555, walking-1 and walking-0 and read back through csr2exu_r_data_i.
++//  4. Timing-free MMIO reads (timer ctrl/div/mtimecmp, SIM IRQ lines) to toggle the
++//     high address bits of the LSU address adder operand.
++// Self-check: all compares pass, a0 == 0.
++#include "riscv_macros.h"
++
++    .text
++    .globl main
++    .globl handle_trap
++
++main:
++    .option norvc
++    li   s0, 0x60000            // address-sweep base
++    li   s1, 0x90000            // data scratch word
++    li   s2, 0x12345678         // address-sweep pattern
++    li   s3, 0x88000            // trap log base (count at +0, causes at +0x10)
++
++    /* ---- 1. word data patterns ---- */
++    li   t0, 0
++    sw   t0, 0(s1)
++    lw   t1, 0(s1)
++    bne  t1, t0, fail
++    li   t0, -1
++    sw   t0, 0(s1)
++    lw   t1, 0(s1)
++    bne  t1, t0, fail
++    li   t0, 0xAAAAAAAA
++    sw   t0, 0(s1)
++    lw   t1, 0(s1)
++    bne  t1, t0, fail
++    li   t0, 0x55555555
++    sw   t0, 0(s1)
++    lw   t1, 0(s1)
++    bne  t1, t0, fail
++
++    /* walking-1 */
++    li   t0, 1
++1:  sw   t0, 0(s1)
++    lw   t1, 0(s1)
++    bne  t1, t0, fail
++    slli t0, t0, 1
++    bnez t0, 1b
++    /* walking-0 */
++    li   t2, 1
++2:  xori t0, t2, -1
++    sw   t0, 0(s1)
++    lw   t1, 0(s1)
++    bne  t1, t0, fail
++    slli t2, t2, 1
++    bnez t2, 2b
++
++    /* halfword patterns at offsets 0 and 2 (sh/lh/lhu) */
++    li   t0, 0xFFFF
++    sh   t0, 0(s1)
++    lh   t1, 0(s1)
++    li   t2, -1
++    bne  t1, t2, fail
++    lhu  t1, 0(s1)
++    li   t2, 0xFFFF
++    bne  t1, t2, fail
++    li   t0, 0xAAAA
++    sh   t0, 2(s1)
++    lh   t1, 2(s1)
++    li   t2, -21846
++    bne  t1, t2, fail
++    lhu  t1, 2(s1)
++    bne  t1, t0, fail
++    li   t0, 0x5555
++    sh   t0, 0(s1)
++    lhu  t1, 0(s1)
++    bne  t1, t0, fail
++
++    /* byte patterns at offsets 0..3 (sb/lb/lbu) */
++    li   t0, 0xFF
++    sb   t0, 1(s1)
++    lb   t1, 1(s1)
++    li   t2, -1
++    bne  t1, t2, fail
++    lbu  t1, 1(s1)
++    bne  t1, t0, fail
++    li   t0, 0xAA
++    sb   t0, 2(s1)
++    lbu  t1, 2(s1)
++    bne  t1, t0, fail
++    li   t0, 0x55
++    sb   t0, 3(s1)
++    lbu  t1, 3(s1)
++    bne  t1, t0, fail
++    li   t0, 0x00
++    sb   t0, 0(s1)
++    lbu  t1, 0(s1)
++    bne  t1, t0, fail
++
++    /* ---- 2. address-bit sweep (bits 2..31) ---- */
++    li   t2, 4                  // walking mask starting at bit 2
++    li   s4, 18                 // bits 2..19 (stay inside 1 MiB)
++3:  sw   s2, 0(s0)
++    lw   t1, 0(s0)
++    bne  t1, s2, fail
++    xor  t3, s0, t2             // same base with this bit flipped
++    sw   s2, 0(t3)
++    lw   t1, 0(t3)
++    bne  t1, s2, fail
++    slli t2, t2, 1
++    addi s4, s4, -1
++    bnez s4, 3b
++
++    /* ---- 3. CSR read-datapath patterns on mscratch ---- */
++    li   t0, 0
++    csrw mscratch, t0
++    csrr t1, mscratch
++    bne  t1, t0, fail
++    li   t0, -1
++    csrw mscratch, t0
++    csrr t1, mscratch
++    bne  t1, t0, fail
++    li   t0, 0xAAAAAAAA
++    csrw mscratch, t0
++    csrr t1, mscratch
++    bne  t1, t0, fail
++    li   t0, 0x55555555
++    csrw mscratch, t0
++    csrr t1, mscratch
++    bne  t1, t0, fail
++    li   t0, 1
++4:  csrw mscratch, t0
++    csrr t1, mscratch
++    bne  t1, t0, fail
++    slli t0, t0, 1
++    bnez t0, 4b
++    li   t2, 1
++5:  xori t0, t2, -1
++    csrw mscratch, t0
++    csrr t1, mscratch
++    bne  t1, t0, fail
++    slli t2, t2, 1
++    bnez t2, 5b
++
++    /* ---- 4. timing-free memory-mapped reads for high address bits ---- */
++    li   t0, 0x00490000
++    lw   t1, 0(t0)              // timer ctrl (bits 22,19,16)
++    lw   t1, 4(t0)              // timer div
++    lw   t1, 0x10(t0)           // mtimecmp lo
++    lw   t1, 0x14(t0)           // mtimecmp hi
++    li   t0, 0xF0000100
++    lw   t1, 0(t0)              // external IRQ lines (bits 28..31)
++    li   t0, 0xF0000200
++    lw   t1, 0(t0)              // software IRQ bit
++
++    li   a0, 0
++    j    done
++fail:
++    li   a0, 1
++done:
++    j    SIM_EXIT
+diff --git a/scr1/sim/tests/bpu/bpu_ibtb_toggle.S b/scr1/sim/tests/bpu/bpu_ibtb_toggle.S
+new file mode 100644
+index 0000000..51b7f5d
+--- /dev/null
++++ b/scr1/sim/tests/bpu/bpu_ibtb_toggle.S
+@@ -0,0 +1,106 @@
++// bpu_ibtb_toggle.S - I-BTB entry/tag/target and return-address toggle coverage.
++//
++// Two dense blocks of 64 compressed indirect calls (c.jalr t0, one per halfword,
++// covering all 64 I-BTB indices pc[6:1]) at 0x7FF80 (tag bits 7..18 = 1, bit19 = 0)
++// and 0x80000 (bit19 = 1, bits 7..18 = 0). Each call targets a 2-byte `ret` whose
++// address is 0x7FF00 (target bits 8..18 = 1, bits 1..7 = 0, bit19 = 0) or 0x800FE
++// (bit19 = 1, bits 1..7 = 1, bits 8..18 = 0); the ret returns to the next halfword
++// call site, so the chain runs through both blocks and returns to 0x80080.
++// Three passes (target A, B, A) toggle every reachable bit (1..19) of the cached
++// target and every reachable tag bit in both directions; each c.jalr also pushes
++// RAS and each ret pops it.
++// Self-check: s0 == 3 returns through the continuation and s1 == 3 passes,
++// a0 == 0.
++#include "riscv_macros.h"
++
++    .text
++    .globl main
++
++main:
++    li   s0, 0                  // continuation counter
++    li   s1, 0                  // completed passes
++    .option push
++    .option norvc
++pass:
++    la   t0, tgt_a
++    j    sites1
++ret1:
++    addi s1, s1, 1
++    la   t0, tgt_b
++    j    sites1
++ret2:
++    addi s1, s1, 1
++    la   t0, tgt_a
++    j    sites1
++ret3:
++    addi s1, s1, 1
++    li   t0, 3
++    bne  s1, t0, fail
++    li   a0, 0
++    j    done
++fail:
++    li   a0, 1
++done:
++    j    SIM_EXIT
++    .option pop
++
++    /* target A at 0x7FF00: a single 2-byte return */
++    .section .tga, "ax"
++    .org 0
++    .option push
++    .option rvc
++tgt_a:
++    ret
++    .option pop
++
++    /* 64 c.jalr t0 calls at 0x7FF80..0x7FFFF (all indices 0..63, tag high) */
++    .section .site1, "ax"
++    .org 0
++    .option push
++    .option rvc
++sites1:
++    .rept 64
++    c.jalr t0
++    .endr
++    .option pop
++
++    /* 64 c.jalr t0 calls at 0x80000..0x8007F (all indices 0..63, tag bit19) */
++    .section .site2, "ax"
++    .org 0
++    .option push
++    .option rvc
++sites2:
++    .rept 64
++    c.jalr t0
++    .endr
++    .option pop
++
++    /* continuation at 0x80080: dispatch back to main for the pass counter */
++    .section .cont, "ax"
++    .org 0
++    .option push
++    .option norvc
++cont:
++    /* s0 counts returns; branch to ret1/ret2/ret3 via compare */
++    addi s0, s0, 1
++    li   t2, 1
++    beq  s0, t2, back1
++    li   t2, 2
++    beq  s0, t2, back2
++    j    back3
++back1:
++    j    ret1
++back2:
++    j    ret2
++back3:
++    j    ret3
++    .option pop
++
++    /* target B at 0x800FE: a single 2-byte return */
++    .section .tgb, "ax"
++    .org 0
++    .option push
++    .option rvc
++tgt_b:
++    ret
++    .option pop
+diff --git a/scr1/sim/tests/bpu/bpu_ibtb_toggle.ld b/scr1/sim/tests/bpu/bpu_ibtb_toggle.ld
+new file mode 100644
+index 0000000..ad7688d
+--- /dev/null
++++ b/scr1/sim/tests/bpu/bpu_ibtb_toggle.ld
+@@ -0,0 +1,60 @@
++/* bpu_btb_alias.ld - two code blocks that share the BTB index but differ in the tag.
++ * BTB index = pc[9:2]; the far block sits at 0x80000, so pc[9:2] is the same as at
++ * 0x00000 while pc[31:10] (the tag) is different. */
++OUTPUT_ARCH( "riscv" )
++ENTRY(_start)
++
++MEMORY {
++  RAM (rwx) : ORIGIN = 0x0, LENGTH = 1M
++}
++
++STACK_SIZE = 1024;
++CL_SIZE = 32;
++
++SECTIONS {
++  .text.init 0 : {
++    FILL(0);
++    . = 0x100 - 12;
++    SIM_EXIT = .;
++    LONG(0x13);
++    SIM_STOP = .;
++    LONG(0x6F);
++    LONG(-1);
++    . = 0x100;
++    PROVIDE(__TEXT_START__ = .);
++    *(.text.init)
++  } >RAM
++
++  .text : {
++    *crt.o(.text .text.*)
++    *(.text .text.*)
++    *(sc_test_section)
++    . = ALIGN(CL_SIZE);
++    PROVIDE(__TEXT_END__ = .);
++  } >RAM
++
++  /* I-BTB toggle blocks and 2-byte ret targets */
++  .tga   0x7FF00 : { *(.tga) } >RAM
++  .site1 0x7FF80 : { *(.site1) } >RAM
++  .site2 0x80000 : { *(.site2) } >RAM
++  .cont  0x80080 : { *(.cont) } >RAM
++  .tgb   0x800FE : { *(.tgb) } >RAM
++
++  .data : { *(.data .data.*)  . = ALIGN(CL_SIZE); } >RAM
++  .sdata : {
++    __global_pointer$ = . + 0x800;
++    *(.srodata.cst16) *(.srodata.cst8) *(.srodata.cst4) *(.srodata.cst2) *(.srodata*)
++    *(.sdata .sdata.* .gnu.linkonce.s.*)
++    . = ALIGN(CL_SIZE);
++  } >RAM
++  .sbss : { *(.sbss .sbss.* .gnu.linkonce.sb.*) *(.scommon) } >RAM
++  .bss : {
++    PROVIDE(__BSS_START__ = .);
++    *(.bss .bss.*)
++    . = ALIGN(CL_SIZE);
++    PROVIDE(__BSS_END__ = .);
++  } >RAM
++
++  PROVIDE(__C_STACK_TOP__ = 0x10000);
++  .stack 0x10000 (NOLOAD) : { . = . + STACK_SIZE; } >RAM
++}
+diff --git a/scr1/sim/tests/bpu/bpu_mret_toggle.S b/scr1/sim/tests/bpu/bpu_mret_toggle.S
+new file mode 100644
+index 0000000..d508ea6
+--- /dev/null
++++ b/scr1/sim/tests/bpu/bpu_mret_toggle.S
+@@ -0,0 +1,179 @@
++// bpu_mret_toggle.S - MRET new-PC (csr2exu_new_pc_i) and redirect toggle coverage.
++//
++// A trap-free loop writes mepc from a table and executes MRET: the EXU redirects to
++// csr2exu_new_pc_i (= mepc). The 20 table entries are continuation blocks placed to
++// cover bits 1..19 of the new PC both as 0 and 1 (0x70000, 0x70004/08/10/20/40/80,
++// 0x70100..0x78000 walking-1, 0x60000/0x50000/0x30000 for bits 16/17/18 zero,
++// 0x80000 for bit19 one, and the halfword 0x70016 for bit1=1 via c.j). Each block
++// jumps back to the loop; a zero table entry ends the loop.
++// Self-check: s0 == 21 (20 targets + sentinel), a0 == 0.
++#include "riscv_macros.h"
++
++    .option rvc
++    .text
++    .globl main
++
++main:
++    li   s0, 0
++mret_loop:
++    la   t1, mret_table
++    slli t2, s0, 2
++    add  t1, t1, t2
++    lw   t0, 0(t1)
++    addi s0, s0, 1
++    beqz t0, check
++    csrw mepc, t0
++    mret
++
++check:
++    li   t0, 21
++    bne  s0, t0, fail
++    li   a0, 0
++    j    done
++fail:
++    li   a0, 1
++done:
++    j    SIM_EXIT
++
++    .balign 4
++mret_table:
++    .word tr00, tr02, tr03, tr04, tr05, tr06, tr07, tr08, tr09, tr10
++    .word tr11, tr12, tr13, tr14, tr15, tr16, tr17, tr18, tr19, trb1, 0
++
++    .section .tr00, "ax"
++    .org 0
++tr00:
++    .option norvc
++    jal  x0, mret_loop
++    .option rvc
++
++    .section .tr02, "ax"
++    .org 0
++tr02:
++    .option norvc
++    jal  x0, mret_loop
++    .option rvc
++
++    .section .tr03, "ax"
++    .org 0
++tr03:
++    .option norvc
++    jal  x0, mret_loop
++    .option rvc
++
++    .section .tr04, "ax"
++    .org 0
++tr04:
++    .option norvc
++    jal  x0, mret_loop
++    .option rvc
++
++    .section .tr05, "ax"
++    .org 0
++tr05:
++    .option norvc
++    jal  x0, mret_loop
++    .option rvc
++
++    .section .tr06, "ax"
++    .org 0
++tr06:
++    .option norvc
++    jal  x0, mret_loop
++    .option rvc
++
++    .section .tr07, "ax"
++    .org 0
++tr07:
++    .option norvc
++    jal  x0, mret_loop
++    .option rvc
++
++    .section .tr08, "ax"
++    .org 0
++tr08:
++    .option norvc
++    jal  x0, mret_loop
++    .option rvc
++
++    .section .tr09, "ax"
++    .org 0
++tr09:
++    .option norvc
++    jal  x0, mret_loop
++    .option rvc
++
++    .section .tr10, "ax"
++    .org 0
++tr10:
++    .option norvc
++    jal  x0, mret_loop
++    .option rvc
++
++    .section .tr11, "ax"
++    .org 0
++tr11:
++    .option norvc
++    jal  x0, mret_loop
++    .option rvc
++
++    .section .tr12, "ax"
++    .org 0
++tr12:
++    .option norvc
++    jal  x0, mret_loop
++    .option rvc
++
++    .section .tr13, "ax"
++    .org 0
++tr13:
++    .option norvc
++    jal  x0, mret_loop
++    .option rvc
++
++    .section .tr14, "ax"
++    .org 0
++tr14:
++    .option norvc
++    jal  x0, mret_loop
++    .option rvc
++
++    .section .tr15, "ax"
++    .org 0
++tr15:
++    .option norvc
++    jal  x0, mret_loop
++    .option rvc
++
++    .section .tr16, "ax"
++    .org 0
++tr16:
++    .option norvc
++    jal  x0, mret_loop
++    .option rvc
++
++    .section .tr17, "ax"
++    .org 0
++tr17:
++    .option norvc
++    jal  x0, mret_loop
++    .option rvc
++
++    .section .tr18, "ax"
++    .org 0
++tr18:
++    .option norvc
++    jal  x0, mret_loop
++    .option rvc
++
++    .section .tr19, "ax"
++    .org 0
++tr19:
++    .option norvc
++    jal  x0, mret_loop
++    .option rvc
++
++    .section .trb1, "ax"
++    .org 0
++trb1:
++    .2byte 0xA029               /* c.j +10 -> 0x70020 */
+diff --git a/scr1/sim/tests/bpu/bpu_mret_toggle.ld b/scr1/sim/tests/bpu/bpu_mret_toggle.ld
+new file mode 100644
+index 0000000..2b3a561
+--- /dev/null
++++ b/scr1/sim/tests/bpu/bpu_mret_toggle.ld
+@@ -0,0 +1,72 @@
++/* bpu_btb_toggle.ld - BTB fill blocks at 0x7FC00/0x80010/0x80410 covering all 256 indices and the pc[10..19] bits. */
++OUTPUT_ARCH( "riscv" )
++ENTRY(_start)
++
++MEMORY {
++  RAM (rwx) : ORIGIN = 0x0, LENGTH = 1M
++}
++
++STACK_SIZE = 1024;
++CL_SIZE = 32;
++
++SECTIONS {
++  .text.init 0 : {
++    FILL(0);
++    . = 0x100 - 12;
++    SIM_EXIT = .;
++    LONG(0x13);
++    SIM_STOP = .;
++    LONG(0x6F);
++    LONG(-1);
++    . = 0x100;
++    PROVIDE(__TEXT_START__ = .);
++    *(.text.init)
++  } >RAM
++
++  .text : {
++    *crt.o(.text .text.*)
++    *(.text .text.*)
++    *(sc_test_section)
++    . = ALIGN(CL_SIZE);
++    PROVIDE(__TEXT_END__ = .);
++  } >RAM
++
++  /* MRET new-PC continuation blocks (bits 1..19 walked) */
++  .tr00 0x70000 : { *(.tr00) } >RAM
++  .tr02 0x70004 : { *(.tr02) } >RAM
++  .tr03 0x70008 : { *(.tr03) } >RAM
++  .tr04 0x70010 : { *(.tr04) } >RAM
++  .tr05 0x70020 : { *(.tr05) } >RAM
++  .tr06 0x70040 : { *(.tr06) } >RAM
++  .tr07 0x70080 : { *(.tr07) } >RAM
++  .tr08 0x70100 : { *(.tr08) } >RAM
++  .tr09 0x70200 : { *(.tr09) } >RAM
++  .tr10 0x70400 : { *(.tr10) } >RAM
++  .tr11 0x70800 : { *(.tr11) } >RAM
++  .tr12 0x71000 : { *(.tr12) } >RAM
++  .tr13 0x72000 : { *(.tr13) } >RAM
++  .tr14 0x74000 : { *(.tr14) } >RAM
++  .tr15 0x78000 : { *(.tr15) } >RAM
++  .tr16 0x60000 : { *(.tr16) } >RAM
++  .tr17 0x50000 : { *(.tr17) } >RAM
++  .tr18 0x30000 : { *(.tr18) } >RAM
++  .tr19 0x80000 : { *(.tr19) } >RAM
++  .trb1 0x70016 : { *(.trb1) } >RAM
++  .data : { *(.data .data.*)  . = ALIGN(CL_SIZE); } >RAM
++  .sdata : {
++    __global_pointer$ = . + 0x800;
++    *(.srodata.cst16) *(.srodata.cst8) *(.srodata.cst4) *(.srodata.cst2) *(.srodata*)
++    *(.sdata .sdata.* .gnu.linkonce.s.*)
++    . = ALIGN(CL_SIZE);
++  } >RAM
++  .sbss : { *(.sbss .sbss.* .gnu.linkonce.sb.*) *(.scommon) } >RAM
++  .bss : {
++    PROVIDE(__BSS_START__ = .);
++    *(.bss .bss.*)
++    . = ALIGN(CL_SIZE);
++    PROVIDE(__BSS_END__ = .);
++  } >RAM
++
++  PROVIDE(__C_STACK_TOP__ = 0x10000);
++  .stack 0x10000 (NOLOAD) : { . = . + STACK_SIZE; } >RAM
++}
+diff --git a/scr1/sim/tests/bpu/bpu_ras_toggle.S b/scr1/sim/tests/bpu/bpu_ras_toggle.S
+new file mode 100644
+index 0000000..ebdc0a0
+--- /dev/null
++++ b/scr1/sim/tests/bpu/bpu_ras_toggle.S
+@@ -0,0 +1,419 @@
++// bpu_ras_toggle.S - RAS stack-entry, return-address and call/return-kind toggle coverage.
++//
++// Eight chain blocks at addresses covering bits 6..19 both as 0 and 1
++// (0x7E000, 0x7F040, 0x7F0C0, 0x7F140, 0x7F200, 0x7F400, 0x7F800, 0x80000).
++// Each block executes an 8-deep nested call chain (RVC c.jal / c.jr, depth 8 >
++// SCR1_RAS_DEPTH=4), so every stack entry (index 0..3) sees return addresses from
++// several depths, and all four entries plus the combinational stack_d rotate through
++// return addresses carrying the block address bits and the depth-dependent low bits
++// (bit1 = 1 only for depth 0 since only its call site is at an even halfword).
++// After the chains the test drains the stack and executes extra `ret`s with an empty
++// RAS (underflow), and exercises RVI indirect call/return on link registers x1 and x5.
++// Self-check: s0 == 8 (one increment per chain block), a0 == 0.
++#include "riscv_macros.h"
++
++    .option rvc
++    .text
++    .globl main
++
++main:
++    li   s0, 0
++    j    c0
++
++check:
++    li   t0, 8
++    bne  s0, t0, fail
++
++    /* drain the RAS (crt's call main left one entry) and underflow: ret with empty stack */
++    li   t2, 8
++1:  la   ra, 2f
++    ret
++2:  addi t2, t2, -1
++    bnez t2, 1b
++
++    /* RVI indirect call/return on x1 and x5 link registers */
++    la   t1, rfunc
++    jalr ra, t1, 0
++    la   t1, rfunc5
++    jalr t0, t1, 0
++
++    li   a0, 0
++    j    done
++fail:
++    li   a0, 1
++done:
++    j    SIM_EXIT
++
++rfunc:
++    ret
++    .balign 4
++rfunc5:
++    jalr x0, t0, 0
++
++    .section .r0, "ax"
++    .org 0
++c0:
++    c.jal f1_0              /* depth 0 call site at +0 (ret +2, bit1=1) */
++    c.j   cend_0
++cend_0:
++    jal  x0, c1            /* after the 8-deep chain unwinds */
++f1_0:
++    c.mv  s1, ra
++    c.addi s0, 1
++    c.jal f2_0
++    c.mv  ra, s1
++    c.jr  ra
++f2_0:
++    c.mv  s2, ra
++    c.jal f3_0
++    c.mv  ra, s2
++    c.jr  ra
++f3_0:
++    c.mv  s3, ra
++    c.jal f4_0
++    c.mv  ra, s3
++    c.jr  ra
++f4_0:
++    c.mv  s4, ra
++    c.jal f5_0
++    c.mv  ra, s4
++    c.jr  ra
++f5_0:
++    c.mv  s5, ra
++    c.jal f6_0
++    c.mv  ra, s5
++    c.jr  ra
++f6_0:
++    c.mv  s6, ra
++    c.jal f7_0
++    c.mv  ra, s6
++    c.jr  ra
++f7_0:
++    c.mv  s7, ra
++    c.jal f8_0
++    c.mv  ra, s7
++    c.jr  ra
++f8_0:
++    c.jr  ra
++
++    .section .r1, "ax"
++    .org 0
++c1:
++    c.jal f1_1              /* depth 0 call site at +0 (ret +2, bit1=1) */
++    c.j   cend_1
++cend_1:
++    jal  x0, c2            /* after the 8-deep chain unwinds */
++f1_1:
++    c.mv  s1, ra
++    c.addi s0, 1
++    c.jal f2_1
++    c.mv  ra, s1
++    c.jr  ra
++f2_1:
++    c.mv  s2, ra
++    c.jal f3_1
++    c.mv  ra, s2
++    c.jr  ra
++f3_1:
++    c.mv  s3, ra
++    c.jal f4_1
++    c.mv  ra, s3
++    c.jr  ra
++f4_1:
++    c.mv  s4, ra
++    c.jal f5_1
++    c.mv  ra, s4
++    c.jr  ra
++f5_1:
++    c.mv  s5, ra
++    c.jal f6_1
++    c.mv  ra, s5
++    c.jr  ra
++f6_1:
++    c.mv  s6, ra
++    c.jal f7_1
++    c.mv  ra, s6
++    c.jr  ra
++f7_1:
++    c.mv  s7, ra
++    c.jal f8_1
++    c.mv  ra, s7
++    c.jr  ra
++f8_1:
++    c.jr  ra
++
++    .section .r2, "ax"
++    .org 0
++c2:
++    c.jal f1_2              /* depth 0 call site at +0 (ret +2, bit1=1) */
++    c.j   cend_2
++cend_2:
++    jal  x0, c3            /* after the 8-deep chain unwinds */
++f1_2:
++    c.mv  s1, ra
++    c.addi s0, 1
++    c.jal f2_2
++    c.mv  ra, s1
++    c.jr  ra
++f2_2:
++    c.mv  s2, ra
++    c.jal f3_2
++    c.mv  ra, s2
++    c.jr  ra
++f3_2:
++    c.mv  s3, ra
++    c.jal f4_2
++    c.mv  ra, s3
++    c.jr  ra
++f4_2:
++    c.mv  s4, ra
++    c.jal f5_2
++    c.mv  ra, s4
++    c.jr  ra
++f5_2:
++    c.mv  s5, ra
++    c.jal f6_2
++    c.mv  ra, s5
++    c.jr  ra
++f6_2:
++    c.mv  s6, ra
++    c.jal f7_2
++    c.mv  ra, s6
++    c.jr  ra
++f7_2:
++    c.mv  s7, ra
++    c.jal f8_2
++    c.mv  ra, s7
++    c.jr  ra
++f8_2:
++    c.jr  ra
++
++    .section .r3, "ax"
++    .org 0
++c3:
++    c.jal f1_3              /* depth 0 call site at +0 (ret +2, bit1=1) */
++    c.j   cend_3
++cend_3:
++    jal  x0, c4            /* after the 8-deep chain unwinds */
++f1_3:
++    c.mv  s1, ra
++    c.addi s0, 1
++    c.jal f2_3
++    c.mv  ra, s1
++    c.jr  ra
++f2_3:
++    c.mv  s2, ra
++    c.jal f3_3
++    c.mv  ra, s2
++    c.jr  ra
++f3_3:
++    c.mv  s3, ra
++    c.jal f4_3
++    c.mv  ra, s3
++    c.jr  ra
++f4_3:
++    c.mv  s4, ra
++    c.jal f5_3
++    c.mv  ra, s4
++    c.jr  ra
++f5_3:
++    c.mv  s5, ra
++    c.jal f6_3
++    c.mv  ra, s5
++    c.jr  ra
++f6_3:
++    c.mv  s6, ra
++    c.jal f7_3
++    c.mv  ra, s6
++    c.jr  ra
++f7_3:
++    c.mv  s7, ra
++    c.jal f8_3
++    c.mv  ra, s7
++    c.jr  ra
++f8_3:
++    c.jr  ra
++
++    .section .r4, "ax"
++    .org 0
++c4:
++    c.jal f1_4              /* depth 0 call site at +0 (ret +2, bit1=1) */
++    c.j   cend_4
++cend_4:
++    jal  x0, c5            /* after the 8-deep chain unwinds */
++f1_4:
++    c.mv  s1, ra
++    c.addi s0, 1
++    c.jal f2_4
++    c.mv  ra, s1
++    c.jr  ra
++f2_4:
++    c.mv  s2, ra
++    c.jal f3_4
++    c.mv  ra, s2
++    c.jr  ra
++f3_4:
++    c.mv  s3, ra
++    c.jal f4_4
++    c.mv  ra, s3
++    c.jr  ra
++f4_4:
++    c.mv  s4, ra
++    c.jal f5_4
++    c.mv  ra, s4
++    c.jr  ra
++f5_4:
++    c.mv  s5, ra
++    c.jal f6_4
++    c.mv  ra, s5
++    c.jr  ra
++f6_4:
++    c.mv  s6, ra
++    c.jal f7_4
++    c.mv  ra, s6
++    c.jr  ra
++f7_4:
++    c.mv  s7, ra
++    c.jal f8_4
++    c.mv  ra, s7
++    c.jr  ra
++f8_4:
++    c.jr  ra
++
++    .section .r5, "ax"
++    .org 0
++c5:
++    c.jal f1_5              /* depth 0 call site at +0 (ret +2, bit1=1) */
++    c.j   cend_5
++cend_5:
++    jal  x0, c6            /* after the 8-deep chain unwinds */
++f1_5:
++    c.mv  s1, ra
++    c.addi s0, 1
++    c.jal f2_5
++    c.mv  ra, s1
++    c.jr  ra
++f2_5:
++    c.mv  s2, ra
++    c.jal f3_5
++    c.mv  ra, s2
++    c.jr  ra
++f3_5:
++    c.mv  s3, ra
++    c.jal f4_5
++    c.mv  ra, s3
++    c.jr  ra
++f4_5:
++    c.mv  s4, ra
++    c.jal f5_5
++    c.mv  ra, s4
++    c.jr  ra
++f5_5:
++    c.mv  s5, ra
++    c.jal f6_5
++    c.mv  ra, s5
++    c.jr  ra
++f6_5:
++    c.mv  s6, ra
++    c.jal f7_5
++    c.mv  ra, s6
++    c.jr  ra
++f7_5:
++    c.mv  s7, ra
++    c.jal f8_5
++    c.mv  ra, s7
++    c.jr  ra
++f8_5:
++    c.jr  ra
++
++    .section .r6, "ax"
++    .org 0
++c6:
++    c.jal f1_6              /* depth 0 call site at +0 (ret +2, bit1=1) */
++    c.j   cend_6
++cend_6:
++    jal  x0, c7            /* after the 8-deep chain unwinds */
++f1_6:
++    c.mv  s1, ra
++    c.addi s0, 1
++    c.jal f2_6
++    c.mv  ra, s1
++    c.jr  ra
++f2_6:
++    c.mv  s2, ra
++    c.jal f3_6
++    c.mv  ra, s2
++    c.jr  ra
++f3_6:
++    c.mv  s3, ra
++    c.jal f4_6
++    c.mv  ra, s3
++    c.jr  ra
++f4_6:
++    c.mv  s4, ra
++    c.jal f5_6
++    c.mv  ra, s4
++    c.jr  ra
++f5_6:
++    c.mv  s5, ra
++    c.jal f6_6
++    c.mv  ra, s5
++    c.jr  ra
++f6_6:
++    c.mv  s6, ra
++    c.jal f7_6
++    c.mv  ra, s6
++    c.jr  ra
++f7_6:
++    c.mv  s7, ra
++    c.jal f8_6
++    c.mv  ra, s7
++    c.jr  ra
++f8_6:
++    c.jr  ra
++
++    .section .r7, "ax"
++    .org 0
++c7:
++    c.jal f1_7              /* depth 0 call site at +0 (ret +2, bit1=1) */
++    c.j   cend_7
++cend_7:
++    jal  x0, check            /* after the 8-deep chain unwinds */
++f1_7:
++    c.mv  s1, ra
++    c.addi s0, 1
++    c.jal f2_7
++    c.mv  ra, s1
++    c.jr  ra
++f2_7:
++    c.mv  s2, ra
++    c.jal f3_7
++    c.mv  ra, s2
++    c.jr  ra
++f3_7:
++    c.mv  s3, ra
++    c.jal f4_7
++    c.mv  ra, s3
++    c.jr  ra
++f4_7:
++    c.mv  s4, ra
++    c.jal f5_7
++    c.mv  ra, s4
++    c.jr  ra
++f5_7:
++    c.mv  s5, ra
++    c.jal f6_7
++    c.mv  ra, s5
++    c.jr  ra
++f6_7:
++    c.mv  s6, ra
++    c.jal f7_7
++    c.mv  ra, s6
++    c.jr  ra
++f7_7:
++    c.mv  s7, ra
++    c.jal f8_7
++    c.mv  ra, s7
++    c.jr  ra
++f8_7:
++    c.jr  ra
+diff --git a/scr1/sim/tests/bpu/bpu_ras_toggle.ld b/scr1/sim/tests/bpu/bpu_ras_toggle.ld
+new file mode 100644
+index 0000000..ab072db
+--- /dev/null
++++ b/scr1/sim/tests/bpu/bpu_ras_toggle.ld
+@@ -0,0 +1,60 @@
++/* bpu_btb_toggle.ld - BTB fill blocks at 0x7FC00/0x80010/0x80410 covering all 256 indices and the pc[10..19] bits. */
++OUTPUT_ARCH( "riscv" )
++ENTRY(_start)
++
++MEMORY {
++  RAM (rwx) : ORIGIN = 0x0, LENGTH = 1M
++}
++
++STACK_SIZE = 1024;
++CL_SIZE = 32;
++
++SECTIONS {
++  .text.init 0 : {
++    FILL(0);
++    . = 0x100 - 12;
++    SIM_EXIT = .;
++    LONG(0x13);
++    SIM_STOP = .;
++    LONG(0x6F);
++    LONG(-1);
++    . = 0x100;
++    PROVIDE(__TEXT_START__ = .);
++    *(.text.init)
++  } >RAM
++
++  .text : {
++    *crt.o(.text .text.*)
++    *(.text .text.*)
++    *(sc_test_section)
++    . = ALIGN(CL_SIZE);
++    PROVIDE(__TEXT_END__ = .);
++  } >RAM
++
++  /* RAS chain blocks: bits 6..19 walked as 0 and 1 */
++  .r0 0x7e000 : { *(.r0) } >RAM
++  .r1 0x7f040 : { *(.r1) } >RAM
++  .r2 0x7f0c0 : { *(.r2) } >RAM
++  .r3 0x7f140 : { *(.r3) } >RAM
++  .r4 0x7f200 : { *(.r4) } >RAM
++  .r5 0x7f400 : { *(.r5) } >RAM
++  .r6 0x7f800 : { *(.r6) } >RAM
++  .r7 0x80000 : { *(.r7) } >RAM
++  .data : { *(.data .data.*)  . = ALIGN(CL_SIZE); } >RAM
++  .sdata : {
++    __global_pointer$ = . + 0x800;
++    *(.srodata.cst16) *(.srodata.cst8) *(.srodata.cst4) *(.srodata.cst2) *(.srodata*)
++    *(.sdata .sdata.* .gnu.linkonce.s.*)
++    . = ALIGN(CL_SIZE);
++  } >RAM
++  .sbss : { *(.sbss .sbss.* .gnu.linkonce.sb.*) *(.scommon) } >RAM
++  .bss : {
++    PROVIDE(__BSS_START__ = .);
++    *(.bss .bss.*)
++    . = ALIGN(CL_SIZE);
++    PROVIDE(__BSS_END__ = .);
++  } >RAM
++
++  PROVIDE(__C_STACK_TOP__ = 0x10000);
++  .stack 0x10000 (NOLOAD) : { . = . + STACK_SIZE; } >RAM
++}
+diff --git a/scr1/sim/tests/bpu/bpu_straddle_toggle.S b/scr1/sim/tests/bpu/bpu_straddle_toggle.S
+new file mode 100644
+index 0000000..7a3f969
+--- /dev/null
++++ b/scr1/sim/tests/bpu/bpu_straddle_toggle.S
+@@ -0,0 +1,317 @@
++// bpu_straddle_toggle.S - straddle pending-target toggle coverage.
++//
++// 19 straddle loops (32-bit taken branch at an odd halfword, pc[1]=1 -> BTB entry
++// safe=0, rvclo=0 = rvi_unaligned class) placed so that the branch's architectural
++// target address (loop head = entry+2) covers bits 2..19 both as 0 and as 1:
++//   0x70000 (bits 2..10 zero, 16..18 one), 0x74004/0x74028/0x74050 (bits 2/3/4 one),
++//   0x70020..0x70400 (bits 5..10 one), 0x70800..0x78000 (bits 11..15 one),
++//   0x60000/0x50000/0x30000 (bits 16/17/18 zero), 0x80000 (bit19 one).
++// Each loop runs 4 iterations: the first taken branch trains the BTB entry, the
++// following sequential fetches of the branch word hit it and arm the delayed
++// straddle redirect with target[31:2], toggling straddle_pend_tgt_ff.
++// Self-check: s1 == 76 (19 blocks * 4 iterations), a0 == 0.
++#include "riscv_macros.h"
++
++    .option rvc
++    .text
++    .globl main
++
++main:
++    li   s0, 0
++    li   s1, 0
++    j    t_70000
++
++check:
++    li   t0, 76
++    bne  s1, t0, fail
++    li   a0, 0
++    j    done
++fail:
++    li   a0, 1
++done:
++    j    SIM_EXIT
++
++    .section .t_70000, "ax"
++    .org 0
++t_70000:                         /* entry 0x70000 */
++    c.li   s0, 4
++t_70000_loop:
++    c.addi s1, 1
++    c.addi s0, -1
++    .option norvc
++    blt    zero, s0, t_70000_loop /* 32-bit branch at +6 (odd halfword), taken 3x */
++    .option rvc
++    c.nop
++    .option norvc
++    jal    x0, t_74004
++    .option rvc
++
++    .section .t_74004, "ax"
++    .org 0
++t_74004:                         /* entry 0x74004 */
++    c.li   s0, 4
++t_74004_loop:
++    c.addi s1, 1
++    c.addi s0, -1
++    .option norvc
++    blt    zero, s0, t_74004_loop /* 32-bit branch at +6 (odd halfword), taken 3x */
++    .option rvc
++    c.nop
++    .option norvc
++    jal    x0, t_74028
++    .option rvc
++
++    .section .t_74028, "ax"
++    .org 0
++t_74028:                         /* entry 0x74028 */
++    c.li   s0, 4
++t_74028_loop:
++    c.addi s1, 1
++    c.addi s0, -1
++    .option norvc
++    blt    zero, s0, t_74028_loop /* 32-bit branch at +6 (odd halfword), taken 3x */
++    .option rvc
++    c.nop
++    .option norvc
++    jal    x0, t_74050
++    .option rvc
++
++    .section .t_74050, "ax"
++    .org 0
++t_74050:                         /* entry 0x74050 */
++    c.li   s0, 4
++t_74050_loop:
++    c.addi s1, 1
++    c.addi s0, -1
++    .option norvc
++    blt    zero, s0, t_74050_loop /* 32-bit branch at +6 (odd halfword), taken 3x */
++    .option rvc
++    c.nop
++    .option norvc
++    jal    x0, t_74080
++    .option rvc
++
++    .section .t_74080, "ax"
++    .org 0
++t_74080:                         /* entry 0x74080 */
++    c.li   s0, 4
++t_74080_loop:
++    c.addi s1, 1
++    c.addi s0, -1
++    .option norvc
++    blt    zero, s0, t_74080_loop /* 32-bit branch at +6 (odd halfword), taken 3x */
++    .option rvc
++    c.nop
++    .option norvc
++    jal    x0, t_70020
++    .option rvc
++
++    .section .t_70020, "ax"
++    .org 0
++t_70020:                         /* entry 0x70020 */
++    c.li   s0, 4
++t_70020_loop:
++    c.addi s1, 1
++    c.addi s0, -1
++    .option norvc
++    blt    zero, s0, t_70020_loop /* 32-bit branch at +6 (odd halfword), taken 3x */
++    .option rvc
++    c.nop
++    .option norvc
++    jal    x0, t_70040
++    .option rvc
++
++    .section .t_70040, "ax"
++    .org 0
++t_70040:                         /* entry 0x70040 */
++    c.li   s0, 4
++t_70040_loop:
++    c.addi s1, 1
++    c.addi s0, -1
++    .option norvc
++    blt    zero, s0, t_70040_loop /* 32-bit branch at +6 (odd halfword), taken 3x */
++    .option rvc
++    c.nop
++    .option norvc
++    jal    x0, t_70080
++    .option rvc
++
++    .section .t_70080, "ax"
++    .org 0
++t_70080:                         /* entry 0x70080 */
++    c.li   s0, 4
++t_70080_loop:
++    c.addi s1, 1
++    c.addi s0, -1
++    .option norvc
++    blt    zero, s0, t_70080_loop /* 32-bit branch at +6 (odd halfword), taken 3x */
++    .option rvc
++    c.nop
++    .option norvc
++    jal    x0, t_70100
++    .option rvc
++
++    .section .t_70100, "ax"
++    .org 0
++t_70100:                         /* entry 0x70100 */
++    c.li   s0, 4
++t_70100_loop:
++    c.addi s1, 1
++    c.addi s0, -1
++    .option norvc
++    blt    zero, s0, t_70100_loop /* 32-bit branch at +6 (odd halfword), taken 3x */
++    .option rvc
++    c.nop
++    .option norvc
++    jal    x0, t_70200
++    .option rvc
++
++    .section .t_70200, "ax"
++    .org 0
++t_70200:                         /* entry 0x70200 */
++    c.li   s0, 4
++t_70200_loop:
++    c.addi s1, 1
++    c.addi s0, -1
++    .option norvc
++    blt    zero, s0, t_70200_loop /* 32-bit branch at +6 (odd halfword), taken 3x */
++    .option rvc
++    c.nop
++    .option norvc
++    jal    x0, t_70400
++    .option rvc
++
++    .section .t_70400, "ax"
++    .org 0
++t_70400:                         /* entry 0x70400 */
++    c.li   s0, 4
++t_70400_loop:
++    c.addi s1, 1
++    c.addi s0, -1
++    .option norvc
++    blt    zero, s0, t_70400_loop /* 32-bit branch at +6 (odd halfword), taken 3x */
++    .option rvc
++    c.nop
++    .option norvc
++    jal    x0, t_70800
++    .option rvc
++
++    .section .t_70800, "ax"
++    .org 0
++t_70800:                         /* entry 0x70800 */
++    c.li   s0, 4
++t_70800_loop:
++    c.addi s1, 1
++    c.addi s0, -1
++    .option norvc
++    blt    zero, s0, t_70800_loop /* 32-bit branch at +6 (odd halfword), taken 3x */
++    .option rvc
++    c.nop
++    .option norvc
++    jal    x0, t_71000
++    .option rvc
++
++    .section .t_71000, "ax"
++    .org 0
++t_71000:                         /* entry 0x71000 */
++    c.li   s0, 4
++t_71000_loop:
++    c.addi s1, 1
++    c.addi s0, -1
++    .option norvc
++    blt    zero, s0, t_71000_loop /* 32-bit branch at +6 (odd halfword), taken 3x */
++    .option rvc
++    c.nop
++    .option norvc
++    jal    x0, t_72000
++    .option rvc
++
++    .section .t_72000, "ax"
++    .org 0
++t_72000:                         /* entry 0x72000 */
++    c.li   s0, 4
++t_72000_loop:
++    c.addi s1, 1
++    c.addi s0, -1
++    .option norvc
++    blt    zero, s0, t_72000_loop /* 32-bit branch at +6 (odd halfword), taken 3x */
++    .option rvc
++    c.nop
++    .option norvc
++    jal    x0, t_78000
++    .option rvc
++
++    .section .t_78000, "ax"
++    .org 0
++t_78000:                         /* entry 0x78000 */
++    c.li   s0, 4
++t_78000_loop:
++    c.addi s1, 1
++    c.addi s0, -1
++    .option norvc
++    blt    zero, s0, t_78000_loop /* 32-bit branch at +6 (odd halfword), taken 3x */
++    .option rvc
++    c.nop
++    .option norvc
++    jal    x0, t_80000
++    .option rvc
++
++    .section .t_80000, "ax"
++    .org 0
++t_80000:                         /* entry 0x80000 */
++    c.li   s0, 4
++t_80000_loop:
++    c.addi s1, 1
++    c.addi s0, -1
++    .option norvc
++    blt    zero, s0, t_80000_loop /* 32-bit branch at +6 (odd halfword), taken 3x */
++    .option rvc
++    c.nop
++    .option norvc
++    jal    x0, t_60000
++    .option rvc
++
++    .section .t_60000, "ax"
++    .org 0
++t_60000:                         /* entry 0x60000 */
++    c.li   s0, 4
++t_60000_loop:
++    c.addi s1, 1
++    c.addi s0, -1
++    .option norvc
++    blt    zero, s0, t_60000_loop /* 32-bit branch at +6 (odd halfword), taken 3x */
++    .option rvc
++    c.nop
++    .option norvc
++    jal    x0, t_50000
++    .option rvc
++
++    .section .t_50000, "ax"
++    .org 0
++t_50000:                         /* entry 0x50000 */
++    c.li   s0, 4
++t_50000_loop:
++    c.addi s1, 1
++    c.addi s0, -1
++    .option norvc
++    blt    zero, s0, t_50000_loop /* 32-bit branch at +6 (odd halfword), taken 3x */
++    .option rvc
++    c.nop
++    .option norvc
++    jal    x0, t_30000
++    .option rvc
++
++    .section .t_30000, "ax"
++    .org 0
++t_30000:                         /* entry 0x30000 */
++    c.li   s0, 4
++t_30000_loop:
++    c.addi s1, 1
++    c.addi s0, -1
++    .option norvc
++    blt    zero, s0, t_30000_loop /* 32-bit branch at +6 (odd halfword), taken 3x */
++    .option rvc
++    c.nop
++    .option norvc
++    jal    x0, check
++    .option rvc
+diff --git a/scr1/sim/tests/bpu/bpu_straddle_toggle.ld b/scr1/sim/tests/bpu/bpu_straddle_toggle.ld
+new file mode 100644
+index 0000000..7054eeb
+--- /dev/null
++++ b/scr1/sim/tests/bpu/bpu_straddle_toggle.ld
+@@ -0,0 +1,71 @@
++/* bpu_btb_toggle.ld - BTB fill blocks at 0x7FC00/0x80010/0x80410 covering all 256 indices and the pc[10..19] bits. */
++OUTPUT_ARCH( "riscv" )
++ENTRY(_start)
++
++MEMORY {
++  RAM (rwx) : ORIGIN = 0x0, LENGTH = 1M
++}
++
++STACK_SIZE = 1024;
++CL_SIZE = 32;
++
++SECTIONS {
++  .text.init 0 : {
++    FILL(0);
++    . = 0x100 - 12;
++    SIM_EXIT = .;
++    LONG(0x13);
++    SIM_STOP = .;
++    LONG(0x6F);
++    LONG(-1);
++    . = 0x100;
++    PROVIDE(__TEXT_START__ = .);
++    *(.text.init)
++  } >RAM
++
++  .text : {
++    *crt.o(.text .text.*)
++    *(.text .text.*)
++    *(sc_test_section)
++    . = ALIGN(CL_SIZE);
++    PROVIDE(__TEXT_END__ = .);
++  } >RAM
++
++  /* straddle loop targets: walking-zero/one address bits 2..19 */
++  .t_70000 0x70000 : { *(.t_70000) } >RAM
++  .t_74004 0x74004 : { *(.t_74004) } >RAM
++  .t_74028 0x74028 : { *(.t_74028) } >RAM
++  .t_74050 0x74050 : { *(.t_74050) } >RAM
++  .t_74080 0x74080 : { *(.t_74080) } >RAM
++  .t_70020 0x70020 : { *(.t_70020) } >RAM
++  .t_70040 0x70040 : { *(.t_70040) } >RAM
++  .t_70080 0x70080 : { *(.t_70080) } >RAM
++  .t_70100 0x70100 : { *(.t_70100) } >RAM
++  .t_70200 0x70200 : { *(.t_70200) } >RAM
++  .t_70400 0x70400 : { *(.t_70400) } >RAM
++  .t_70800 0x70800 : { *(.t_70800) } >RAM
++  .t_71000 0x71000 : { *(.t_71000) } >RAM
++  .t_72000 0x72000 : { *(.t_72000) } >RAM
++  .t_78000 0x78000 : { *(.t_78000) } >RAM
++  .t_80000 0x80000 : { *(.t_80000) } >RAM
++  .t_60000 0x60000 : { *(.t_60000) } >RAM
++  .t_50000 0x50000 : { *(.t_50000) } >RAM
++  .t_30000 0x30000 : { *(.t_30000) } >RAM
++  .data : { *(.data .data.*)  . = ALIGN(CL_SIZE); } >RAM
++  .sdata : {
++    __global_pointer$ = . + 0x800;
++    *(.srodata.cst16) *(.srodata.cst8) *(.srodata.cst4) *(.srodata.cst2) *(.srodata*)
++    *(.sdata .sdata.* .gnu.linkonce.s.*)
++    . = ALIGN(CL_SIZE);
++  } >RAM
++  .sbss : { *(.sbss .sbss.* .gnu.linkonce.sb.*) *(.scommon) } >RAM
++  .bss : {
++    PROVIDE(__BSS_START__ = .);
++    *(.bss .bss.*)
++    . = ALIGN(CL_SIZE);
++    PROVIDE(__BSS_END__ = .);
++  } >RAM
++
++  PROVIDE(__C_STACK_TOP__ = 0x10000);
++  .stack 0x10000 (NOLOAD) : { . = . + STACK_SIZE; } >RAM
++}
+diff --git a/scr1/sim/tests/bpu/bpu_trap_csr.S b/scr1/sim/tests/bpu/bpu_trap_csr.S
+new file mode 100644
+index 0000000..30085df
+--- /dev/null
++++ b/scr1/sim/tests/bpu/bpu_trap_csr.S
+@@ -0,0 +1,27 @@
++// bpu_trap_csr.S - unimplemented CSR access: illegal-instruction exception through
++// the CSR decode path (csr2exu_rw_exc_i) and the EXU illegal-instruction trap value.
++// Reads CSR 0xFFF (no such CSR): mcause must be 2 (illegal instruction) and mepc the
++// trapping instruction. Single trap; handle_trap verifies and exits (L2 full-trap and
++// core UVM trap-tail compatible).
++#include "riscv_macros.h"
++    .option norvc
++    .text
++    .globl main
++    .globl handle_trap
++main:
++    .balign 4
++trap_site:
++    csrr t0, 0xFFF
++    li   a0, 2
++    j    SIM_EXIT
++    .balign 4
++handle_trap:
++    li   t0, 2
++    bne  a0, t0, trap_fail
++    la   t1, trap_site
++    bne  a1, t1, trap_fail
++    li   a0, 0
++    j    SIM_EXIT
++trap_fail:
++    li   a0, 1
++    j    SIM_EXIT

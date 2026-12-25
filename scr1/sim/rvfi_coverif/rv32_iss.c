@@ -97,6 +97,11 @@ uint32_t rv32_rvc_expand(uint16_t c){
 }
 
 void rv32_set_full_traps(rv32_iss_t *s, int enable){ s->full_traps = enable ? 1 : 0; }
+void rv32_set_mem_err(rv32_iss_t *s, uint32_t imem_lo, uint32_t imem_hi,
+                      uint32_t dmem_lo, uint32_t dmem_hi){
+    s->imem_err_lo=imem_lo; s->imem_err_hi=imem_hi;
+    s->dmem_err_lo=dmem_lo; s->dmem_err_hi=dmem_hi;
+}
 void rv32_set_irq(rv32_iss_t *s, uint32_t pending){ s->irq_pending = pending & 0x88u; }
 void rv32_set_time(rv32_iss_t *s, uint64_t mtime){ s->mtime = mtime; }
 
@@ -149,6 +154,78 @@ static uint32_t irq_effective(const rv32_iss_t *s){
     return p;
 }
 
+/* ---- TDU trigger model (SCR1_TDU_EN: 4 mcontrol + icount) -------------------------- */
+/* MCONTROL readback mirrors scr1_pipe_tdu.sv: type=2, dmode(27), hit(20), action(12),
+ * M(6), execute(2), store(1), load(0); all other fields read 0. Writes to a trigger
+ * whose dmode is already 1 are ignored (tdu_dsbl is 0 in normal run). */
+static uint32_t tdu_tdata1_read(const rv32_iss_t *s){
+    uint32_t i = s->tdu_tselect;
+    if(i < 4u){
+        return (2u << 28)
+             | ((s->tdu_mc_dmode[i] & 1u) << 27)
+             | ((s->tdu_mc_hit[i]   & 1u) << 20)
+             | ((s->tdu_mc_action[i]& 1u) << 12)
+             | ((s->tdu_mc_m[i]     & 1u) << 6)
+             | ((s->tdu_mc_exec[i]  & 1u) << 2)
+             | ((s->tdu_mc_store[i] & 1u) << 1)
+             |  (s->tdu_mc_load[i]  & 1u);
+    }
+    if(i == 4u){
+        return (3u << 28)
+             | ((s->tdu_ic_dmode  & 1u) << 27)
+             | ((s->tdu_ic_hit    & 1u) << 24)
+             | ((s->tdu_ic_count & 0x3FFFu) << 10)
+             | ((s->tdu_ic_m      & 1u) << 9)
+             |  (s->tdu_ic_action & 1u);
+    }
+    return 0u;
+}
+static void tdu_tdata1_write(rv32_iss_t *s, uint32_t w){
+    uint32_t i = s->tdu_tselect;
+    if(i < 4u){
+        if(s->tdu_mc_dmode[i]) return;          /* dmode=1 requires tdu_dsbl (0 here) */
+        s->tdu_mc_dmode[i]  = (w >> 27) & 1u;
+        s->tdu_mc_hit[i]    = (w >> 20) & 1u;
+        s->tdu_mc_action[i] = (((w >> 12) & 0x3Fu) == 1u) ? 1u : 0u;
+        s->tdu_mc_m[i]      = (w >> 6) & 1u;
+        s->tdu_mc_exec[i]   = (w >> 2) & 1u;
+        s->tdu_mc_store[i]  = (w >> 1) & 1u;
+        s->tdu_mc_load[i]   = w & 1u;
+    } else if(i == 4u){
+        if(s->tdu_ic_dmode) return;
+        s->tdu_ic_dmode  = (w >> 27) & 1u;
+        s->tdu_ic_hit    = (w >> 24) & 1u;
+        s->tdu_ic_count  = (w >> 10) & 0x3FFFu;
+        s->tdu_ic_m      = (w >> 9) & 1u;
+        s->tdu_ic_action = ((w & 0x3Fu) == 1u) ? 1u : 0u;
+    }
+}
+/* M-mode execute trigger match on the current instruction address. */
+static int tdu_exec_hit(rv32_iss_t *s, uint32_t pc){
+    int any = 0;
+    for(uint32_t i = 0; i < 4u; i++){
+        if(s->tdu_mc_m[i] && s->tdu_mc_exec[i] && !s->tdu_mc_dmode[i]
+           && !s->tdu_mc_action[i] && s->tdu_tdata2[i] == pc){
+            s->tdu_mc_hit[i] = 1u;
+            any = 1;
+        }
+    }
+    return any;
+}
+/* M-mode data trigger match on a load/store effective address. */
+static int tdu_data_hit(rv32_iss_t *s, uint32_t addr, int is_load){
+    int any = 0;
+    for(uint32_t i = 0; i < 4u; i++){
+        int kind = is_load ? s->tdu_mc_load[i] : s->tdu_mc_store[i];
+        if(s->tdu_mc_m[i] && kind && !s->tdu_mc_dmode[i]
+           && !s->tdu_mc_action[i] && s->tdu_tdata2[i] == addr){
+            s->tdu_mc_hit[i] = 1u;
+            any = 1;
+        }
+    }
+    return any;
+}
+
 /* ---- SCR1 CSR read/write subset for the full trap mode ------------------------------ */
 /* Returns 1 and *val when the read is legal, 0 when it raises illegal instruction. */
 static int csr_read_val(rv32_iss_t *s, uint32_t csr, uint32_t *val, int *timing){
@@ -170,6 +247,11 @@ static int csr_read_val(rv32_iss_t *s, uint32_t csr, uint32_t *val, int *timing)
         case 0x343: v=s->csr_mtval; break;
         case 0x344: v=irq_effective(s); break;   /* mip: pending IRQ lines (IPIC-driven MEIP) */
         case 0x7E0: v=s->csr_mcounten & 0x5u; break;
+        /* TDU (0x7A0..0x7A7): tselect/tdata1/tdata2/tinfo (mcontrol + icount) */
+        case 0x7A0: v=s->tdu_tselect; break;
+        case 0x7A1: v=tdu_tdata1_read(s); break;
+        case 0x7A2: v=(s->tdu_tselect < 4u) ? s->tdu_tdata2[s->tdu_tselect] : 0u; break;
+        case 0x7A4: v=(s->tdu_tselect < 4u) ? 4u : ((s->tdu_tselect == 4u) ? 8u : 0u); break;
         /* IPIC (0xBF0..0xBF7): full 16-line model (see rv32_set_irq_lines) */
         case 0xBF0: v=(s->ipic_cisv < 16u) ? s->ipic_cisv : 0x10u; break; /* CISV */
         case 0xBF1: { /* CICSR: {IE, IP} of the interrupt currently in service */
@@ -225,6 +307,12 @@ static int csr_write_val(rv32_iss_t *s, uint32_t csr, uint32_t w){
         case 0x343: s->csr_mtval=w; return 1;
         case 0x344: return 1;   /* mip is derived from IRQ lines: write ignored, no exception */
         case 0x7E0: s->csr_mcounten=w & 0x5u; return 1;
+        case 0x7A0: if((w & 7u) < 5u) s->tdu_tselect = w & 7u; return 1;
+        case 0x7A1: tdu_tdata1_write(s, w); return 1;
+        case 0x7A2: if(s->tdu_tselect < 4u && !s->tdu_mc_dmode[s->tdu_tselect])
+                        s->tdu_tdata2[s->tdu_tselect] = w;
+                    return 1;
+        case 0x7A4: return 1;   /* tinfo is read-only */
         /* IPIC writes (all 8 registers are legal; CISV/ISVR are read-only/ignored) */
         case 0xBF0: return 1;                             /* CISV: RO */
         case 0xBF1: { /* CICSR: set IE of the in-service vector, optional IP clear */
@@ -281,6 +369,12 @@ void rv32_reset(rv32_iss_t *s, const rv32_env_t *env, uint32_t reset_pc){
     s->ipic_lines=0; s->ipic_lines_prev=0;
     s->ipic_ipr=0; s->ipic_ier=0; s->ipic_imr=0; s->ipic_iinvr=0;
     s->ipic_idxr=0; s->ipic_isvr=0; s->ipic_cisv=16u;
+    s->tdu_tselect=0;
+    for(int i=0;i<4;i++){ s->tdu_tdata2[i]=0; s->tdu_mc_dmode[i]=0; s->tdu_mc_m[i]=0;
+        s->tdu_mc_exec[i]=0; s->tdu_mc_load[i]=0; s->tdu_mc_store[i]=0;
+        s->tdu_mc_action[i]=0; s->tdu_mc_hit[i]=0; }
+    s->tdu_ic_dmode=0; s->tdu_ic_m=0; s->tdu_ic_action=0; s->tdu_ic_hit=0; s->tdu_ic_count=0;
+    s->imem_err_lo=0; s->imem_err_hi=0; s->dmem_err_lo=0; s->dmem_err_hi=0;
 }
 
 void rv32_step(rv32_iss_t *s, rv32_retire_t *r){
@@ -308,12 +402,37 @@ void rv32_step(rv32_iss_t *s, rv32_retire_t *r){
     uint32_t raw=LD(pc,2), insn, ilen;
     if((raw&3)!=3){ insn=rv32_rvc_expand((uint16_t)raw); ilen=2; }  /* compressed -> expand */
     else          { insn=LD(pc,4);                       ilen=4; }
+    /* AHB instruction-fetch error injection (mirrors the TB IMEM error range):
+     *  - a fetch word in the error range faults with cause 1, tval=pc, length 4
+     *    (IDU cannot decode a length from an error response -> RVI fault record);
+     *  - an RVI instruction at halfword offset 2 whose high half lies in an error
+     *    word faults with cause 1, tval=pc+2 (inc_pc), length 2 (err_rvi_hi). */
+    int fetch_fault=0; uint32_t fetch_tval=0;
+    if(full && s->imem_err_lo < s->imem_err_hi){
+        uint32_t wa = pc & ~3u;
+        if(wa >= s->imem_err_lo && wa < s->imem_err_hi){
+            fetch_fault=1; fetch_tval=pc; ilen=4u;
+        } else if((pc & 2u) && ((raw & 3u) == 3u)){
+            uint32_t whi = (pc + 2u) & ~3u;
+            if(whi >= s->imem_err_lo && whi < s->imem_err_hi){
+                fetch_fault=1; fetch_tval=pc+2u; ilen=2u;
+            }
+        }
+    }
     uint32_t opcode=insn&0x7f, rd=(insn>>7)&0x1f, f3=(insn>>12)&7, rs1=(insn>>15)&0x1f, rs2=(insn>>20)&0x1f, f7=(insn>>25)&0x7f;
     uint32_t a=x[rs1], b=x[rs2];
     uint32_t seq=pc+ilen, next=seq, rfi_next=seq, wv=0; int wen=0, trap=0, mask_rdd=0;
     uint32_t trap_cause=0, trap_tval=0;
     uint32_t mwe=0, mmask=0, maddr=0, mdata=0, cwe=0, ccmd=0, caddr=0, cdata=0;
 
+    /* TDU execute trigger: a matching PC raises a breakpoint exception before the
+     * instruction executes (mepc=pc, mcause=3, mtval=pc); the instruction is
+     * re-executed if the handler disables the trigger and mret's. */
+    if(fetch_fault){
+        trap=1; trap_cause=1; trap_tval=fetch_tval;
+    } else if(full && tdu_exec_hit(s, pc)){
+        trap=1; trap_cause=3; trap_tval=pc;
+    } else
         switch(opcode){
         case 0x37: wv=insn&0xfffff000; wen=1; break;                       /* LUI  */
         case 0x17: wv=pc+(insn&0xfffff000); wen=1; break;                  /* AUIPC*/
@@ -332,6 +451,9 @@ void rv32_step(rv32_iss_t *s, rv32_retire_t *r){
                     switch(f3){case 0:case 4:break;case 1:case 5:mis=(ad&1u)!=0;break;
                       case 2:mis=(ad&3u)!=0;break;default:ill=1;break;}
                     if(ill){ trap=1; trap_cause=2; trap_tval=insn; }
+                    else if(full && !mis && tdu_data_hit(s, ad, 1)){ trap=1; trap_cause=3; trap_tval=ad; }
+                    else if(full && !mis && s->dmem_err_lo < s->dmem_err_hi
+                            && ad >= s->dmem_err_lo && ad < s->dmem_err_hi){ trap=1; trap_cause=5; trap_tval=ad; }
                     else if(mis && full){ trap=1; trap_cause=4; trap_tval=ad; }
                     else { wen=1;
                       switch(f3){case 0:wv=(int32_t)(int8_t)LD(ad,1);break;case 1:wv=(int32_t)(int16_t)LD(ad,2);break;
@@ -339,6 +461,9 @@ void rv32_step(rv32_iss_t *s, rv32_retire_t *r){
         case 0x23:{ int32_t imm=(sext(insn>>25,7)<<5)|((insn>>7)&0x1f); uint32_t ad=a+imm; int ill=0, mis=0;
                     switch(f3){case 0:break;case 1:mis=(ad&1u)!=0;break;case 2:mis=(ad&3u)!=0;break;default:ill=1;break;}
                     if(ill){ trap=1; trap_cause=2; trap_tval=insn; }
+                    else if(full && !mis && tdu_data_hit(s, ad, 0)){ trap=1; trap_cause=3; trap_tval=ad; }
+                    else if(full && !mis && s->dmem_err_lo < s->dmem_err_hi
+                            && ad >= s->dmem_err_lo && ad < s->dmem_err_hi){ trap=1; trap_cause=7; trap_tval=ad; }
                     else if(mis && full){ trap=1; trap_cause=6; trap_tval=ad; }
                     else { switch(f3){case 0:ST(ad,1,b);break;case 1:ST(ad,2,b);break;case 2:ST(ad,4,b);break;}
                       mwe=1; mmask=(1u<<(1u<<f3))-1; maddr=ad; mdata=b&(f3==2?0xffffffffu:(1u<<(8u<<f3))-1); } } break; /* STORE */

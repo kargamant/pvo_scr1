@@ -66,13 +66,34 @@ for n in $names; do
   echo "$n.hex" > "$work/ti.txt"; cp "$hex" "$BUILD/$n.hex"
   rm -f "$work/res.txt" "$work/$n.dut.log" "$work/$n.ref.log" "$work/$n.ref.err" \
         "$work/$n.dut.mem" "$work/$n.ref.mem"
+  # Optional AHB error injection (default off). The two error directed tests get
+  # their documented range automatically when no explicit env is supplied; any
+  # test can be pointed at a range with IMEM_ERR_LO/HI or DMEM_ERR_LO/HI.
+  env_imem_lo=${IMEM_ERR_LO:-}; env_imem_hi=${IMEM_ERR_HI:-}
+  env_dmem_lo=${DMEM_ERR_LO:-}; env_dmem_hi=${DMEM_ERR_HI:-}
+  case "$n" in
+    bpu_imem_err) [ -z "$env_imem_lo" ] && { env_imem_lo=9000; env_imem_hi=9004; } ;;
+    bpu_dmem_err) [ -z "$env_dmem_lo" ] && { env_dmem_lo=9000; env_dmem_hi=9004; } ;;
+  esac
+  err_args=()
+  if [ -n "$env_imem_lo" ]; then
+    err_args+=("+IMEM_ERR_LO=${env_imem_lo#0x}")
+    [ -n "$env_imem_hi" ] && err_args+=("+IMEM_ERR_HI=${env_imem_hi#0x}")
+  fi
+  if [ -n "$env_dmem_lo" ]; then
+    err_args+=("+DMEM_ERR_LO=${env_dmem_lo#0x}")
+    [ -n "$env_dmem_hi" ] && err_args+=("+DMEM_ERR_HI=${env_dmem_hi#0x}")
+  fi
   ( cd "$BUILD" && timeout 900 ./verilator/Vscr1_top_tb_ahb \
         +test_info="$work/ti.txt" +test_results="$work/res.txt" \
         +imem_pattern=$IMEM_PATTERN +dmem_pattern=$DMEM_PATTERN \
-        +rvfi_log="$work/$n.dut.log" +mem_dump="$work/$n.dut.mem" >/dev/null 2>&1 )
+        +rvfi_log="$work/$n.dut.log" +mem_dump="$work/$n.dut.mem" \
+        "${err_args[@]}" >/dev/null 2>&1 )
   simrc=$?
   iss_extra=""; cmp_extra=""
   if [ "$FULL_TRAPS" = 1 ]; then iss_extra="--full-traps"; cmp_extra="--full-traps"; fi
+  IMEM_ERR_LO="$env_imem_lo" IMEM_ERR_HI="$env_imem_hi" \
+  DMEM_ERR_LO="$env_dmem_lo" DMEM_ERR_HI="$env_dmem_hi" \
   "$ISS" "$hex" --reset 0x200 --stop 0xf8 --dump-mem "$work/$n.ref.mem" $iss_extra \
         > "$work/$n.ref.log" 2> "$work/$n.ref.err"
   issrc=$?

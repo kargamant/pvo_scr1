@@ -59,6 +59,19 @@ typedef struct {
     uint32_t   ipic_ipr, ipic_ier, ipic_imr, ipic_iinvr, ipic_idxr;
     uint32_t   ipic_isvr;
     uint32_t   ipic_cisv;
+    /* TDU (SCR1_TDU_EN): 4 mcontrol triggers + icount. M-mode permits dmode=0
+     * triggers with action=0 to raise a breakpoint exception (mcause=3). */
+    uint32_t   tdu_tselect;
+    uint32_t   tdu_tdata2[4];
+    uint32_t   tdu_mc_dmode[4], tdu_mc_m[4], tdu_mc_exec[4];
+    uint32_t   tdu_mc_load[4], tdu_mc_store[4], tdu_mc_action[4], tdu_mc_hit[4];
+    uint32_t   tdu_ic_dmode, tdu_ic_m, tdu_ic_action, tdu_ic_hit;
+    uint32_t   tdu_ic_count;
+    /* Optional AHB error injection ranges, half-open [lo,hi); lo>=hi = disabled.
+     * imem errors raise instruction access fault (cause 1); dmem errors raise load/store
+     * access fault (cause 5/7), mirroring the TB model plusargs IMEM_ERR_LO/HI, DMEM_ERR_LO/HI. */
+    uint32_t   imem_err_lo, imem_err_hi;
+    uint32_t   dmem_err_lo, dmem_err_hi;
 } rv32_iss_t;
 
 typedef struct {
@@ -78,6 +91,9 @@ typedef struct {
 void rv32_reset(rv32_iss_t *s, const rv32_env_t *env, uint32_t reset_pc);
 /* Enable (1) or disable (0) the SCR1 CSR/trap model. Disabled after rv32_reset. */
 void rv32_set_full_traps(rv32_iss_t *s, int enable);
+/* Configure AHB error injection ranges (half-open [lo,hi); pass lo=hi=0 to disable). */
+void rv32_set_mem_err(rv32_iss_t *s, uint32_t imem_lo, uint32_t imem_hi,
+                      uint32_t dmem_lo, uint32_t dmem_hi);
 /* Set the directly modelled pending interrupt bits (MSIP=1<<3, MTIP=1<<7; other bits
  * ignored). MEIP (1<<11) is derived from the IPIC model and set via rv32_set_irq_lines. */
 void rv32_set_irq(rv32_iss_t *s, uint32_t pending);

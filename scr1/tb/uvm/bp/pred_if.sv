@@ -82,6 +82,7 @@ interface pred_if (input logic clk);
     logic        imem_resp_received, imem_resp_vd;
     logic        new_pc_unaligned, new_pc_unaligned_next;
     logic        stop_fetch;
+    logic        imem_err_stop;    // IMEM error response stopping fetch (ifu_stop_req error term)
 
     // IFU steer-class internals
     logic        btb_dir_ok, btb_rvclo_fetch;

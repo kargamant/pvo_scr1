@@ -142,6 +142,20 @@ int main(int argc, char **argv) {
     rv32_env_t env = { ld, st, tcsr, NULL };
     rv32_reset(&s, &env, reset);
     rv32_set_full_traps(&s, full);
+    {   /* Optional AHB error injection (same env as the TB plusargs, plain hex or 0x). */
+        const char *e; uint32_t ilo=0, ihi=0, dlo=0, dhi=0;
+        if ((e = getenv("IMEM_ERR_LO")) != NULL) {
+            ilo = (uint32_t)strtoul(e, NULL, 16);
+            e = getenv("IMEM_ERR_HI");
+            ihi = (e != NULL) ? (uint32_t)strtoul(e, NULL, 16) : ilo + 4u;
+        }
+        if ((e = getenv("DMEM_ERR_LO")) != NULL) {
+            dlo = (uint32_t)strtoul(e, NULL, 16);
+            e = getenv("DMEM_ERR_HI");
+            dhi = (e != NULL) ? (uint32_t)strtoul(e, NULL, 16) : dlo + 4u;
+        }
+        rv32_set_mem_err(&s, ilo, ihi, dlo, dhi);
+    }
     timer_reset();                            /* timer_irq=1 after reset (mtimecmp=0) */
     long n = 0;
     int stopped_trap = 0;

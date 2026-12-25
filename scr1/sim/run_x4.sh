@@ -4,9 +4,12 @@
 # Scope: xsim 2023.2 (4-state by default) runs for
 #   * L1 : standalone leaf-block X-injection bench tb_bp_x_leaf
 #          (scr1/tb/uvm/bp/bp_x_leaf_tb.sv + existing bp_assertions BPU-A-001..011,019,031,032)
-#   * core ALL-ON (CFG-01/CFG-14 all-on): the 69-run core UVM set (58 plain + 11 special runs,
-#          every scr1/build/bpu_tests/*.hex except bpu_stress, which does not fit the core UVM
-#          500 us timeout and is excluded by run_cov.sh as well).  The core build is made from
+#   * core ALL-ON (CFG-01/CFG-14 all-on): the default core X4 set (74 plain + 16 special =
+#          90 runs on the 83-test COVLINE+COVTOG set: every TESTS_DIR/*.hex except bpu_stress,
+#          which does not fit the core UVM 500 us timeout and is excluded by run_cov.sh as
+#          well).  The 5 COVLINE multi-trap/TDU/AHB-error tests are special-only (they need
+#          +SB_FULL_TRAPS, and the error tests the IMEM_ERR_*/DMEM_ERR_* TB plusargs + DPI
+#          ISS env); the COVTOG plain tests, bpu_wfi_halt and bpu_trap_csr run plain.  The core build is made from
 #          a /tmp copy of tb_top.sv with scr1/tb/uvm/bp/x4_core_hook.svh inserted before the
 #          final `endmodule`; repository tb_top.sv and RTL are NOT modified.
 #
@@ -188,10 +191,19 @@ run_core_one() {
               --testplusarg UVM_TESTNAME=bpu_l2_test --testplusarg BPU_COV_VERBOSE)
     [ "$INJECT" = 1 ] && tp+=(--testplusarg X_INJECT)
     local a
+    # AHB error injection env for the DPI ISS (dpi_iss.c reads IMEM_ERR_LO/HI and
+    # DMEM_ERR_LO/HI from the environment; the TB reads the same values as
+    # plusargs).  Only runs whose args name them get the env.
+    local err_env=()
     if [ "$args" != "-" ]; then
-        for a in $args; do tp+=(--testplusarg "$a"); done
+        for a in $args; do
+            tp+=(--testplusarg "$a")
+            case "$a" in
+                IMEM_ERR_LO=*|IMEM_ERR_HI=*|DMEM_ERR_LO=*|DMEM_ERR_HI=*) err_env+=("$a") ;;
+            esac
+        done
     fi
-    timeout "$TIMEOUT_S" xsim tb -R "${tp[@]}" > run.log 2>&1
+    env "${err_env[@]}" timeout "$TIMEOUT_S" xsim tb -R "${tp[@]}" > run.log 2>&1
     local rc=$?
     local ok=1 why=""
     [ "$rc" = 0 ] || { ok=0; why="$why rc=$rc"; }
@@ -215,11 +227,19 @@ run_core_one() {
         done
     fi
     local key
-    for key in MID_RESET_AT_CYCLE MID_RESET_LEN DMEM_STALL IMEM_STALL LATE_RESET_AT_END SB_ALLOW_DUT_TRAP; do
+    for key in MID_RESET_AT_CYCLE MID_RESET_LEN DMEM_STALL IMEM_STALL LATE_RESET_AT_END SB_ALLOW_DUT_TRAP \
+               SB_FULL_TRAPS IMEM_ERR_LO IMEM_ERR_HI DMEM_ERR_LO DMEM_ERR_HI; do
         if printf '%s\n' "$cmdline" | grep -q -- "-testplusarg $key"; then
             case " $args " in *" $key"*) ;; *) ok=0; why="$why unexpected:$key" ;; esac
         fi
     done
+    # Error-injection evidence: the TB must report the configured range in the log.
+    case " $args " in
+        *" IMEM_ERR_LO="*) grep -q '^MEM_ERR: IMEM error range' run.log || { ok=0; why="$why no_imem_err_range"; } ;;
+    esac
+    case " $args " in
+        *" DMEM_ERR_LO="*) grep -q '^MEM_ERR: DMEM error range' run.log || { ok=0; why="$why no_dmem_err_range"; } ;;
+    esac
     grep -q '^X4_MONITOR ' run.log || { ok=0; why="$why no_X4_MONITOR"; }
     grep -Eq '^X4_MONITOR .*xfail=0( |$)' run.log || { ok=0; why="$why xfail"; }
     grep -q '^BPU_SVA_SUMMARY CORE failures=0' run.log || { ok=0; why="$why sva_fail"; }
@@ -262,8 +282,17 @@ build_default_list() {
         "bpu_late_trained bpu_fencei LATE_RESET_AT_END"
         "bpu_late_steered bpu_safe LATE_RESET_AT_END"
         "bpu_overlap_rvi_imemwait0 bpu_overlap_rvi IMEM_STALL=00000000"
+        # COVLINE trap/error tests: multi-trap/TDU/error need +SB_FULL_TRAPS (the
+        # default envelope scoreboard stops at the first trap); the two AHB error
+        # tests also need the error range as TB plusargs AND in the DPI ISS
+        # environment (exported in run_core_one).  Special-only, never plain.
+        "bpu_tdu_trigger bpu_tdu_trigger SB_FULL_TRAPS"
+        "bpu_tdu_dtrigger bpu_tdu_dtrigger SB_FULL_TRAPS"
+        "bpu_illegal_csr bpu_illegal_csr SB_FULL_TRAPS"
+        "bpu_imem_err bpu_imem_err SB_FULL_TRAPS IMEM_ERR_LO=9000 IMEM_ERR_HI=9004"
+        "bpu_dmem_err bpu_dmem_err SB_FULL_TRAPS DMEM_ERR_LO=9000 DMEM_ERR_HI=9004"
     )
-    local special_only=" bpu_trap_misalign_t2 bpu_trap_misalign_other bpu_trap_store_misalign "
+    local special_only=" bpu_trap_misalign_t2 bpu_trap_misalign_other bpu_trap_store_misalign bpu_tdu_trigger bpu_tdu_dtrigger bpu_illegal_csr bpu_imem_err bpu_dmem_err "
     local s t; local -a plan=()
     local tn
     for s in "${specials[@]}"; do
