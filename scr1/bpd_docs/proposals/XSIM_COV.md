@@ -1,30 +1,39 @@
 # XSIM_COV_REPORT — interim xsim 2023.2 code coverage (`--cc_type sbct`)
 
 **Дата:** 2026-12-25  
-**Baseline:** `/home/toast/pvo_xsimcov`, detached HEAD `f4f4864777b7` (fixed-RTL baseline; RTL и тесты не изменялись)  
+**Baseline (current):** `171a073` (C31F + WTESTS integrated; RTL unchanged == `bpd@7781aa6`; 69 BPU tests / 87 core runs). Historical: `/home/toast/pvo_xsimcov`, detached HEAD `f4f4864777b7` (fixed-RTL baseline, 62 tests / 77 runs).
 **Инструмент:** Vivado Simulator / `xelab` / `xcrg` 2023.2 (build 4029153), `--cc_type sbct` = statement, branch, condition, toggle  
-**Статус:** flow реализован и выполнен на полном default-наборе **77/77 PASS**; опциональный `-a` (78 прогонов) также выполнен: **78/78 PASS**. Это **interim-измерение**, не M6 closure.
+**Статус:** flow реализован и выполнен на полном default-наборе **87/87 PASS** (baseline `171a073`, 701 s); опциональный `-a` (78 прогонов) выполнен исторически: **78/78 PASS**; `-a` для 87-набора не перезапускался. Это **interim-измерение**, не M6 closure.
 
-**Коротко (default 77; statement / branch / condition / toggle bits):** SCOPE **301/319 (94.36%) / 237/258 (91.86%) / 70/75 (93.33%) / 3398/53488 (6.35%)**; BPU **52/56 (92.86%) / 36/38 (94.74%) / 12/12 (100.00%) / 1367/49364 (2.77%)**; IFU **137/143 (95.80%) / 114/122 (93.44%) / 48/49 (97.96%) / 1037/2186 (47.44%)**; EXU **112/120 (93.33%) / 87/98 (88.78%) / 10/14 (71.43%) / 994/1938 (51.29%)**; RTL **1655/2488 (66.52%) / 948/1697 (55.86%) / 127/281 (45.20%) / 10312/73282 (14.07%)**. FSM и MC/DC не измеряются; xcrg dashboard Toggle — per-file average, не bit-weighted.
+**Коротко (current default 87; statement / branch / condition / toggle bits):** SCOPE **301/319 (94.36%) / 237/258 (91.86%) / 71/75 (94.67%) / 3741/53488 (6.99%)** (fileavg 35.29%); BPU **52/56 (92.86%) / 36/38 (94.74%) / 12/12 (100.00%) / 1633/49364 (3.31%)**; IFU **137/143 (95.80%) / 114/122 (93.44%) / 48/49 (97.96%) / 1037/2186 (47.44%)**; EXU **112/120 (93.33%) / 87/98 (88.78%) / 11/14 (78.57%) / 1071/1938 (55.26%)**; RTL **1711/2488 (68.77%) / 1001/1697 (58.99%) / 131/281 (46.62%) / 11281/73282 (15.39%)**; ALL **4930/6247 (78.92%) / 1840/2898 (63.49%) / 377/607 (62.11%) / 14229/101370 (14.04%)**. FSM и MC/DC не измеряются; xcrg dashboard Toggle — per-file average, не bit-weighted. **Historical 77/77**: SCOPE 94.36/91.86/93.33/6.35; BPU 92.86/94.74/100/2.77; IFU 95.80/93.44/97.96/47.44; EXU 93.33/88.78/71.43/51.29; RTL 66.52/55.86/45.20/14.07; ALL 77.99/61.63/60.46/13.06.
 
-> **Границы измерения.** xsim 2023.2 `--cc_type sbct` не поддерживает FSM и MC/DC; они **не измерены** (отложены до появления инструмента, **не waiver**). Condition coverage xsim — это outcome-покрытие условий, **не MC/DC**. Тесты на закрытие пробелов (toggle/условия/FSM/MC-DC) в этом запуске **не добавлялись**. Числа Verilator 5.055 (118/118) остаются отдельными provisional-числами; они не заменены и не совпадают с xsim по определениям метрик и набору тестов.
+> **Границы измерения.** xsim 2023.2 `--cc_type sbct` не поддерживает FSM и MC/DC; они **не измерены** (отложены до появления инструмента, **не waiver**). Condition coverage xsim — это outcome-покрытие условий, **не MC/DC**. Тесты на закрытие пробелов (toggle/условия/FSM/MC-DC) в этом запуске **не добавлялись** (новые 7 тестов и 3 special — из C31F/WTESTS, не gap-closing). Числа Verilator 5.055 (current 125/125: 69 BPU + 56 ISA) остаются отдельными provisional-числами; они не заменены и не совпадают с xsim по определениям метрик и набору тестов.
 
-**Артефакты:** этот отчёт; [`xsimcov.patch`](xsimcov.patch) (diff от `f4f4864`, только новые файлы); рабочие логи/БД/HTML — `/tmp/xsimcov_work/` (полный 77), `/tmp/xsimcov_work_a/` (78, `-a`), `/tmp/xsimcov_smoke/` (feasibility), `/tmp/xsimcov_full.log` и `/tmp/xsimcov_full_a.log` (stdout запусков).
+**Артефакты (current):** этот отчёт; рабочие логи/БД/HTML — `/tmp/int3_xsim_cc/work87/` (87 прогонов; `report/`, `logs/`, `run_meta.json`); stdout — `/tmp/int3_logs/xsim_codecov87.log`. Historical: `/tmp/xsimcov_work/` (77), `/tmp/xsimcov_work_a/` (78, `-a`), `/tmp/xsimcov_smoke/`, `/tmp/xsimcov_full.log`, `/tmp/xsimcov_full_a.log`; [`xsimcov.patch`](xsimcov.patch) (diff от `f4f4864`, historical first version).
 
-## 1. Фактические числа xsim (default 77 прогонов)
+## 1. Фактические числа xsim (current default 87 прогонов, baseline `171a073`)
 
 | группа | файлов | statement | branch | condition | toggle bits | toggle xcrg-fileavg |
 |---|---:|---:|---:|---:|---:|---:|
-| ALL | 44 | 4872/6247 (77.99%) | 1786/2898 (61.63%) | 367/607 (60.46%) | 13238/101370 (13.06%) | 30.59% |
-| RTL | 32 | 1655/2488 (66.52%) | 948/1697 (55.86%) | 127/281 (45.20%) | 10312/73282 (14.07%) | 37.59% |
-| RTL_TB | 43 | 4872/6247 (77.99%) | 1786/2898 (61.63%) | 367/607 (60.46%) | 13216/86198 (15.33%) | 31.30% |
-| SCOPE | 7 | 301/319 (94.36%) | 237/258 (91.86%) | 70/75 (93.33%) | 3398/53488 (6.35%) | 34.29% |
-| BPU | 5 | 52/56 (92.86%) | 36/38 (94.74%) | 12/12 (100.00%) | 1367/49364 (2.77%) | 28.27% |
+| ALL | 44 | 4930/6247 (78.92%) | 1840/2898 (63.49%) | 377/607 (62.11%) | 14229/101370 (14.04%) | 32.42% |
+| RTL | 32 | 1711/2488 (68.77%) | 1001/1697 (58.99%) | 131/281 (46.62%) | 11281/73282 (15.39%) | 40.05% |
+| RTL_TB | 43 | 4930/6247 (78.92%) | 1840/2898 (63.49%) | 377/607 (62.11%) | 14207/86198 (16.48%) | 33.17% |
+| SCOPE | 7 | 301/319 (94.36%) | 237/258 (91.86%) | 71/75 (94.67%) | 3741/53488 (6.99%) | 35.29% |
+| BPU | 5 | 52/56 (92.86%) | 36/38 (94.74%) | 12/12 (100.00%) | 1633/49364 (3.31%) | 28.86% |
 | IFU | 1 | 137/143 (95.80%) | 114/122 (93.44%) | 48/49 (97.96%) | 1037/2186 (47.44%) | 47.44% |
-| EXU | 1 | 112/120 (93.33%) | 87/98 (88.78%) | 10/14 (71.43%) | 994/1938 (51.29%) | 51.29% |
-| RTL_OTHER | 25 | 1354/2169 (62.43%) | 711/1439 (49.41%) | 57/206 (27.67%) | 6914/19794 (34.93%) | 38.51% |
-| TB | 11 | 3217/3759 (85.58%) | 838/1201 (69.78%) | 240/326 (73.62%) | 2904/12916 (22.48%) | 13.01% |
-| UVM_LIB | 1 | 0/0 (0.00%) | 0/0 (0.00%) | 0/0 (0.00%) | 22/15172 (0.15%) | 0.14% |
+| EXU | 1 | 112/120 (93.33%) | 87/98 (88.78%) | 11/14 (78.57%) | 1071/1938 (55.26%) | 55.26% |
+| RTL_OTHER | 25 | 1410/2169 (65.01%) | 764/1439 (53.09%) | 60/206 (29.13%) | 7540/19794 (38.09%) | 41.39% |
+| TB | 11 | 3219/3759 (85.63%) | 839/1201 (69.86%) | 246/326 (75.46%) | 2926/12916 (22.65%) | 13.13% |
+| UVM_LIB | 1 | 0/0 (0.00%) | 0/0 (0.00%) | 0/0 (0.00%) | 22/15172 (0.14%) | 0.14% |
+| UNMAPPED | 0 | 0/0 (0.00%) | 0/0 (0.00%) | 0/0 (0.00%) | 0/0 (0.00%) | 0.00% |
+
+**Historical (77 прогонов, fixed-RTL `f4f4864`):** ALL 4872/6247 (77.99%) / 1786/2898
+(61.63%) / 367/607 (60.46%) / 13238/101370 (13.06%); RTL 1655/2488 (66.52%) / 948/1697
+(55.86%) / 127/281 (45.20%) / 10312/73282 (14.07%); SCOPE 301/319 (94.36%) / 237/258
+(91.86%) / 70/75 (93.33%) / 3398/53488 (6.35%); BPU 52/56 / 36/38 / 12/12 / 1367/49364
+(2.77%); IFU 137/143 / 114/122 / 48/49 / 1037/2186; EXU 112/120 / 87/98 / 10/14 (71.43%)
+/ 994/1938 (51.29%); RTL_OTHER 1354/2169 / 711/1439 / 57/206 / 6914/19794; TB 3217/3759 /
+838/1201 / 240/326 / 2904/12916; UVM_LIB 22/15172.
 
 Группы (как в `scr1/sim/codecov_report.py` и отчёте xcrg):
 - **RTL** — все 32 файла `scr1/src/**`, попавшие в xcrg-отчёт.
@@ -34,52 +43,65 @@
 - **UVM_LIB** — 1 файл встроенного `xlnx_uvm_package.sv` из поставки Vivado (`/proj/xbuilds/...`): statement/branch/condition = 0, только toggle-биты; в RTL-итоги не входит.
 - **ALL** — все 44 файла, которые xcrg вывел в отчёте (32 RTL + 11 TB + 1 UVM_LIB).
 
-**xcrg dashboard (официальная сводка xcrg):** files=44, modules=50, instances=4543; Statement=77.9894, Branch=61.6287, Condition=60.4613, Toggle=30.58. В терминале xcrg `Statement` называется `Line Coverage Score`; в HTML — `Statement Coverage Score`.
+**xcrg dashboard (официальная сводка xcrg, current 87):** files=44, modules=50, instances=5133;
+Statement=78.9179, Branch=63.4921, Condition=62.1087, Toggle=32.41. Historical 77:
+instances=4543; Statement=77.9894, Branch=61.6287, Condition=60.4613, Toggle=30.58. В терминале xcrg `Statement` называется `Line Coverage Score`; в HTML — `Statement Coverage Score`.
 
 > **Важно про Toggle в xcrg.** `Toggle Coverage Score` в dashboard — это **среднее арифметическое per-file toggle-процентов** (проверено на smoke: 21.99 при точном среднем 21.997), а не отношение покрытых toggle-точек к общим. В таблице выше `toggle bits` — честное отношение `covered/total` по битовым направлениям; `toggle xcrg-fileavg` — среднее per-file (для ALL совпадает с dashboard с точностью до округления). Для scope/RTL значимая величина — `toggle bits`; xcrg-число для ALL завышено за счёт маленьких файлов с высоким процентом. Для этого запуска: xcrg dashboard Toggle=30.58%, bit-weighted ALL=13.06%.
 
-**Что именно вошло в отчёт:** 44 файла = 32 RTL + 11 TB + 1 UVM_LIB; xcrg сгенерировал **44** per-file HTML-страниц (ожидалось 44; missing=0). Merged DB: `/tmp/xsimcov_work/work/merged/xsim.codeCov/merged/xsim.CCInfo` (4.5 MB); HTML-отчёт: 838.6 MB (растёт из-за `*_mcopyN` копий инстансов: instances=4543); логов прогонов: 77.
+**Что именно вошло в отчёт (current):** 44 файла = 32 RTL + 11 TB + 1 UVM_LIB; xcrg
+сгенерировал 44 per-file HTML-страницы; merged DB и HTML — в
+`/tmp/int3_xsim_cc/work87/` (instances=5133 из-за `*_mcopyN` копий); логов прогонов: 87.
+Historical 77: `/tmp/xsimcov_work/work/` (merged DB 4.5 MB, HTML 838.6 MB, instances=4543,
+77 логов).
 
-**Цели §5.3 (line≥99, branch≥98, condition≥95, toggle≥90, FSM 100%):** по scope (BPU+IFU+EXU) xsim даёт statement 94.36%, branch 91.86%, condition 93.33%, toggle bits 6.35%; BPU 92.86/94.74/100.00/2.77%, IFU 95.80/93.44/97.96/47.44%, EXU 93.33/88.78/71.43/51.29%. Цели не достигнуты (BPU condition 100% — это 12 точек, при 0 condition-точках в RAS и без MC/DC; не считать выполнением condition-цели). FSM не измерялся.
+**Цели §5.3 (line≥99, branch≥98, condition≥95, toggle≥90, FSM 100%):** по scope (BPU+IFU+EXU) xsim на baseline `171a073` даёт statement 94.36%, branch 91.86%, condition 94.67%, toggle bits 6.99%; BPU 92.86/94.74/100.00/3.31%, IFU 95.80/93.44/97.96/47.44%, EXU 93.33/88.78/78.57/55.26%. **Цели не достигнуты** (BPU condition 100% — это 12 точек, при 0 condition-точках в RAS и без MC/DC; не считать выполнением condition-цели). FSM не измерялся.
 
-Полные per-file данные (включая TB/UVM_LIB): `/tmp/xsimcov_work/work/report/codecov_files.csv`; машиночитаемая сводка: `codecov_summary.csv` / `.json`; человекочитаемая: `codecov_summary.md` / `.txt`. Сверка парсера: 44/44 per-file `covered/total` совпали с `files.html` scores (расхождение ≤0.02 п.п.), суммы по Statement/Branch/Condition совпадают с xcrg dashboard.
+Полные per-file данные (включая TB/UVM_LIB): `/tmp/int3_xsim_cc/work87/report/codecov_files.csv`; машиночитаемая сводка: `codecov_summary.csv` / `.json`; человекочитаемая: `codecov_summary.md` / `.txt`. Сверка парсера: 44/44 per-file `covered/total` совпали с `files.html` scores (расхождение ≤0.02 п.п.), суммы по Statement/Branch/Condition совпадают с xcrg dashboard.
 
-### 1.1 Per-file RTL (32 файла)
+### 1.1 Per-file RTL (32 файла, current 87)
 
 | группа | файл | statement | branch | condition | toggle bits |
 |---|---|---:|---:|---:|---:|
-| BPU | `src/core/pipeline/scr1_pipe_bht.sv` | 12/12 (100.00%) | 8/8 (100.00%) | 2/2 (100.00%) | 4/6148 (0.07%) |
-| BPU | `src/core/pipeline/scr1_pipe_bpred.sv` | 6/6 (100.00%) | 9/9 (100.00%) | 8/8 (100.00%) | 424/466 (90.99%) |
-| BPU | `src/core/pipeline/scr1_pipe_btb.sv` | 13/13 (100.00%) | 6/6 (100.00%) | 1/1 (100.00%) | 382/34938 (1.09%) |
-| BPU | `src/core/pipeline/scr1_pipe_ibtb.sv` | 7/7 (100.00%) | 5/5 (100.00%) | 1/1 (100.00%) | 471/7612 (6.19%) |
-| BPU | `src/core/pipeline/scr1_pipe_ras.sv` | 14/18 (77.78%) | 8/10 (80.00%) | 0/0 (0.00%) | 86/200 (43.00%) |
-| IFU | `src/core/pipeline/scr1_pipe_ifu.sv` | 137/143 (95.80%) | 114/122 (93.44%) | 48/49 (97.96%) | 1037/2186 (47.44%) |
-| EXU | `src/core/pipeline/scr1_pipe_exu.sv` | 112/120 (93.33%) | 87/98 (88.78%) | 10/14 (71.43%) | 994/1938 (51.29%) |
-| RTL_OTHER | `src/core/pipeline/scr1_ipic.sv` | 98/134 (73.13%) | 48/78 (61.54%) | 1/2 (50.00%) | 43/904 (4.76%) |
-| RTL_OTHER | `src/core/pipeline/scr1_pipe_csr.sv` | 152/209 (72.73%) | 93/174 (53.45%) | 2/3 (66.67%) | 545/2398 (22.73%) |
-| RTL_OTHER | `src/core/pipeline/scr1_pipe_hdu.sv` | 97/158 (61.39%) | 55/116 (47.41%) | 3/17 (17.65%) | 120/814 (14.74%) |
-| RTL_OTHER | `src/core/pipeline/scr1_pipe_ialu.sv` | 74/85 (87.06%) | 68/88 (77.27%) | 6/25 (24.00%) | 1154/1650 (69.94%) |
-| RTL_OTHER | `src/core/pipeline/scr1_pipe_idu.sv` | 310/412 (75.24%) | 60/120 (50.00%) | 2/2 (100.00%) | 190/194 (97.94%) |
-| RTL_OTHER | `src/core/pipeline/scr1_pipe_lsu.sv` | 17/22 (77.27%) | 21/27 (77.78%) | 13/27 (48.15%) | 98/102 (96.08%) |
-| RTL_OTHER | `src/core/pipeline/scr1_pipe_mprf.sv` | 4/4 (100.00%) | 7/7 (100.00%) | 0/0 (0.00%) | 807/2086 (38.69%) |
-| RTL_OTHER | `src/core/pipeline/scr1_pipe_tdu.sv` | 109/236 (46.19%) | 42/96 (43.75%) | 1/24 (4.17%) | 90/1068 (8.43%) |
-| RTL_OTHER | `src/core/pipeline/scr1_pipe_top.sv` | 0/0 (0.00%) | 0/0 (0.00%) | 0/0 (0.00%) | 1193/2464 (48.42%) |
-| RTL_OTHER | `src/core/primitives/scr1_reset_cells.sv` | 15/15 (100.00%) | 16/22 (72.73%) | 0/6 (0.00%) | 98/100 (98.00%) |
-| RTL_OTHER | `src/core/scr1_core_top.sv` | 0/0 (0.00%) | 2/2 (100.00%) | 0/0 (0.00%) | 189/862 (21.93%) |
-| RTL_OTHER | `src/core/scr1_dm.sv` | 117/362 (32.32%) | 59/294 (20.07%) | 3/43 (6.98%) | 38/1550 (2.45%) |
-| RTL_OTHER | `src/core/scr1_dmi.sv` | 16/30 (53.33%) | 9/15 (60.00%) | 0/4 (0.00%) | 2/482 (0.41%) |
+|---|---|---:|---:|---:|---:|
+| RTL_OTHER | `src/top/scr1_top_ahb.sv` | 0/0 (0.00%) | 0/0 (0.00%) | 0/0 (0.00%) | 1034/1580 (65.44%) |
+| RTL_OTHER | `src/core/scr1_core_top.sv` | 0/0 (0.00%) | 2/2 (100.00%) | 0/0 (0.00%) | 256/862 (29.70%) |
 | RTL_OTHER | `src/core/scr1_scu.sv` | 29/51 (56.86%) | 18/38 (47.37%) | 0/3 (0.00%) | 60/244 (24.59%) |
+| RTL_OTHER | `src/core/primitives/scr1_reset_cells.sv` | 15/15 (100.00%) | 16/22 (72.73%) | 0/6 (0.00%) | 98/100 (98.00%) |
+| RTL_OTHER | `src/core/pipeline/scr1_pipe_top.sv` | 0/0 (0.00%) | 0/0 (0.00%) | 0/0 (0.00%) | 1239/2464 (50.28%) |
+| IFU | `src/core/pipeline/scr1_pipe_ifu.sv` | 137/143 (95.80%) | 114/122 (93.44%) | 48/49 (97.96%) | 1037/2186 (47.44%) |
+| BPU | `src/core/pipeline/scr1_pipe_bpred.sv` | 6/6 (100.00%) | 9/9 (100.00%) | 8/8 (100.00%) | 424/466 (90.99%) |
+| BPU | `src/core/pipeline/scr1_pipe_ibtb.sv` | 7/7 (100.00%) | 5/5 (100.00%) | 1/1 (100.00%) | 493/7612 (6.48%) |
+| BPU | `src/core/pipeline/scr1_pipe_ras.sv` | 14/18 (77.78%) | 8/10 (80.00%) | 0/0 (0.00%) | 90/200 (45.00%) |
+| RTL_OTHER | `src/core/pipeline/scr1_pipe_idu.sv` | 312/412 (75.73%) | 62/120 (51.67%) | 2/2 (100.00%) | 190/194 (97.94%) |
+| EXU | `src/core/pipeline/scr1_pipe_exu.sv` | 112/120 (93.33%) | 87/98 (88.78%) | 11/14 (78.57%) | 1071/1938 (55.26%) |
+| RTL_OTHER | `src/core/pipeline/scr1_pipe_ialu.sv` | 75/85 (88.24%) | 69/88 (78.41%) | 6/25 (24.00%) | 1154/1650 (69.94%) |
+| RTL_OTHER | `src/core/pipeline/scr1_pipe_lsu.sv` | 17/22 (77.27%) | 21/27 (77.78%) | 13/27 (48.15%) | 98/102 (96.08%) |
+| RTL_OTHER | `src/core/pipeline/scr1_pipe_mprf.sv` | 4/4 (100.00%) | 7/7 (100.00%) | 0/0 (0.00%) | 873/2086 (41.85%) |
+| RTL_OTHER | `src/core/pipeline/scr1_pipe_csr.sv` | 166/209 (79.43%) | 112/174 (64.37%) | 3/3 (100.00%) | 577/2398 (24.06%) |
+| RTL_OTHER | `src/core/pipeline/scr1_ipic.sv` | 124/134 (92.54%) | 68/78 (87.18%) | 2/2 (100.00%) | 182/904 (20.13%) |
+| RTL_OTHER | `src/core/pipeline/scr1_pipe_tdu.sv` | 109/236 (46.19%) | 42/96 (43.75%) | 1/24 (4.17%) | 92/1068 (8.61%) |
+| RTL_OTHER | `src/core/pipeline/scr1_pipe_hdu.sv` | 97/158 (61.39%) | 55/116 (47.41%) | 3/17 (17.65%) | 120/814 (14.74%) |
 | RTL_OTHER | `src/core/scr1_tapc.sv` | 38/91 (41.76%) | 23/86 (26.74%) | 0/8 (0.00%) | 3/90 (3.33%) |
 | RTL_OTHER | `src/core/scr1_tapc_shift_reg.sv` | 4/16 (25.00%) | 2/10 (20.00%) | 0/0 (0.00%) | 2/284 (0.70%) |
 | RTL_OTHER | `src/core/scr1_tapc_synchronizer.sv` | 37/52 (71.15%) | 17/26 (65.38%) | 0/0 (0.00%) | 2/72 (2.78%) |
-| RTL_OTHER | `src/top/scr1_dmem_ahb.sv` | 60/76 (78.95%) | 51/72 (70.83%) | 4/8 (50.00%) | 460/702 (65.53%) |
-| RTL_OTHER | `src/top/scr1_dmem_router.sv` | 41/49 (83.67%) | 25/32 (78.12%) | 11/14 (78.57%) | 8/396 (2.02%) |
-| RTL_OTHER | `src/top/scr1_dp_memory.sv` | 3/8 (37.50%) | 3/7 (42.86%) | 0/0 (0.00%) | 72/142 (50.70%) |
-| RTL_OTHER | `src/top/scr1_imem_ahb.sv` | 29/33 (87.88%) | 24/33 (72.73%) | 1/5 (20.00%) | 198/274 (72.26%) |
-| RTL_OTHER | `src/top/scr1_imem_router.sv` | 25/26 (96.15%) | 18/23 (78.26%) | 5/6 (83.33%) | 134/270 (49.63%) |
+| RTL_OTHER | `src/core/scr1_dmi.sv` | 16/30 (53.33%) | 9/15 (60.00%) | 0/4 (0.00%) | 2/482 (0.41%) |
+| RTL_OTHER | `src/core/scr1_dm.sv` | 117/362 (32.32%) | 59/294 (20.07%) | 3/43 (6.98%) | 38/1550 (2.45%) |
 | RTL_OTHER | `src/top/scr1_tcm.sv` | 12/17 (70.59%) | 7/13 (53.85%) | 2/4 (50.00%) | 262/348 (75.29%) |
-| RTL_OTHER | `src/top/scr1_timer.sv` | 67/83 (80.72%) | 43/60 (71.67%) | 3/5 (60.00%) | 249/718 (34.68%) |
-| RTL_OTHER | `src/top/scr1_top_ahb.sv` | 0/0 (0.00%) | 0/0 (0.00%) | 0/0 (0.00%) | 897/1580 (56.77%) |
+| RTL_OTHER | `src/top/scr1_dp_memory.sv` | 3/8 (37.50%) | 3/7 (42.86%) | 0/0 (0.00%) | 72/142 (50.70%) |
+| RTL_OTHER | `src/top/scr1_timer.sv` | 80/83 (96.39%) | 54/60 (90.00%) | 4/5 (80.00%) | 258/718 (35.93%) |
+| RTL_OTHER | `src/top/scr1_imem_router.sv` | 25/26 (96.15%) | 18/23 (78.26%) | 5/6 (83.33%) | 134/270 (49.63%) |
+| RTL_OTHER | `src/top/scr1_dmem_router.sv` | 41/49 (83.67%) | 25/32 (78.12%) | 11/14 (78.57%) | 136/396 (34.34%) |
+| RTL_OTHER | `src/top/scr1_imem_ahb.sv` | 29/33 (87.88%) | 24/33 (72.73%) | 1/5 (20.00%) | 198/274 (72.26%) |
+| RTL_OTHER | `src/top/scr1_dmem_ahb.sv` | 60/76 (78.95%) | 51/72 (70.83%) | 4/8 (50.00%) | 460/702 (65.53%) |
+| BPU | `src/core/pipeline/scr1_pipe_bht.sv` | 12/12 (100.00%) | 8/8 (100.00%) | 2/2 (100.00%) | 4/6148 (0.07%) |
+| BPU | `src/core/pipeline/scr1_pipe_btb.sv` | 13/13 (100.00%) | 6/6 (100.00%) | 1/1 (100.00%) | 622/34938 (1.78%) |
+
+Historical per-file data (77 runs) is retained in `/tmp/xsimcov_work/work/report/codecov_summary.md`
+and differs only in rows changed by the new tests/ISS model (BPU `bht`/`btb`/`ibtb`/`ras`
+toggle, `scr1_pipe_ifu.sv` unchanged, `scr1_pipe_exu.sv` condition/toggle, `csr`, `ipic`,
+`timer`, `mret`-related RTL_OTHER rows; exact 77 values in §1 historical summary).
+The current 87-run per-file scores are in `/tmp/int3_xsim_cc/work87/report/codecov_files.csv`.
 
 ## 2. Feasibility: 2 теста и устройство xsim/xcrg
 
@@ -90,7 +112,7 @@ Smoke-прогон: `bpu_alias_deep` и `bpu_alias_mix` (`-n "bpu_alias_deep bpu
 2. **Нет накопления между тестами.** `bpu_alias_mix`, запущенный на seed и запущенный после `bpu_alias_deep`, дал идентичный `xsim.CCInfo` (md5 `fa284d0672f7…`, 422 980 байт); seed md5 `0ef7cc045703…`. То есть один прогон = одна БД, merge нужен для объединения тестов.
 3. **Merge.** `xcrg -merge_cc` принимает повторяющиеся пары `-cc_dir <dir> -cc_db tb` (пути к каталогам, внутри которых лежит `xsim.codeCov/tb/xsim.CCInfo`). Для 2 тестов merged DB создалась, rc=0, отчёт полный. xcrg создаёт копии инстансов (`*_mcopyN`) и суммирует `Total Instances` по числу БД (2 теста: 118 = 2×59); это **не** уникальные инстансы дизайна. Файловые `Total Statements/Branches/Conditions/Bits` при этом остаются статическими точками файла, а `Covered` — объединением по инстансам/тестам.
 4. **HTML-only отчёт.** `xcrg -report_format text` для code coverage печатает `WARNING: Text based reporting is not supported for Code Coverage yet`; `-report_format all` и default HTML падают в segfault на одиночной БД (см. п. 5). HTML парсится `xsim_codecov_report.py`; `files.html` содержит сводку по всем 44 файлам, а `fileN.html` — точные `Total/Covered` (включая `Total Bits`, `Bits 0->1`, `Bits 1->0`).
-5. **Одиночная БД и xcrg 2023.2.** `xcrg -cc_db tb -cc_dir <dir> -cc_report <out>` на **одной** БД падает `SIGSEGV` в `ISIM::CodeCoverageInfo::getToggleHitCountAtWord01` при генерации `file10.html` (успевает написать `dashboard.html`, `files.html` и файлы 1–9; `file10.html` и далее отсутствуют). На merged-БД из ≥2 тестов отчёт генерируется полностью (smoke 2 теста и полный 77 — rc=0, 44/44 страниц). Поэтому при `-n` с одним тестом полный HTML-отчёт не гарантируется; для штатного flow (77 тестов) это не мешает.
+5. **Одиночная БД и xcrg 2023.2.** `xcrg -cc_db tb -cc_dir <dir> -cc_report <out>` на **одной** БД падает `SIGSEGV` в `ISIM::CodeCoverageInfo::getToggleHitCountAtWord01` при генерации `file10.html` (успевает написать `dashboard.html`, `files.html` и файлы 1–9; `file10.html` и далее отсутствуют). На merged-БД из ≥2 тестов отчёт генерируется полностью (smoke 2 теста и полный 77 — rc=0, 44/44 страниц). Поэтому при `-n` с одним тестом полный HTML-отчёт не гарантируется; для штатного flow (87 тестов) это не мешает.
 
 **Команды инструментов (как в скрипте):**
 
@@ -110,13 +132,32 @@ xcrg -merge_cc -cc_dir "$WORK/db/<label1>" -cc_db tb -cc_dir "$WORK/db/<label2>"
 python3 scr1/sim/xsim_codecov_report.py "$WORK/report" --scr1 "$PWD/scr1" --meta "$WORK/run_meta.json"
 ```
 
-## 3. Полный прогон default 77
+## 3. Полный прогон default 87 (current baseline `171a073`)
 
-**Набор тестов:** `77` прогонов = `55` plain + `22` special; уникальных hex-образов: `67` (61 BPU-тест без `bpu_stress` + 6 benchmark-образов `p01_loops..p05_mix`); `bpu_stress` в default не входит и добавляется только `-a`.
+**Набор тестов:** `87` прогонов = `62` plain + `25` special; уникальных hex-образов: `74`
+(68 BPU-тестов без `bpu_stress` + 6 benchmark-образов `p01_loops..p05_mix`);
+`bpu_stress` в default не входит и добавляется только `-a`. Новые 7 plain-тестов —
+5 C31F + `bpu_smc_ibtb_other` + `bpu_ras_early_trained`; новые 3 special —
+`bpu_ras_early_trained_mid`, `bpu_irq_reset_pending_mid`, `bpu_irq_reset_pending_late`
+(список `run_xsim_codecov.sh` синхронизирован с `run_cov.sh`; в исторической версии
+скрипта был старый 77-список, что давало 84/84 — см. §3.2 historical).
 
-Plain-тесты (55): `bpu_alias_deep`, `bpu_alias_mix`, `bpu_bht_weak`, `bpu_btb_alias`, `bpu_callret_kinds`, `bpu_entered_high`, `bpu_fencei`, `bpu_ibtb`, `bpu_indirect`, `bpu_irq_ext`, `bpu_irq_soft`, `bpu_irq_timer`, `bpu_jalr_static`, `bpu_midword`, `bpu_misfetch_occ`, `bpu_misfetch_q4`, `bpu_misfetch_rvi`, `bpu_overlap_rvi`, `bpu_print`, `bpu_rand1`, `bpu_rand10`, `bpu_rand11`, `bpu_rand12`, `bpu_rand2`, `bpu_rand3`, `bpu_rand4`, `bpu_rand5`, `bpu_rand6`, `bpu_rand7`, `bpu_rand8`, `bpu_rand9`, `bpu_ras`, `bpu_redirect_occ`, `bpu_redirect_prio`, `bpu_reset_steered`, `bpu_reset_trained`, `bpu_rvclo`, `bpu_rvclo_odd`, `bpu_safe`, `bpu_smc_btb`, `bpu_smc_btb_cond`, `bpu_smc_btb_rvclo`, `bpu_steer_rvc_misfetch`, `bpu_straddle`, `bpu_straddle_pair`, `bpu_trap`, `bpu_trap_ebreak`, `bpu_trap_illegal_all1`, `bpu_trap_illegal_funct3`, `bpu_trap_illegal_opcode`, `bpu_trap_illegal_raw0`, `bpu_trap_p2`, `bpu_trap_q0`, `bpu_trap_q4`, `bpu_wrong_path_ras`.
+Plain-тесты (62): `bpu_alias_deep`, `bpu_alias_mix`, `bpu_bht_weak`, `bpu_btb_alias`,
+`bpu_callret_kinds`, `bpu_entered_high`, `bpu_fencei`, `bpu_ibtb`, `bpu_indirect`,
+`bpu_irq_ext`, `bpu_irq_ipic`, `bpu_irq_reset_pending`, `bpu_irq_soft`,
+`bpu_irq_timer`, `bpu_irq_timer_mtime`, `bpu_irq_vectored`, `bpu_irq_wfi`,
+`bpu_jalr_static`, `bpu_midword`, `bpu_misfetch_occ`, `bpu_misfetch_q4`,
+`bpu_misfetch_rvi`, `bpu_overlap_rvi`, `bpu_print`, `bpu_rand1`, `bpu_rand10`,
+`bpu_rand11`, `bpu_rand12`, `bpu_rand2`, `bpu_rand3`, `bpu_rand4`, `bpu_rand5`,
+`bpu_rand6`, `bpu_rand7`, `bpu_rand8`, `bpu_rand9`, `bpu_ras`, `bpu_ras_early_trained`,
+`bpu_redirect_occ`, `bpu_redirect_prio`, `bpu_reset_steered`, `bpu_reset_trained`,
+`bpu_rvclo`, `bpu_rvclo_odd`, `bpu_safe`, `bpu_smc_btb`, `bpu_smc_btb_cond`,
+`bpu_smc_btb_rvclo`, `bpu_smc_ibtb_other`, `bpu_steer_rvc_misfetch`, `bpu_straddle`,
+`bpu_straddle_pair`, `bpu_trap`, `bpu_trap_ebreak`, `bpu_trap_illegal_all1`,
+`bpu_trap_illegal_funct3`, `bpu_trap_illegal_opcode`, `bpu_trap_illegal_raw0`,
+`bpu_trap_p2`, `bpu_trap_q0`, `bpu_trap_q4`, `bpu_wrong_path_ras`.
 
-Special-прогоны (22; тот же hex с plusargs или отдельный negative/benchmark):
+Special-прогоны (25; тот же hex с plusargs или отдельный negative/benchmark):
 
 ```
 bpu_ras_dmemwait             bpu_ras                  DMEM_STALL=1
@@ -132,6 +173,9 @@ bpu_trap_store_misalign      bpu_trap_store_misalign  SB_ALLOW_DUT_TRAP
 bpu_late_trained             bpu_fencei               LATE_RESET_AT_END
 bpu_late_steered             bpu_safe                 LATE_RESET_AT_END
 bpu_overlap_rvi_imemwait0    bpu_overlap_rvi          IMEM_STALL=00000000
+bpu_irq_reset_pending_mid    bpu_irq_reset_pending    MID_RESET_AT_CYCLE=700 MID_RESET_LEN=4
+bpu_irq_reset_pending_late   bpu_irq_reset_pending    LATE_RESET_AT_END
+bpu_ras_early_trained_mid    bpu_ras_early_trained    MID_RESET_AT_CYCLE=11 MID_RESET_LEN=4
 wl_loops                     p01_loops                BPU_WORKLOAD=loops BPU_BASE_CYCLES=44250 TEST_TIMEOUT_NS=900000
 wl_pattern                   p02_pattern              BPU_WORKLOAD=pattern BPU_BASE_CYCLES=32480 TEST_TIMEOUT_NS=900000
 wl_callret                   p03_callret              BPU_WORKLOAD=callret BPU_BASE_CYCLES=44764 TEST_TIMEOUT_NS=900000
@@ -143,7 +187,12 @@ bpu_alias_loop               bpu_alias_loop           BPU_BASE_CYCLES=354
 bpu_misfetch                 bpu_misfetch             BPU_BASE_CYCLES=121
 ```
 
-**Команды.** Подготовка образов (выполнена в `/tmp/xsimcov_bpu` и `/tmp/xsimcov_perf/tests`; использован системный `riscv64-unknown-elf-gcc` 13.2, как в исторических логах `build_bpu.log`):
+**Команды (current).** Подготовка образов — `/tmp/int3_bpu` (69 тестов) и
+`/tmp/int3_core`/benchmark-образы (как в `INT3.md`); сборка core UVM — `/tmp/int3_core`
+(`OUT=/tmp/int3_core scr1/tb/uvm/core/run.sh build`, stamp `46639aa`); запуск — с
+`--no-build` (см. команду ниже). Historical 77-run подготовка использовала
+`/tmp/xsimcov_bpu` и `/tmp/xsimcov_perf/tests` (системный `riscv64-unknown-elf-gcc`
+13.2, как в исторических логах `build_bpu.log`):
 
 ```bash
 export PATH="/home/toast/pvo_scr1/repo/verilator-install/bin:/home/toast/pvo_scr1/ext/xpack-riscv-none-elf-gcc-15.2.0-1/bin:$PATH"
@@ -159,19 +208,38 @@ n=bpu_stress; riscv64-unknown-elf-gcc "${CFLAGS[@]}" -T "$COMMON/link.ld" -o "$O
 riscv64-unknown-elf-objcopy -O verilog "$OUT/$n.elf" "$OUT/$n.hex"
 ```
 
-Полный прогон и отчёт:
+Полный прогон и отчёт (current, baseline `171a073`):
 
 ```bash
-cd /home/toast/pvo_xsimcov
-TESTS_DIR=/tmp/xsimcov_bpu PERF_TESTS_DIR=/tmp/xsimcov_perf/tests \
-  ./scr1/sim/run_xsim_codecov.sh -o /tmp/xsimcov_work > /tmp/xsimcov_full.log 2>&1
+cd /home/toast/pvo_verif_bpd
+TESTS_DIR=/tmp/int3_bpu PERF_TESTS_DIR=/home/toast/pvo_verif_bpd/scr1/build/perf/tests \
+  ./scr1/sim/run_xsim_codecov.sh --no-build -o /tmp/int3_xsim_cc -w /tmp/int3_xsim_cc/work87 \
+  > /tmp/int3_logs/xsim_codecov87.log 2>&1
 ```
 
-**Результат:** `77/77 PASS`, `failed=0`; build `xvlog+xelab` = **26 s**; сумма времени тестов = **591 s** (среднее 7.7 s, min bpu_alias_deep 5 s, max wl_sort 34 s); полный elapsed (build+тесты+merge+отчёт+парсер) = **632 s**; xcrg rc=0. Логи: `/tmp/xsimcov_work/work/logs/<label>.log`; DB: `/tmp/xsimcov_work/work/db/<label>/xsim.codeCov/tb/xsim.CCInfo`; `tests.list` и `timings.tsv` — в `/tmp/xsimcov_work/work`.
+**Результат (current):** **87/87 PASS**, `failed=0`, elapsed **701 s** (run_meta);
+сумма времени тестов **667 s** (среднее 7.7 s, min 5 s, max wl_sort 33 s); xcrg rc=0.
+Логи: `/tmp/int3_xsim_cc/work87/logs/<label>.log`; DB:
+`/tmp/int3_xsim_cc/work87/db/<label>/xsim.codeCov/tb/xsim.CCInfo`; `tests.list`,
+`timings.tsv`, `run_meta.json` — в `/tmp/int3_xsim_cc/work87`. В логах всех 87:
+`UVM_ERROR : 0`, `UVM_FATAL : 0`, `BPU_SVA_SUMMARY CORE failures=0`, 0 mismatches.
 
-**xcrg terminal summary:** Line 77.9894, Branch 61.6287, Condition 60.4613, Toggle 30.58 (из `/tmp/xsimcov_work/work/xcrg.stdout.log`; в dashboard Toggle — per-file average, см. §1).
+**xcrg dashboard (current 87):** files=44, modules=50, instances=5133; Statement=78.9179,
+Branch=63.4921, Condition=62.1087, Toggle=32.41 (per-file average; см. §1).
 
-### 3.1 Опциональный `-a` (78 прогонов, добавлен `wl_stress`)
+**Historical 77-прогонный прогон (`f4f4864`):** `77/77 PASS`; build `xvlog+xelab` = 26 s;
+сумма времени тестов = 591 s (среднее 7.7 s, min bpu_alias_deep 5 s, max wl_sort 34 s);
+полный elapsed = 632 s; xcrg terminal: Line 77.9894, Branch 61.6287, Condition 60.4613,
+Toggle 30.58. Логи `/tmp/xsimcov_work/work/`. **Промежуточный 84/84:** исходный
+`run_xsim_codecov.sh` на 69-тестовом наборе (старый 77-список, без 3 specials) дал
+84/84 PASS — не канонический; канонический — 87/87 (`INT3.md` §8.1).
+
+### 3.1 Опциональный `-a` (historical: 78 прогонов на 77-наборе, добавлен `wl_stress`)
+
+> **Historical:** `-a` для current 87-набора не перезапускался. Актуальный эквивалент —
+> merged 87 + `wl_stress` (`/tmp/int3_cov_a/`): **712/962 = 74.01%** (Score 86.2763,
+> CG-10 44/136, remaining 114, adjusted 86.20%) — это functional coverage, не xsim code
+> coverage. Ниже — исторический xsim `-a` 78/78.
 
 ```bash
 TESTS_DIR=/tmp/xsimcov_bpu PERF_TESTS_DIR=/tmp/xsimcov_perf/tests \
@@ -205,38 +273,59 @@ xcrg dashboard (78): files=44 modules=50 instances=4602; Statement=78.0375 Branc
 - **Toggle** (`--cc_type t`): битовые направления. В per-file отчёте `Total Bits` = 2 × число битов сигналов; отдельно `Bits 0->1` и `Bits 1->0`; покрытие считается по этим направлениям (например, IDU: 97+97=194, covered 188). Таблица переменных (`Total Toggles Variables / Covered Variables`) дополнительно помечает сигнал покрытым, когда покрыты все его биты в обоих направлениях. xsim включает в toggle-знаменатель **биты массивов/таблиц** (BHT/BTB/IBTB/RAS storage и т.п.), из-за чего знаменатель BPU огромен: 49 364 битовых направлений (24 682 бита) против 4 336 toggle-точек Verilator; отсюда крайне низкий BPU toggle. Конкретно, `scr1_pipe_bht.sv`: 6 148 bit-directions (4/6148 = 0.07%), в таблице переменных — `valid_q`/`sat_q` (массивы BHT), против 80 toggle-точек (79/80 = 98.75%) у Verilator; `scr1_pipe_btb.sv`: 34 938 против 2 468. Это другое определение, а не ошибка и не прямое сравнение с Verilator.
 - **FSM / MC/DC / expression**: `--cc_type sbct` их не предоставляет; `xelab -help` перечисляет только `(s)Statement, (b)Branch, (c)Condition, (t)Toggle`; `xcrg -help` не имеет FSM/MC-DC-опций. FSM и MC/DC **не измерены** (deferred, не waiver); FSM-цель §5.3 (100%) не проверялась.
 - **xcrg HTML quirks:** текстовый отчёт не поддерживается; одиночная БД вызывает segfault при генерации `file10.html` (см. §2); `Total Instances` в dashboard/HTML после merge растёт как N×инстансы (mcopy), поэтому это не уникальные инстансы; `Toggle Coverage Score` в dashboard — среднее per-file, не глобальные биты.
-- **Что не входит:** `bpu_stress` (если не `-a`), ISA-тесты L2 (56 тестов в Verilator-наборе 118) и дополнительные тесты на закрытие пробелов не запускались в xsim; 77 прогонов — это core UVM default из `run_cov.sh` на 67 hex-образах.
+- **Что не входит:** `bpu_stress` (если не `-a`), ISA-тесты L2 (56 тестов в Verilator-наборе 125) и дополнительные тесты на закрытие пробелов не запускались в xsim; **87 прогонов** — это core UVM default из `run_cov.sh` на 74 hex-образах (historical 77 — на 67 hex).
 
-## 5. Сравнение с Verilator 5.055 (provisional, 118 тестов)
+## 5. Сравнение с Verilator 5.055 (provisional, 125 тестов)
 
-Числа Verilator взяты из `scr1/bpd_docs/code_coverage.md` (fixed-RTL baseline `f9eeb05`, 118/118 L2 PASS: 62 BPU + 56 ISA; line/branch/expr/toggle) и **не пересчитывались** в этой задаче. Сравнение качественное/количественное, совпадения не ожидается.
+Числа Verilator взяты из `scr1/bpd_docs/code_coverage.md` (current baseline `171a073`,
+125/125 L2 PASS: 69 BPU + 56 ISA; line/branch/expr/toggle; `/tmp/int3_codecov/work/`) и
+**не пересчитывались** в этой задаче. Historical Verilator 118/118 (`f9eeb05`) числа —
+в §1/истории `code_coverage.md`. Сравнение качественное/количественное, совпадения не
+ожидается.
 
 | scope | Verilator line / xsim stmt | Verilator branch / xsim branch | Verilator expr / xsim cond | Verilator toggle / xsim toggle bits |
 |---|---:|---:|---:|---:|
-| RTL | 63.26% (1083/1712) / 1655/2488 (66.52%) | 56.55% (1113/1968) / 948/1697 (55.86%) | 67.44% (1723/2555) / 127/281 (45.20%) | 53.47% (17992/33646) / 10312/73282 (14.07%) |
-| RTL_TB | 64.87% (1302/2007) / 4872/6247 (77.99%) | 58.09% (1285/2212) / 1786/2898 (61.63%) | 68.13% (1847/2711) / 367/607 (60.46%) | 53.75% (19922/37066) / 13216/86198 (15.33%) |
-| BPU | 95.45% (42/44) / 52/56 (92.86%) | 95.24% (40/42) / 36/38 (94.74%) | 92.86% (52/56) / 12/12 (100.00%) | 50.16% (2175/4336) / 1367/49364 (2.77%) |
-| IFU | 94.57% (87/92) / 137/143 (95.80%) | 93.79% (136/145) / 114/122 (93.44%) | 90.35% (309/342) / 48/49 (97.96%) | 74.73% (1922/2572) / 1037/2186 (47.44%) |
-| EXU | 91.21% (83/91) / 112/120 (93.33%) | 88.00% (88/100) / 87/98 (88.78%) | 82.11% (234/285) / 10/14 (71.43%) | 76.83% (2546/3314) / 994/1938 (51.29%) |
-| SCOPE | 93.39% (212/227) / 301/319 (94.36%) | 91.99% (264/287) / 237/258 (91.86%) | 87.12% (595/683) / 70/75 (93.33%) | 64.99% (6643/10222) / 3398/53488 (6.35%) |
+| RTL | 65.65% (1124/1712) / 1711/2488 (68.77%) | 59.04% (1162/1968) / 1001/1697 (58.99%) | 68.14% (1741/2555) / 131/281 (46.62%) | 55.21% (18575/33646) / 11281/73282 (15.39%) |
+| RTL_TB | 66.97% (1344/2007) / 4930/6247 (78.92%) | 60.35% (1335/2212) / 1840/2898 (63.49%) | 68.79% (1865/2711) / 377/607 (62.11%) | 55.37% (20525/37066) / 14207/86198 (16.48%) |
+| BPU | 95.45% (42/44) / 52/56 (92.86%) | 95.24% (40/42) / 36/38 (94.74%) | 92.86% (52/56) / 12/12 (100.00%) | 51.98% (2254/4336) / 1633/49364 (3.31%) |
+| IFU | 94.57% (87/92) / 137/143 (95.80%) | 93.79% (136/145) / 114/122 (93.44%) | 90.35% (309/342) / 48/49 (97.96%) | 74.96% (1928/2572) / 1037/2186 (47.44%) |
+| EXU | 91.21% (83/91) / 112/120 (93.33%) | 88.00% (88/100) / 87/98 (88.78%) | 82.11% (234/285) / 11/14 (78.57%) | 77.25% (2560/3314) / 1071/1938 (55.26%) |
+| SCOPE | 93.39% (212/227) / 301/319 (94.36%) | 91.99% (264/287) / 237/258 (91.86%) | 87.12% (595/683) / 71/75 (94.67%) | 65.96% (6742/10222) / 3741/53488 (6.99%) |
+
+Historical 77/118 comparison (code_coverage.md `f9eeb05`): RTL 63.26/56.55/67.44/53.47 vs
+xsim 66.52/55.86/45.20/14.07; SCOPE 93.39/91.99/87.12/64.99 vs 94.36/91.86/93.33/6.35;
+BPU toggle 50.16 vs 2.77; IFU 74.73 vs 47.44; EXU 76.83 vs 51.29.
 
 Выводы:
 - **Statement xsim vs line Verilator**: разные знаменатели и определения (xsim считает statements, включая несколько на строку; 2488 RTL statements против 1712 line-точек Verilator). Проценты не взаимозаменяемы.
-- **Branch** ближе по смыслу (1697 против 1968 RTL-точек), но xsim ниже на RTL/EXU/IFU; набор тестов разный (77 core-прогонов с 6 benchmark против 118 L2-тестов с 56 ISA).
+- **Branch** ближе по смыслу (1697 против 1968 RTL-точек), но xsim ниже на RTL; набор тестов разный (**87 core-прогонов** с 6 benchmark против **125 L2-тестов** с 56 ISA).
 - **Condition vs expr**: xsim condition — не MC/DC и существенно более разреженный (281 RTL-точка против 2555 expr Verilator; RAS = 0 condition). Это не свидетельство лучшего/худшего покрытия, а разные метрики.
 - **Statement/branch на scope численно близки к Verilator line/branch** (94.36/91.86% против 93.39/91.99%), но знаменатели и определения разные (319/258 точек против 227/287; xsim statement считает case-присваивания и т.п.), а condition/toggle радикально расходятся по определениям — совпадение процентов не означает эквивалентности.
 - **Toggle**: xsim включает биты массивов/таблиц (BPU 49 364 против 4 336), поэтому BPU/RTL toggle у xsim радикально ниже; IFU/EXU знаменатели сопоставимы (2 186/1 938 против 2 572/3 314), но определения и стимулы разные. Обе метрики далеки от цели §5.3 (90% для BPU toggle и т.д.).
-- **Где пробелы (по файлам):** в BPU statement/branch-пробелы только в `scr1_pipe_ras.sv` (14/18 statement, 8/10 branch); bpred/bht/btb/ibtb — 100% statement и branch. IFU 95.80/93.44/97.96/47.44%, EXU 93.33/88.78/71.43/51.29% (statement/branch/condition/toggle bits). Вне scope ожидаемо низки DM/TAPC/TDU/CSR (debug/timer/CSR-пути не входят в 77 BPU core-прогонов): `scr1_dm.sv` statement 32.32%, `scr1_tapc.sv` 41.76%, `scr1_pipe_tdu.sv` 46.19%, `scr1_pipe_csr.sv` 72.73%. Toggle-пробелы — прежде всего массивы BHT/BTB/IBTB (0.07/1.09/6.19%) и широкие шины.
-- **FSM/MC-DC**: у Verilator 5.055 FSM не измерен (internal error), MC/DC отсутствует; у xsim 2023.2 FSM и MC/DC не поддерживаются. Обе оценки — **не M6 closure**; цель §5.3 (line≥99, branch≥98, condition≥95, toggle≥90, FSM 100) не достигнута; нужны новые тесты и отдельный согласованный waiver/exclusion список (текущие 138 proposed / 117 remaining waivers не утверждены).
+- **Где пробелы (по файлам, current 87):** в BPU statement/branch-пробелы только в `scr1_pipe_ras.sv` (14/18 statement, 8/10 branch); bpred/bht/btb/ibtb — 100% statement и branch. IFU 95.80/93.44/97.96/47.44%, EXU 93.33/88.78/78.57/55.26% (statement/branch/condition/toggle bits). Вне scope ожидаемо низки DM/TAPC/TDU/CSR: `scr1_dm.sv` statement 32.32%, `scr1_tapc.sv` 41.76%, `scr1_pipe_tdu.sv` 46.19%, `scr1_pipe_csr.sv` 79.43%. Toggle-пробелы — прежде всего массивы BHT/BTB/IBTB (0.07/1.78/6.48%) и широкие шины.
+- **FSM/MC-DC**: у Verilator 5.055 FSM не измерен (internal error), MC/DC отсутствует; у xsim 2023.2 FSM и MC/DC не поддерживаются. Обе оценки — **не M6 closure**; цель §5.3 (line≥99, branch≥98, condition≥95, toggle≥90, FSM 100) не достигнута; нужны новые тесты и отдельный согласованный waiver/exclusion список (текущие **136 proposed / 117 remaining** waivers не утверждены; N-3 candidate 137/116/85.94% не утверждён).
 
 ## 6. Воспроизводимость, проверки и что осталось
 
-**Новые файлы (RTL/тесты/`run.sh`/`run_cov.sh` не изменялись):**
-- `scr1/sim/run_xsim_codecov.sh` — build с `--cc_type sbct --cc_dir --cc_db`, default-список 77 (как `run_cov.sh`), `-n/-a/--no-build`, `TESTS_DIR`/`PERF_TESTS_DIR`/`SKIP_TESTS`/`COV_EXTRA_RUNS`, per-test DB, `xcrg -merge_cc`, HTML + parser; sha256[:12] `cfedfb82b764`.
-- `scr1/sim/xsim_codecov_report.py` — парсер xcrg HTML → `codecov_summary.csv/.json/.md/.txt` и `codecov_files.csv`; sha256[:12] `e298d51f44e0`.
+**Новые файлы (RTL/тесты не изменялись):**
+- `scr1/sim/run_xsim_codecov.sh` — build с `--cc_type sbct --cc_dir --cc_db`,
+  **default-список 87** (синхронизирован с `run_cov.sh` в `171a073`: +3 specials и
+  `PLAIN_ALSO`), `-n/-a/--no-build`, `TESTS_DIR`/`PERF_TESTS_DIR`/`SKIP_TESTS`/
+  `COV_EXTRA_RUNS`, per-test DB, `xcrg -merge_cc`, HTML + parser; current
+  sha256[:12] `b14f799bbdfb` (historical 77-list version `cfedfb82b764`).
+- `scr1/sim/xsim_codecov_report.py` — парсер xcrg HTML → `codecov_summary.csv/.json/.md/.txt`
+  и `codecov_files.csv`; current sha256[:12] `e537e6921011` (historical `e298d51f44e0`).
 - `XSIM_COV_REPORT.md` — этот отчёт.
+- `scr1/tb/uvm/core/run_cov.sh` изменён WTESTS/C31F (не xsim-задачей): добавлены 3 specials
+  и `PLAIN_ALSO`; `run_xsim_codecov.sh` синхронизирован с ним.
 
-**Default `run.sh` / `run_cov.sh`:** не модифицировались; проверка после полного прогона:
+**Current run (87, baseline `171a073`):** `--no-build` на сборке `/tmp/int3_core`
+(stamp `46639aa`), `-w /tmp/int3_xsim_cc/work87`; `run_meta.json`: planned=87, passed=87,
+failed=0, elapsed=701 s, xcrg_rc=0. **Historical 77 run** — `/tmp/xsimcov_work`; **78
+`-a`** — `/tmp/xsimcov_work_a`.
+
+**Default `run.sh` / `run_cov.sh`:** `run.sh` не модифицировался; историческая проверка
+после 77-прогона:
 
 ```
 run.sh build: "built: /tmp/xsimcov_runsh", rc=0
@@ -244,7 +333,24 @@ run.sh run bpu_safe: rc=0; PASS: 667 instructions; UVM_ERROR : 0; UVM_FATAL : 0;
 run_cov.sh (TESTS_DIR=/tmp/xsimcov_bpu, --no-build, -n bpu_safe): rc=0; COV RUN PASS bpu_safe: covergroups=13 coverpoints=84 crosses=39 reachable_bins=962 covered_bins=326 avg_cg_cov=47.47% cycles=697 instret=668 mispred=3; merged functional coverage: Number of Tests=1, Coverage Score=47.4689, TOTAL bins 313/962 (32.54%)
 ```
 
-**Артефакты и хеши:**
+**Артефакты current (87, `/tmp/int3_xsim_cc/work87/`):**
+
+| файл | sha256[:12] |
+|---|---|
+| `run_meta.json` | `d3ec27674e62` |
+| `tests.list` | `5239b96573fb` |
+| `timings.tsv` | `505bc5781c39` |
+| `report/codecov_summary.csv` | `11cfd73a5dae` |
+| `report/codecov_summary.json` | `7d338e5c44c2` |
+| `report/codecov_summary.md` | `5bd496ec0bd7` |
+| `report/codecov_files.csv` | `332808e784ba` |
+| `xcrg.stdout.log` | `453fdfa18341` |
+| `report/dashboard.html` | — (8706 B) |
+| `report/files.html` | — (22680 B) |
+
+Merged DB: `/tmp/int3_xsim_cc/work87/merged/xsim.codeCov/merged/xsim.CCInfo`; логи —
+`/tmp/int3_xsim_cc/work87/logs/`; stdout — `/tmp/int3_logs/xsim_codecov87.log`.
+**Historical 77-run artifacts and hashes:**
 
 | файл | размер | sha256[:12] |
 |---|---:|---|
@@ -266,14 +372,20 @@ run_cov.sh (TESTS_DIR=/tmp/xsimcov_bpu, --no-build, -n bpu_safe): rc=0; COV RUN 
 | `/tmp/xsimcov_work_a/run_meta.json` | 220 B | `58405a4af7b1` |
 | `/tmp/xsimcov_work_a/report/codecov_summary.csv` | 1014 B | `bb68c25ef463` |
 
-**Повторный запуск на release-коммите:** checkout коммита → собрать образы (команды §3) → `TESTS_DIR=... PERF_TESTS_DIR=... scr1/sim/run_xsim_codecov.sh -o /tmp/xsimcov_work` (или `--no-build` для повторного использования собранного snapshot с проверкой commit в `verification_commit.txt`). Скрипт сверяет `git rev-parse HEAD` с build-коммитом и отказывается работать при несовпадении без `ALLOW_COMMIT_MISMATCH=1`. Для release-коммита без `/tmp`-образов сначала выполните `build_bpu_tests.sh` и сборку benchmark-образов.
+**Повторный запуск на release-коммите:** checkout коммита → собрать образы (команды §3) → `TESTS_DIR=... PERF_TESTS_DIR=... scr1/sim/run_xsim_codecov.sh -o /tmp/xsimcov_work` (или `--no-build` для повторного использования собранного snapshot с проверкой commit в `verification_commit.txt`; current run использовал `--no-build` на `/tmp/int3_xsim_cc/work87`, build stamp `46639aa`). Скрипт сверяет `git rev-parse HEAD` с build-коммитом и отказывается работать при несовпадении без `ALLOW_COMMIT_MISMATCH=1`. Для release-коммита без `/tmp`-образов сначала выполните `build_bpu_tests.sh` и сборку benchmark-образов.
 
 **Что осталось / не сделано (честно):**
 - FSM coverage и MC/DC не измерялись (инструмент 2023.2 не поддерживает; отложены, не waiver).
 - Тесты на закрытие пробелов (toggle-паттерны для широких шин/таблиц, condition-векторы, FSM-переходы, MC/DC) не добавлялись; числа — это покрытие текущего default-набора, а не закрытие §5.3.
-- Waiver/exclusion список не пересматривался и не утверждался; 138 proposed / 117 remaining — не утверждены.
-- Одиночная xsim-БД в xcrg 2023.2 даёт неполный HTML (segfault на `file10.html`); штатный 77-прогонный merge это обходит. Текстовый xcrg-отчёт для code coverage недоступен; машинночитаемая сводка сделана парсером HTML.
-- Verilator provisional-числа (118/118) не пересчитывались и не заменяются xsim; оба набора следует хранить раздельно с явными определениями.
+- Waiver/exclusion список не пересматривался в xsim-задаче и не утверждён; актуально
+  **136 proposed / 117 remaining** (W-35/W-37 covered; N-3 candidate 137/116/85.94% not
+  approved; historical 138/117) — не утверждены.
+- Одиночная xsim-БД в xcrg 2023.2 даёт неполный HTML (segfault на `file10.html`); штатный
+  87-прогонный merge это обходит. Текстовый xcrg-отчёт для code coverage недоступен;
+  машинночитаемая сводка сделана парсером HTML.
+- Verilator provisional-числа (current 125/125, baseline `171a073`; historical 118/118) не
+  пересчитывались в xsim-задаче и не заменяются xsim; оба набора следует хранить раздельно
+  с явными определениями.
 - В этой задаче не выполнялись commit/push, новые worktree и изменения RTL/тестов.
 
 

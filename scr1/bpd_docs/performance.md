@@ -9,6 +9,16 @@
 > baseline RTL** (`bpd@8b25359`) numbers (lfsr 52091, mix 26560, stress 356361, −20.32%/−23.98%).
 > Валидированные core-UVM benchmark-числа fixed RTL: `wl_lfsr` 51599, `wl_mix` 26050 (`+1` такт к
 > Verilator L2; §5).
+>
+> **Baseline `171a073` (2026-12-25; [`proposals/INT3.md`](proposals/INT3.md)):** RTL `scr1/src/**`
+> **не менялся** (`git diff origin/bpd..171a073 -- scr1/src` пуст; RTL == `bpd@7781aa6`), поэтому
+> **M5-числа те же** и подтверждены строкой CFG-01 в clean-регрессии 69/87 (CFG-01 69/69, 290 s;
+> `lfsr` 51598, `mix` 26049, `stress` 352611; P01–P05 −20.67%, +stress −24.60%). Текущий baseline —
+> **69 BPU-тестов / 87 core-прогонов** (62 plain + 25 special; 74 hex), core **87/87 → 709/962 =
+> 73.70%, Score 86.1011, 136 proposed/117 remaining, adjusted 85.84%**; `-a`-эквивалент (87 +
+> `wl_stress`) **712/962 = 74.01%, Score 86.2763, CG-10 44/136, remaining 114, adjusted 86.20%**.
+> CG-10 default остаётся **41/136**. Исторические 62/77 (707/962, 138/117, 85.80%; `-a` 710/962,
+> 86.0599) — [`proposals/FIXINT.md`](proposals/FIXINT.md).
 
 ## 1. Цель и скоуп
 
@@ -28,16 +38,16 @@
 
 Дополнительно: `bpu_stress` (`scr1/sim/tests/bpu/bpu_stress.S`, ~302k инструкций) включён
 в тот же прогон как synthetic workload; существующие на момент M5 41 BPU L2 и 56 ISA тестов
-перепроверены на том же BPU-on билде (исторически). **Текущий BPU-набор на fixed-RTL baseline
-`f9eeb05` — 62 теста** (50 рукописных + 12 random; цикл 6 добавил `bpu_straddle_pair`,
-`bpu_misfetch_q4`; C31/OI-03 — 3 IRQ-теста `bpu_irq_soft/ext/timer`; D-02 — 3 SMC-регрессии
-`bpu_smc_btb*`; recovery `bpu_steer_rvc_misfetch` + special `bpu_overlap_rvi_imemwait0`):
-L2 **62/62 PASS** full-trap + memory, dmem sweep 6×62 = **372/372**, imem 6×62 = **372/372**
-(D-01 fixed; `bpu_overlap_rvi` 6/6), core UVM **77/77**, ISA **56/56** (clean regression
-2026-12-25, [`proposals/FIXINT.md`](proposals/FIXINT.md); `M5`-числа §4 подтверждены строкой
+перепроверены на том же BPU-on билде (исторически). **Текущий BPU-набор на baseline `171a073` — 69 тестов** (57 рукописных + 12 random;
+C31/OI-03 3 теста + C31F follow-up 5 тестов `bpu_irq_{vectored,timer_mtime,ipic,wfi,reset_pending}`;
+T-1 `bpu_smc_ibtb_other`, T-3 `bpu_ras_early_trained`; D-02 3 SMC-регрессии `bpu_smc_btb*`;
+recovery `bpu_steer_rvc_misfetch` + special `bpu_overlap_rvi_imemwait0`):
+L2 **69/69 PASS** full-trap + memory, dmem sweep 6×69 = **414/414**, imem 6×69 = **414/414**
+(D-01 fixed; `bpu_overlap_rvi` 6/6), core UVM **87/87**, ISA **56/56** (clean regression
+2026-12-25, [`proposals/INT3.md`](proposals/INT3.md); `M5`-числа §4 подтверждены строкой
 CFG-01, отдельный `run_perf.sh` не перезапускался — RTL identical измеренному fixed RTL).
-Historical C31-baseline 58/72 (D-01 open, imem 345/348): data commit `6382ef0`, HEAD `89154fe` +
-`c31.patch`; см. [`verification_report.md`](verification_report.md).
+Исторические 62/77 на `f9eeb05` (L2 62/62, dmem/imem 372/372, core 77/77; [`proposals/FIXINT.md`](proposals/FIXINT.md))
+и C31-baseline 58/72 (D-01 open, imem 345/348); см. [`verification_report.md`](verification_report.md).
 
 ## 2. Workload'ы
 
@@ -108,9 +118,10 @@ build-local копию `scr1/src` в `<OUT>/src_off` и комментирует
 
 **Актуальные числа на fixed RTL baseline** (`f9eeb05` == `bpd@7781aa6`; D-01 `7c15546` +
 D-02 `7781aa6`, owner approval 2026-12-22): clean regression 2026-12-25, CFG-01 microbenchmark
-row (`/tmp/fixint_logs/cfg.log`, `/tmp/fixint_cfg/`; [`proposals/FIXINT.md`](proposals/FIXINT.md)
-§4). `run_perf.sh` не перезапускался: RTL побайтно совпадает с уже измеренным fixed RTL, и
-строка CFG-01 подтвердила те же числа. Исторические артефакты `run_perf.sh` (`17910f6`/
+row (`/tmp/int3_logs/cfg.log`, `/tmp/int3_cfg/`; [`proposals/INT3.md`](proposals/INT3.md) §6.1;
+previously `/tmp/fixint_logs/cfg.log`). `run_perf.sh` не перезапускался: RTL побайтно совпадает
+с уже измеренным fixed RTL, и строка CFG-01 подтвердила те же числа на новом baseline 69/87
+(69/69, 290 s). Исторические артефакты `run_perf.sh` (`17910f6`/
 `4d5a0a1`, `scr1/build/perf/perf_runs.csv`, `src_off.patch`) относятся к pre-fix baseline
 (`bpd@8b25359`) и сохранены в §4a; fixed-RTL источник — `cfg.log`/`FIXINT.md` §4.
 
@@ -190,16 +201,19 @@ OUT=$PWD/build/perf/uvm_core bash tb/uvm/core/run.sh run \
 # Off core-UVM cycles = Verilator BPU-off base + 1 такт; off mispred — static-NT прокси (не 0).
 ```
 
-**Актуальные прогоны на fixed RTL (`f9eeb05`, clean regression 2026-12-25; `cov77.log`/`cov78.log`):**
+**Актуальные прогоны на fixed RTL (baseline `171a073`, clean regression 2026-12-25; `cov87.log`, `INT3.md` §4.3):**
 все 7 workload-прогонов `UVM_ERROR : 0`, `UVM_FATAL : 0`, self-check `a0 == 0`;
 `BPU_COV_SUMMARY` и `BPU_COV_CG id=CG-10` напечатаны. UVM cycles = Verilator +1 такт
-(`wl_lfsr` 51599, `wl_mix` 26050, `wl_stress` 352612). Per-run `covered_bins`/`avg_cg_cov`
-изменены фиксом RTL; merged CG-10: default **77-прогон — 41/136** (`cp_workload` 7/10 — isa +
-6 бенчмарков без stress; `cp_mpki` 6/6, `cp_delta` 3/5, `cp_ipc` 4/5, `x_delta` 9/50,
-`x_mpki` 12/60), `-a` **78-прогон — 44/136** (`cp_workload` 8/10, `x_delta` 10/50, `x_mpki`
-13/60), merged **710/962 = 73.80%**, Score **86.0599**, remaining **114**, adjusted **86.17%**
-(68 hex). Исторически на C31-baseline 72-прогоне: 41/136, `-a` 44/136, 707/962; off-only
-25/136 и union 59/136 = `-a` 73 on + 8 off — исторические (не перезапускались).
+(`wl_lfsr` 51599, `wl_mix` 26050, `wl_stress` 352612). RTL не менялся; merged CG-10:
+default **87-прогон — 41/136** (то же, что 77-прогон: `cp_workload` 7/10 — isa + 6 бенчмарков
+без stress; `cp_mpki` 6/6, `cp_delta` 3/5, `cp_ipc` 4/5, `x_delta` 9/50, `x_mpki` 12/60),
+`-a`-эквивалент (87 + `wl_stress`, 88 db) — **44/136** (`cp_workload` 8/10, `x_delta` 10/50,
+`x_mpki` 13/60), merged **712/962 = 74.01%**, Score **86.2763**, remaining **114**, adjusted
+**86.20%** (88 db). Default merged: **709/962 = 73.70%**, Score **86.1011**, **136/117**,
+adjusted **85.84%**. Исторические 77/78-прогоны на `f9eeb05`: 41/136, `-a` 44/136, **707/962**,
+85.8847, 138/117, 85.80%; **`-a` 710/962**, 86.0599, 86.17% (67/68 hex). C31-baseline 72-прогон:
+41/136, `-a` 44/136, 707/962; off-only 25/136 и union 59/136 = `-a` 73 on + 8 off — исторические
+(не перезапускались).
 
 | Workload | `BPU_WORKLOAD` | `BPU_BASE_CYCLES` | UVM cycles | UVM instret | UVM mispred | `BPU_COV_CG id=CG-10` | `BPU_COV_SUMMARY` (covered_bins / avg_cg_cov, cycles/instret/mispred) |
 |---|---|---:|---:|---:|---:|---|---|
@@ -311,14 +325,15 @@ bash sim/bpu_l2/run_isa.sh -b build/perf/l2_on -t build/isa_tests
   Δcycles не является репрезентативной оценкой для произвольного ПО. `mix` намеренно
   содержит полиморфный jump table (1025 indirect mispredicts) как стресс I-BTB.
 - CG-10: один sample на прогон (`7/136` бинов, `cov=11.72%`); merged **41/136** в default
-  77-прогоне (`cp_workload` 7/10, `x_delta` 9/50, `x_mpki` 12/60; `-a` 44/136 = 8/10,
-  10/50, 13/60 → 710/962, 86.0599, 114 remaining); off-only 25/136; off-union 59/136
+  87-прогоне (`cp_workload` 7/10, `x_delta` 9/50, `x_mpki` 12/60; `-a`-эквивалент 44/136 = 8/10,
+  10/50, 13/60 → 712/962, 86.2763, 114 remaining; default 709/962/86.1011/136/117/85.84%);
+  исторический 77-прогон: 41/136 (`-a` 78-прогон 44/136 → 710/962, 86.0599); off-only 25/136; off-union 59/136
   (`-a` 73 on + 8 off; historical, не перезапускался); 24 бина CoreMark/Embench out-of-scope,
   2 structural, 51 per-workload cross — другой CFG/P09; 15 off-baseline и 3 stress-бина.
   Полная закрытость CG-10 не достигалась и в M2 не требуется.
-- **Статус артефактов:** fixed-RTL M5-числа — CFG-01 row (`/tmp/fixint_logs/cfg.log`,
-  `/tmp/fixint_cfg/`) и [`proposals/FIXINT.md`](proposals/FIXINT.md) §4; clean regression
-  2026-12-25. Исторические M5-артефакты (`17910f6`, `scr1/build/perf/perf_runs.csv`,
+- **Статус артефактов:** fixed-RTL M5-числа — CFG-01 row (`/tmp/int3_logs/cfg.log`,
+  `/tmp/int3_cfg/` on `171a073`; ранее `/tmp/fixint_logs/cfg.log`) и [`proposals/INT3.md`](proposals/INT3.md) §6.1,
+  [`proposals/FIXINT.md`](proposals/FIXINT.md) §4; clean regression 2026-12-25; RTL unchanged in `171a073`. Исторические M5-артефакты (`17910f6`, `scr1/build/perf/perf_runs.csv`,
   `src_off.patch`) — pre-fix baseline RTL (`bpd@8b25359`), см. §4a; старые проверки
   (`run_perf.sh -n loops` на `c32c8bf`, `/tmp/perf_scratch`) — historical. `run_perf.sh`
   на fixed RTL не перезапускался (RTL identical измеренному fixed RTL; CFG-01 row совпал).
@@ -333,17 +348,17 @@ bash sim/bpu_l2/run_isa.sh -b build/perf/l2_on -t build/isa_tests
 (Δ −15.54% … −31.36%, агрегат **−20.67%** по P01–P05 и **−24.60%** с `bpu_stress`), регрессий
 > +0.5% нет, результаты детерминированы, BPU-on/off архитектурно идентичны (ISS + память),
 self-check'и PASS. Числа подтверждены строкой CFG-01 clean-регрессии 2026-12-25
-([`proposals/FIXINT.md`](proposals/FIXINT.md) §4; `/tmp/fixint_logs/cfg.log`); текущий BPU-набор
-на fixed RTL — **62 теста** / **77 прогонов**, L2 **62/62 PASS**; dmem **372/372** (6×62), imem
-**372/372** (6×62; D-01 fixed); ISA **56/56**; core **77/77** → 707/962/85.8847/138/117/85.80%
-(`-a` 78/78 → 710/962/86.0599/CG-10 44/136/114/86.17%); X-sweep 69/69; formal bounded PASSED;
-config matrix 52/52; codecov 118/118 (provisional). M5 — **MET (in-scope)**; backend:
+([`proposals/INT3.md`](proposals/INT3.md) §6.1; `/tmp/int3_logs/cfg.log`); текущий BPU-набор
+на baseline `171a073` — **69 тестов** / **87 прогонов**, L2 **69/69 PASS**; dmem **414/414** (6×69), imem
+**414/414** (6×69; D-01 fixed); ISA **56/56**; core **87/87** → 709/962/86.1011/136/117/85.84%
+(`-a`-эквивалент 712/962/86.2763/CG-10 44/136/114/86.20%); X-sweep 76/76; formal bounded PASSED + FORMAL4;
+config matrix 52/52 (290 s); codecov 125/125 (provisional); xsim codecov 87/87 (701 s). M5 — **MET (in-scope)**; backend:
 FPGA core-cluster измерен 2026-12-25 (`proposals/BACKEND.md`), ASIC sign-off open; owner-required
 open items (C31 follow-up, stronger formal, coverage-closing tests/FSM-MC-DC, waivers approval;
 RAS check и xsim flow выполнены 2026-12-25) остаются открытыми и не входят в M5.
 
 CG-10 подключается штатными плюсаргами и сэмплирует `cg_perf` на каждом workload
-(7/136 бинов на прогон; merged 41/136 в default 77-прогоне, `-a` 44/136, off-union 59/136
+(7/136 бинов на прогон; merged 41/136 в default 87-прогоне, `-a`-эквивалент 44/136, off-union 59/136
 historical). Claims из `bpd_docs/` по Embench/CoreMark/точности offline-модели/
 рекомендованным размерам в этом релизе не перепроверялись и остаются reference targets; числа
 M5 получены из реальных прогонов (fixed-RTL: CFG-01 row / `cfg.log`; historical pre-fix:

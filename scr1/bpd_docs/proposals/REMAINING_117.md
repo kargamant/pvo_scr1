@@ -1,11 +1,27 @@
 # Remaining 117 bins — классификация, реалистичность закрытия, тесты
 
-Дата: 2026-12-25. База: clean regression 2026-12-25, 77 прогонов, **707/962 = 73.49%**,
-xcrg Score **85.8847**, **138 proposed waivers / 117 remaining** (не одобрены).
-Источник: `/tmp/fixint_cov_work/report/xcrg_func_cov_report.txt` (+ HTML
+> **Актуальный статус — baseline `171a073` (2026-12-25; INT3):** C31F + WTESTS
+> интегрированы (69 BPU tests / 87 core runs, RTL unchanged == `bpd@7781aa6`).
+> Covered **709/962 = 73.70%**, Score **86.1011**; **136 proposed waivers / 117
+> remaining** (не одобрены); adjusted **709/826 = 85.84%**. **117 remaining не
+> изменилось** (253 uncovered − 136 proposed): CG-10 95 + CG-09 default-run 19 + CG-08
+> `imem×yes` 1 + CG-04 1 + CG-06 1. **T-1** (`bpu_smc_ibtb_other`) и **T-3**
+> (`bpu_ras_early_trained`) интегрированы в baseline (69/87); T-1 закрыл W-35/W-37
+> (CG-13 37/38); **T-4** (`imem×yes`) — структурно недостижим (см. §3), **N-3** —
+> кандидат в waiver (не утверждён); при принятии N-3: **137 proposed / 116 remaining /
+> adjusted 85.94%**. **T-2** (CG-07, 6 бинов) — config-scoped план (не реализован).
+> `-a`-эквивалент (87 + `wl_stress`): **712/962 = 74.01%**, Score **86.2763**, CG-10
+> 44/136, remaining **114**, adjusted **86.20%**. Waivers и CG-09 3 cross **не
+> утверждены**. Текст ниже с 77-прогонными числами (707/962, 85.8847, 138/117) —
+> historical baseline; актуальные числа — этот блок и Addendum 2 в конце.
+> Источник актуального отчёта: `/tmp/int3_cov/report/xcrg_func_cov_report.txt`.
+> Связанные документы: [`WAIVERS_REVIEW.md`](WAIVERS_REVIEW.md),
+> [`WAIVERS_LIST.md`](WAIVERS_LIST.md).
+
+Дата: 2026-12-25. База: clean regression 2026-12-25, 77 прогонов (historical),
+**707/962 = 73.49%**, xcrg Score **85.8847**, **138 proposed waivers / 117 remaining**
+(не одобрены). Источник: `/tmp/fixint_cov_work/report/xcrg_func_cov_report.txt` (+ HTML
 `/tmp/waiv_xcrg/html`, сгенерирован из merged DB для группированных cross-бинов).
-Связанные документы: [`WAIVERS_REVIEW.md`](WAIVERS_REVIEW.md),
-[`WAIVERS_LIST.md`](WAIVERS_LIST.md).
 
 ## 1. Сводка 117 remaining по CG (сверено с отчётом)
 
@@ -13,12 +29,14 @@ xcrg Score **85.8847**, **138 proposed waivers / 117 remaining** (не одоб�
 |---|---:|---:|---|---|
 | 04 `cg_steer` | **1** | 66/74 | `rvc×p1×rviun_straddle` — достижим ранее только stale-BTB SMC; после D-02 fix A hit=0 | reclassify→waiver (N-1) |
 | 06 `cg_redirect` | **1** | 96/122 | `steer_misfetch×halfword` — тот же BHT-барьер, что W-16 | reclassify→waiver (N-2) |
-| 08 `cg_ifu_if` | **1** | 36/39 | `imem×yes` — timing; max q=7 наблюдался, RTL не запрещает redirect-запрос при q=8 | drop→test (directed) |
+| 08 `cg_ifu_if` | **1** | 36/39 | `imem×yes` — структурно недостижим (T-4: `ack=~req_fifo_full`, q=8 ⇒ request-FIFO пуст ⇒ `ack=1` ⇒ `imem_wait=0`) | **N-3 candidate** в waiver (не утверждён); T-4 |
 | 09 `cg_config` | **19** | 12/34 (default-run) | ограничение одной all-on сборки; config-matrix merged = 31/34 (0 достижимых remaining) | не тесты: использовать merged для M2 |
 | 10 `cg_perf` | **95** | 41/136 (default) | 3 stress закрываются `-a`; 24 out-of-scope (P06/P07); 67 cross/P09-scope; 2 contract delta; 1 structural IPC | см. §5; M2 не требует |
-| **TOTAL** | **117** | **707/962** | | |
+| **TOTAL** | **117** | **709/962** (historical 707/962) | | |
 
-Проверка: 1+1+1+19+95 = 117. CG-01/02/03/05/07/11/12/13 — 0 remaining.
+Проверка: 1+1+1+19+95 = 117. CG-01/02/03/05/07/11/12/13 — 0 remaining (CG-13 37/38,
+uncovered только W-36 `miss×ibtb_wins`). **117 не изменилось после интеграции T-1/T-3**
+(709−136 = 117); распределение по CG то же.
 
 ## 2. CG-04 (1) и CG-06 (1) — кандидаты в waiver
 
@@ -51,33 +69,26 @@ xcrg Score **85.8847**, **138 proposed waivers / 117 remaining** (не одоб�
 - **Вывод:** **N-2**, структурно; remaining→waiver. SMC не снимает. **Запуск не нужен**
   (доказательство RTL+модель; при желании — формальная проверка барьера).
 
-## 3. CG-08 (1) — `x_stall_flush: imem × yes`
+## 3. CG-08 (1) — `x_stall_flush: imem × yes` — структурно недостижим (N-3 candidate)
 
 - **Факт:** `x_stall_flush` uncovered = 2: `dmem×yes` (waiver W-29) и `imem×yes`
   (remaining). `cp_stall.imem` и `imem×no`/`none×*` закрыты I-side wait спецпрогонами.
-- **Почему осталось:** `f8_flush_full = q_flush_req & (q_ocpd_h>=8)` (`bp_cov_pkg.sv:888`),
-  `f8_stall=imem` при `imem_wait = ifu2imem_req_o & ~ack` (`ifu:657,775-781`).
-  В `bpu_imemflush` (32 фазы redirect) с 7 паттернами `+IMEM_STALL` наблюдался max
-  `q_ocpd_h=7` на redirect (`bp_coverage.md:588-592`); в отчёте — «не доказано
-  структурно» (`verification_plan.md:1615`).
-- **Анализ RTL (наши выводы; требует запуска):** инвариант «`imem_wait=1 ⇒ q≤6`» не
-  очевиден. `q_flush_req = pc_new_req_i2 | stop_fetch` (`ifu:489`), а `ifu2imem_req_o`
-  имеет redirect-терм `(pc_new_req_i2 & ~imem_pnd_txns_q_full & ~stop_fetch)`
-  (`ifu:775-776`). `stop_fetch = wfi_run2halt` (`top:305`), на redirect не активен.
-  Значит, при `exu_redirect` в такте, когда `q_ocpd_h=8` (очередь полна), и `ack=0`
-  возможны одновременно `q_flush_req=1` (⇒ `flush_full=1`) и `imem_wait=1` (⇒ `stall=imem`).
-  Чтобы удержать очередь полной до redirect, нужна длинная EXU-операция (DIV или
-  load с `+DMEM_STALL`) перед redirect-инструкцией; в `bpu_imemflush`, вероятно,
-  redirect происходит до заполнения q=8.
-- **Вывод:** **drop→test** (directed test; см. `WAIVERS_REVIEW.md` §7, тест T-4).
-  **Требует запуска/проверки.** Если тест не закроет (например, окажется, что при
-  redirect `q_ocpd_h` всегда ≤7 из-за блокировки fetch/`pnd_full`) — кандидат в
-  waiver «timing-invariant» (N-3), но **не** сейчас: обоснование «imem_wait ⇒ q≤6»
-  не подтверждено.
+- **T-4 (`WTESTS.md` §3):** `f8_flush_full = q_flush_req & (q_ocpd_h>=8)`
+  (`bp_cov_pkg.sv:888`), `f8_stall=imem` при `imem_wait = ifu2imem_req_o & ~ack`
+  (`ifu:657,775-781`). В этой интеграции `imem_wait = req & ~ack`, `ack = ~req_fifo_full`
+  AHB-моста (`scr1_imem_ahb.sv:85`). При `q=8` без redirect запросы IFU не выдаются
+  (`q_has_free_slots=0`), а при заполнении q→8 `pending≥1`; на q=8 redirect
+  request-FIFO пуст ⇒ `ack=1` ⇒ `imem_wait=0`. **Sweep 28 паттернов `+IMEM_STALL`
+  (448 full-queue redirect) — ни одного `imem_wait=1` на q=8** (`WTESTS.md` §3).
+- **Вывод:** **структурно недостижим** в этой интеграции (не timing). **N-3** — кандидат
+  в waiver (RTL rationale); **не утверждён**. Если принять: proposed **137**, remaining
+  **116**, adjusted **709/825 = 85.94%**. Без N-3: 136 / 117 / 85.84%. Текст ниже
+  (drop→test) — historical pre-T-4.
 
 ## 4. CG-09 (19 remaining in default-run) — не тесты, а ограничение одной сборки
 
-Default-run (77 прогонов) — одна all-on сборка, CG-09 `12/34 = 35.3%`, 19 remaining:
+Default-run (87 прогонов, baseline `171a073`; historical 77) — одна all-on сборка,
+CG-09 `12/34 = 35.3%`, 19 remaining:
 
 | CP / cross | Uncovered bins (default-run) | Кол-во | Чем закрывается |
 |---|---|---:|---|
@@ -107,7 +118,9 @@ Default-run (77 прогонов) — одна all-on сборка, CG-09 `12/34
 
 ## 5. CG-10 (95 remaining) — точная раскладка и scope
 
-CG-10 `cg_perf` в default 77-прогоне: **41/136 = 30.1%**, 95 remaining, **0 waivers**.
+CG-10 `cg_perf` в default 87-прогоне (baseline `171a073`; historical 77): **41/136 =
+30.1%**, 95 remaining, **0 waivers**; `-a`-эквивалент (87 + `wl_stress`): **44/136**,
+remaining 114, 712/962 = 74.01%, Score 86.2763, adjusted 86.20%.
 Опциональный `-a` (`wl_stress`): **44/136**, 92 remaining (`performance.md` §5,
 report §4.2). CG-10 — **вне M2** (M5/perf; `bp_coverage.md:594`, report §4.2.1:
 «CG-10 30.1% (M5)»; «Полная закрытость CG-10 не достигалась и в M2 не требуется»).
@@ -196,13 +209,14 @@ CG-09 19) — не тестовые пробелы, а scope/конфигура�
 | T-2 | Config BHT16/BTB256 + directed alias-тест (сайты с общим BHT-индексом, но разными BTB-индексами) | CG-07 `n2×n1`, `n3_4×n1/n2`, `n5plus×n1/n2/n3` (6) | 6 бинов; −6 waiver | **план (config-scoped); не реализован** (2026-12-25) |
 | T-3 | Custom no-crt тест: первая инструкция на reset vector `0x200` — `call`; `+MID_RESET_AT_CYCLE` в окно между head-consume и retire | CG-11 `early×trained` (1) | 1 бин; −1 waiver | **2026-12-25: тест `bpu_ras_early_trained` PASS, но бин недостижим** (reset/model edge timing; W-33 waiver с исправленным rationale; в baseline не интегрирован) |
 | T-4 | Directed `imem×yes`: длинная EXU-операция (DIV/load+`+DMEM_STALL`) удерживает очередь до `q_ocpd_h=8`, затем redirect + `+IMEM_STALL` | CG-08 `imem×yes` (1) | 1 бин remaining | **2026-12-25: структурно недостижим** (`imem_wait`→`~ack`, `ack=~req_fifo_full`; q=8 redirect пуст → ack=1; `imem_wait=1`→q≤7; N-3 waiver rationale) |
-| T-5 | `-a` (`wl_stress`) в default-регламенте | CG-10 `cp_workload.stress`, `stress×lt_m10`, `stress×<mpki>` (3) | +3 бина, 710/962, 44/136, 86.0599, remaining 114 | готовый прогон, не перезапускался в clean 77 (логи `/tmp/fixint_cov_work_a` — historical/ожидаемо) |
+| T-5 | `-a` (`wl_stress`) в default-регламенте | CG-10 `cp_workload.stress`, `stress×lt_m10`, `stress×<mpki>` (3) | +3 бина: **712/962**, 44/136, Score **86.2763**, remaining 114, adjusted 86.20% (baseline 171a073) | фактически merged 87+`wl_stress` (`/tmp/int3_cov_a/`); `-a` не входит в default baseline |
 | T-6 | Ничего (CG-09 merged) | CG-09 default-run 19 | 31/34 merged | уже выполнено (13 сборок) |
 
-> **Обновление 2026-12-25:** T-1 реализован/провалидирован в изоляции (2 бина; 709/962 на
-> 64-test run), T-3 тест реализован, но бин `early×trained` недостижим, T-4 структурно
-> недостижим, T-2 — план; в baseline не интегрированы (baseline 62/77, 707/962, 138/117);
-> подробности — Addendum и `WTESTS.md`. T-5 — уже существующий опциональный прогон.
+> **Обновление 2026-12-25 (historical pre-integration):** T-1 реализован/провалидирован
+> в изоляции (2 бина; 709/962 на 64-test run), T-3 тест реализован, но бин `early×trained`
+> недостижим, T-4 структурно недостижим, T-2 — план. **Теперь T-1/T-3 интегрированы в
+> `171a073`: baseline 69/87, 709/962, 136/117; 62/77, 707/962, 138/117 — historical.**
+> Подробности — Addendum 2 и `WTESTS.md`. T-5 — уже существующий опциональный прогон.
 
 
 ---
@@ -226,3 +240,27 @@ CG-09 19) — не тестовые пробелы, а scope/конфигура�
 
 
 > **Status update 2026-12-25:** T-1 implemented/validated (closes 2 CG-13 bins); T-3 test implemented but `early×trained` unreachable; T-4 `imem×yes` structurally unreachable — see Addendum above and `WTESTS.md`. T-2 remains plan-only.
+
+
+---
+
+## Addendum 2 — 2026-12-25: baseline `171a073` (C31F + WTESTS integrated)
+
+- **Baseline:** `171a073`; 69 BPU tests / 87 core runs (62 plain + 25 special); RTL
+  unchanged == `bpd@7781aa6`.
+- **Coverage:** 709/962 = 73.70%, Score 86.1011; **136 proposed / 117 remaining**;
+  adjusted 709/826 = 85.84% (253 uncovered = 136 + 117).
+- **Remaining 117 (unchanged):** CG-10 95 + CG-09 default-run 19 + CG-08 `imem×yes` 1 +
+  CG-04 `rvc×p1×rviun_straddle` 1 + CG-06 `steer_misfetch×halfword` 1.
+- **T-1** `bpu_smc_ibtb_other` — integrated/validated (in baseline 69/87); W-35/W-37
+  covered → removed from proposed; CG-13 37/38.
+- **T-3** `bpu_ras_early_trained` — integrated/validated (test PASS, plain + mid special);
+  `early×trained` bin unreachable (TB/model edge timing) → **W-33 keep** corrected rationale.
+- **T-4** `imem×yes` — structurally unreachable (N-3 candidate, **not approved**;
+  137/116/85.94% if accepted).
+- **T-2** CG-07 `x_bht_n_btb_n` (6) — config-scoped plan (BHT16/BTB256 CFG + alias test),
+  not implemented; remains proposed.
+- **`-a` equivalent** (87 + `wl_stress`): 712/962 = 74.01%, Score 86.2763, CG-10 44/136,
+  remaining 114, adjusted 86.20%.
+- **Not approved:** all 136 proposed waivers, N-3, CG-09 3 cross. Historical 77-run text
+  above is retained and not rewritten.

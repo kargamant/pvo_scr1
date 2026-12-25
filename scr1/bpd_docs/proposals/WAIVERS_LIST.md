@@ -1,16 +1,34 @@
 # Revised exception list (waivers) — BPU functional coverage
 
+> **Актуальный список — baseline `171a073` (2026-12-25; INT3):** **136 proposed
+> waivers / 117 remaining**; covered **709/962 = 73.70%**, Score **86.1011**, adjusted
+> **709/826 = 85.84%**. **W-35 (`other×hit`) и W-37 (`hit×btb_wins`) — COVERED**
+> тестом `bpu_smc_ibtb_other` (T-1, интегрирован в `171a073`; hit=1) и **удалены из
+> proposed**; CG-13 `cg_ibtb` 37/38, остаётся только **W-36 `miss×ibtb_wins`**.
+> **N-3 (`imem×yes`, T-4) — кандидат** (структурно недостижим, RTL rationale), не
+> утверждён: при принятии **137 proposed / 116 remaining / 85.94%**; **T-2 (CG-07,
+> 6 бинов)** — config-scoped план (BHT16/BTB256); **W-33** — keep с исправленным
+> rationale. Waivers **не утверждены**; CG-09 3 cross не утверждены. `-a`-эквивалент:
+> 712/962 = 74.01%, Score 86.2763, CG-10 44/136, remaining 114, adjusted 86.20%.
+> Исторический 138-список (77-run baseline, 707/962, 85.8847, 138/117) сохранён ниже:
+> W-35/W-37 помечены как COVERED/removed, актуальные числа — в этом блоке и в
+> Addendum в конце. Отчёт-владелец: [`WAIVERS_REVIEW.md`](WAIVERS_REVIEW.md).
+> Полный перечень remaining: [`REMAINING_117.md`](REMAINING_117.md).
+
 Дата: 2026-12-25. База: `/home/toast/pvo_waiv`, HEAD `f4f4864` (fixed-RTL baseline,
-clean regression 2026-12-25). Отчёт-владелец: [`WAIVERS_REVIEW.md`](WAIVERS_REVIEW.md).
-Полный перечень remaining: [`REMAINING_117.md`](REMAINING_117.md).
+clean regression 2026-12-25; historical input).
 
 ## 1. Как читать таблицу
 
-`Count` — число бинов ровно в этой строке; сумма по строкам = 138 (текущие proposed
-waivers). Каждый бин сверен с clean-отчётом
-`/tmp/fixint_cov_work/report/xcrg_func_cov_report.txt` (merged 77 прогонов, 707/962,
-xcrg Score 85.8847): все перечисленные бины имеют **Hit Count = 0**; сумма uncovered
-по всем CG = 255 = 138 (эти строки) + 117 (remaining).
+`Count` — число бинов ровно в этой строке. **Актуально: сумма = 136 proposed** (138
+исторических минус покрытые W-35/W-37); в таблице §2 ниже CG-13 = 1 (только W-36), а
+W-35/W-37 в §3 помечены COVERED/removed. Исторический аудит: каждый из 138 бинов сверен
+с clean-отчётом `/tmp/fixint_cov_work/report/xcrg_func_cov_report.txt` (merged 77
+прогонов, 707/962, xcrg Score 85.8847): все 138 имели **Hit Count = 0**; сумма uncovered
+= 255 = 138 + 117. **Актуально (171a073, 87 прогонов, 709/962, Score 86.1011):**
+uncovered = 253 = **136 + 117**; W-35/W-37 получили hit=1 и удалены из proposed;
+остальные 136 имеют hit=0; per-CG uncovered: 01:5, 02:15, 03:59, 04:8, 05:8, 06:26,
+07:6, 08:3, 09:22, 10:95, 11:5, 12:0, 13:1.
 
 Классы и вердикты (`Verdict`):
 
@@ -42,8 +60,8 @@ xcrg Score 85.8847): все перечисленные бины имеют **Hit
 | 08 `cg_ifu_if` | 2 | 1 | 0 | 1 | `dmem×yes` — S-CFG/harness; `p0×yes` — S |
 | 09 `cg_config` | 3 | 0 | 0 | 3 | I: invalid config combos |
 | 11 `cg_reset_init` | 5 | 3 | 1 | 1 | `early×trained` — T (нужен no-crt тест); `late×clean` — keep, уточнено |
-| 13 `cg_ibtb` | 3 | 1 | 2 | 0 | `other×hit`, `hit×btb_wins` — T (legal SMC+fence.i, IBTB не флашится) |
-| **TOTAL** | **138** | **118** | **9** | **11** | **129 остаётся исключениями** (118 keep + 11 reclassify) |
+| 13 `cg_ibtb` | 1 | 1 | 0 | 0 | в актуальном 136-списке остаётся только W-36; W-35/W-37 **COVERED/removed** (T-1, `bpu_smc_ibtb_other`) |
+| **TOTAL** | **136** | **118** | **7** | **11** | актуально (138 исторических − 2 покрытых W-35/W-37); 129 = 118 keep + 11 reclassify остаётся кандидатом в исключения |
 
 > Если CG-07 и `early×trained` решено не трогать (нет ресурса на config/инфраструктуру),
 > они остаются keep (S-CFG / S-CFG-harness): тогда **keep/reclassify = 138**, drop = 0,
@@ -51,7 +69,7 @@ xcrg Score 85.8847): все перечисленные бины имеют **Hit
 > Минимальный практический выигрыш без новых тестов: **2 бина CG-13** (drop→test),
 > что даёт 136 waivers.
 
-## 3. Полный перечень (138 бинов, 37 групп)
+## 3. Полный перечень (138 бинов, 37 групп; исторический — W-35/W-37 теперь COVERED/removed)
 
 ### CG-01 `cg_pred_fetch` — 5
 
@@ -141,9 +159,9 @@ xcrg Score 85.8847): все перечисленные бины имеют **Hit
 
 | ID | CP / cross и бины | Кол-во | Класс | Evidence | Вердикт |
 |---|---|---:|---|---|---|
-| W-35 | `x_class_hit: other × hit` | 1 | T | **Обоснование «один PC не может быть одновременно indirect и other» не учитывает SMC.** IBTB **не флашится** на `fence.i` (`ifu:1246-1263` — у инстанса нет flush-порта; ср. BTB `ifu:1032`), а `ibtb_hit_head` — сырое `valid & tag==` (`ibtb:60-66`), не гейтится классом; `f13_hit = vif.ibtb_hit` (`bp_cov_pkg.sv:1077`), `f13_class` — по `head_instr` (`:1060-1061`). Легальный сценарий: обучить IBTB косвенным `jalr` в PC X; затем `sw` прямую ветвь/jump в X + `fence.i`; выполнить X: class=other, raw `ibtb_hit=1` ⇒ бин. Функционально безопасно: `ibtb_predict_vd = ibtb_is_ind & ibtb_hit_head` (`ifu:1261`) для other = 0. Требует теста/запуска. | **drop→test** (`bpu_smc_ibtb_other`): если IBTB не флашится на `fence.i`; если решено флашить IBTB — вернуть **keep** (станет S) |
+| W-35 | `x_class_hit: other × hit` | 1 | T | **COVERED/REMOVED from proposed (T-1, `bpu_smc_ibtb_other`, integrated `171a073`; hit=1).** Историческое обоснование: SMC+fence.i обучает IBTB косвенным `jalr` в PC X, патчит X на прямой `jal`, выполняет X → class=other, raw `ibtb_hit=1` (IBTB не флашится на `fence.i`); функционально безопасно (`ibtb_predict_vd = ibtb_is_ind & ibtb_hit_head = 0`). | **COVERED** (было drop→test; снято из proposed, CG-13 37/38) |
 | W-36 | `x_hit_prio: miss × ibtb_wins` | 1 | S | `ibtb_wins` (prio=1) требует `ibtb_predict_vd=1` ⇒ `ibtb_is_ind & ibtb_hit_head=1` (`ifu:1261`, `bp_cov_pkg.sv:1069-1071`); при `hit=0` предсказание невозможно. | **keep** |
-| W-37 | `x_hit_prio: hit × btb_wins` | 1 | T | **Тот же stale-IBTB сценарий:** для class `other` (прямая taken-ветвь/jump) при raw `ibtb_hit=1` и `bp_any_taken=1` prio вычисляется как 2 (`!is_ret && !is_ind && bp_any_taken`, `bp_cov_pkg.sv:1071`), т.е. `hit × btb_wins`. Закрывается тем же тестом, что W-35. | **drop→test** (тот же тест `bpu_smc_ibtb_other`; иначе keep) |
+| W-37 | `x_hit_prio: hit × btb_wins` | 1 | T | **COVERED/REMOVED from proposed (T-1, тот же тест; hit=1).** Тот же stale-IBTB сценарий: для class `other` при raw `ibtb_hit=1` и `bp_any_taken=1` prio=2 ⇒ `hit × btb_wins`; `x_hit_prio` 7/8, остаётся только `miss×ibtb_wins` (W-36). | **COVERED** (было drop→test; снято из proposed) |
 
 ## 4. Новые кандидаты из remaining (2 бина; решение lead/owner)
 
@@ -151,7 +169,7 @@ xcrg Score 85.8847): все перечисленные бины имеют **Hit
 |---|---|---:|---|---|---|
 | N-1 | CG-04 `x_rvc_pc1_class: rvc × p1 × rviun_straddle` | 1 | S | Ранее достижим только SMC-прототипом через stale BTB (`bpu_smc_rvc_p1`, `SMC_FINDINGS.md:41-50`); после D-02 fix A (flush BTB на `fence.i`) single-test **hit=0** (`D02_FIX.md:60-61`, `COMBINED.md:75`, report §5.1:1017-1020). Класс `rviun_straddle` в слове с RVC-high требует смены кода RVI→RVC без `fence.i` (вне контракта). | **reclassify remaining→waiver** (структурно при контракте; иначе оставить remaining с пометкой «только SMC без fence.i») |
 | N-2 | CG-06 `x_reason_align: steer_misfetch × halfword` | 1 | S | Halfword-цель `bp_seq_pc` только для RVC-low/RVI-odd; для них fetch/head BHT index совпадают (W-16), смена BHT между fetch и head-consume невозможна; SMC не помогает (`bpu_smc_misfetch_half` PASS, `bp_steer_hit=0`; `SMC_FINDINGS.md:47-49`, report §4.2:252-255). | **reclassify remaining→waiver** (структурно) |
-| N-3 | CG-08 `x_stall_flush: imem × yes` | 1 | T? | Не proposed waiver; `imem_wait=1` при `q_flush_req` (redirect) и `q_ocpd_h≥8` возможен по RTL: `ifu2imem_req_o` имеет redirect-терм `pc_new_req_i2 & ~pnd_full & ~stop_fetch` (`ifu:775-776`), `q_flush_req` включает `pc_new_req_i2` (`ifu:489`), `f8_flush_full = q_flush_req & q_ocpd_h>=8`; `stop_fetch` только WFI (`top:305`). Наблюдавшийся max `q_ocpd_h=7` на redirect (`bp_coverage.md:588-592`) — не доказательство инварианта. | **drop→test** (directed: длинная EXU-операция/DIV удерживает очередь до q=8, затем redirect + `+IMEM_STALL`); **требует запуска**; если тест не закроет — кандидат в waiver (timing) |
+| N-3 | CG-08 `x_stall_flush: imem × yes` | 1 | S (structural, T-4) | **Кандидат в waiver (НЕ утверждён).** T-4: `imem_wait = req & ~ack`, `ack = ~req_fifo_full` AHB-моста (`scr1_imem_ahb.sv:85`); при `q_ocpd_h=8` без redirect запросы IFU не выдаются (`q_has_free_slots=0`), а при заполнении q→8 `pending≥1`; на q=8 redirect request-FIFO пуст ⇒ `ack=1` ⇒ `imem_wait=0`. Sweep 28 паттернов `+IMEM_STALL` (448 full-queue redirect) — ни одного `imem_wait=1` на q=8 (`WTESTS.md` §3). | **candidate N-3** (137/116/85.94%); **не утверждён**; остаётся remaining |
 | N-4 | CG-11 `x_stage_before: early × trained` | — | — | См. W-33 (уже в списке 138 как drop→test). | — |
 
 > N-1 и N-2 **не входят** в 138; они перечислены как кандидаты, чтобы получить
@@ -167,20 +185,49 @@ xcrg Score 85.8847): все перечисленные бины имеют **Hit
   performance-limitation waiver candidate (S3), **не** coverage waiver; в 138 не входит.
   Решение owner/lead отдельно (report §5.5).
 - **FSM/MC-DC code coverage**: deferred до появления инструмента (owner 2026-12-21), не
-  waiver; xsim interim flow (`--cc_type sbct`) реализован и прогнан 2026-12-25 (77/77, `-a` 78/78; `proposals/XSIM_COV.md`).
+  waiver; xsim interim flow (`--cc_type sbct`) реализован и прогнан 2026-12-25 на
+  baseline `171a073` (**87/87**, 701 s; исторически 77/77, `-a` 78/78;
+  `proposals/XSIM_COV.md`).
 - **CG-09 default-run 19 remaining**: ограничение одной all-on сборки; закрываются
   config-matrix merged (13 сборок), не waiver.
 
 ## 6. Проверка соответствия clean-отчёту (2026-12-25)
 
-- Clean report: `/tmp/fixint_cov_work/report/xcrg_func_cov_report.txt` (xcrg 2023.2,
-  77 covdbs, merged; `cov_summary.txt` 707/962; xcrg Score 85.8847).
-- Сумма uncovered по 13 CG: **255** = 138 + 117; по CG: 01:5, 02:15, 03:59, 04:8,
-  05:8, 06:26, 07:6, 08:3, 09:22, 10:95, 11:5, 12:0, 13:3. Все 138 бинов из списка
-  выше присутствуют в uncovered с Hit Count = 0; **устаревших/уже покрытых waivers нет**
-  (0 из 138). Для крестов с группировкой (`(a,b)×(c,d)`) точные бины подтверждены
+- **Актуально (171a073, 87 covdbs, 709/962, Score 86.1011):** сумма uncovered по 13 CG
+  = **253** = **136 + 117**; по CG: 01:5, 02:15, 03:59, 04:8, 05:8, 06:26, 07:6, 08:3,
+  09:22, 10:95, 11:5, 12:0, **13:1** (только `x_hit_prio: miss × ibtb_wins`).
+  W-35/W-37 покрыты (hit=1) и удалены из proposed; остальные 136 бинов присутствуют
+  в uncovered с Hit Count = 0. Проверено по `/tmp/int3_cov/report/xcrg_func_cov_report.txt`
+  и HTML; CG-13 37/38 (`x_class_hit` 10/10, `x_hit_prio` 7/8).
+- **Исторический clean report (77 прогонов):**
+  `/tmp/fixint_cov_work/report/xcrg_func_cov_report.txt` (xcrg 2023.2, merged;
+  `cov_summary.txt` 707/962; xcrg Score 85.8847). Сумма uncovered по 13 CG: **255** =
+  138 + 117; по CG: 01:5, 02:15, 03:59, 04:8, 05:8, 06:26, 07:6, 08:3, 09:22, 10:95,
+  11:5, 12:0, 13:3; все 138 бинов имели Hit Count = 0. Для крестов с группировкой (`(a,b)×(c,d)`) точные бины подтверждены
   HTML-отчётом, сгенерированным из merged DB:
   `/tmp/waiv_xcrg/html/grp*.html` (см. `WAIVERS_REVIEW.md` §2).
 - Расхождение с `performance.md` для CG-10 (историческое разбиение «51 per-workload
   cross + 15 off-baseline + 3 stress») объяснено в `REMAINING_117.md` §5; точная
   раскладка построена по clean-отчёту, числа не подменялись.
+
+
+---
+
+## Addendum — 2026-12-25: baseline `171a073` (current counts)
+
+- **136 proposed / 117 remaining**; covered **709/962 = 73.70%**, Score **86.1011**;
+  adjusted **709/826 = 85.84%**; uncovered **253** (= 136 + 117).
+- **W-35, W-37 — COVERED/REMOVED from proposed** (T-1 `bpu_smc_ibtb_other`, integrated
+  `171a073`; `other×hit` hit=1, `hit×btb_wins` hit=1; CG-13 37/38, only W-36 remains).
+- **W-36** — keep (structural, `miss×ibtb_wins`).
+- **W-33** — keep с исправленным rationale (T-3 PASS, bin unreachable, TB/model edge
+  timing, не crt0).
+- **N-3 (`imem×yes`)** — candidate, structurally unreachable (T-4: `ack=~req_fifo_full`,
+  full queue ⇒ empty request FIFO ⇒ `ack=1`); **not approved**; if accepted:
+  **137 proposed / 116 remaining / adjusted 85.94%**.
+- **T-2 (CG-07, 6 bins)** — config-scoped plan (BHT16/BTB256 CFG + alias test); remains
+  proposed.
+- **`-a` equivalent** (87 + `wl_stress`): 712/962 = 74.01%, Score 86.2763, CG-10 44/136,
+  remaining 114, adjusted 86.20%.
+- **Waivers and CG-09 3 cross are not approved.** Historical 77-run 138-list values
+  (707/962, 85.8847, 138/117, 85.80%) are retained above and not rewritten.

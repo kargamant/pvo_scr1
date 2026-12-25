@@ -1,8 +1,24 @@
 # WAIVERS_REVIEW — пересмотр и минимизация исключений покрытия BPU
 
+> **Актуальный статус — baseline `171a073` (2026-12-25; INT3):** C31F + WTESTS
+> интегрированы: **69 BPU tests / 87 core runs** (62 plain + 25 special); RTL unchanged
+> == `bpd@7781aa6`. Default coverage: **709/962 = 73.70%**, xcrg Score **86.1011**,
+> **proposed waivers 136 / remaining 117**, adjusted **709/826 = 85.84%**.
+> **W-35 (`other×hit`) и W-37 (`hit×btb_wins`) — COVERED** тестом `bpu_smc_ibtb_other`
+> (T-1; оба hit=1) и **удалены из proposed** (138→136); CG-13 37/38, единственный
+> uncovered — W-36 `miss×ibtb_wins`. **W-33 (`early×trained`) — keep с исправленным
+> rationale:** T-3 тест `bpu_ras_early_trained` PASS, но бин недостижим из-за TB/model
+> edge timing (не crt0). **N-3 (`imem×yes`, T-4) — кандидат в waiver** (структурно
+> недостижим, RTL rationale), **не утверждён**: при принятии proposed **137** /
+> remaining **116** / adjusted **709/825 = 85.94%**. **T-2 (CG-07, 6 бинов)** —
+> config-scoped план (BHT16/BTB256), не реализован; остаётся proposed.
+> `-a`-эквивалент (87 + `wl_stress`): **712/962 = 74.01%**, Score **86.2763**, CG-10
+> 44/136, remaining 114, adjusted **86.20%**. Waivers и CG-09 3 cross **не утверждены**.
+> Исторические 77-run значения (707/962, 85.8847, 138/117, 85.80%) и §0–§9 ниже —
+> **historical baseline**; актуальные числа — этот блок и Addendum 2 в конце.
+
 **Дата:** 2026-12-25. **База:** `/home/toast/pvo_waiv`, HEAD `f4f4864` (detached; fixed-RTL
-baseline). **Статус:** обзор/предложение для lead+owner; **waivers не одобрены**, RTL и
-тесты не менялись, коммитов/push нет.
+baseline; historical — см. актуальный блок выше). **Статус:** обзор/предложение для lead+owner; **waivers не одобрены**, RTL и тесты не менялись, коммитов/push нет.
 
 **Исходная точка (clean regression 2026-12-25, 77 прогонов):** functional coverage
 **707/962 = 73.49%**, xcrg Score **85.8847**; **138 proposed waivers** (не одобрены) +
@@ -573,7 +589,10 @@ Addendum 2026-12-25 (WTESTS)); в baseline не интегрированы (base
 
 ---
 
-## Addendum 2026-12-25 — WTESTS (T-1/T-3/T-4) evidence
+## Addendum 2026-12-25 — WTESTS (T-1/T-3/T-4) evidence (pre-integration input, historical)
+
+> Ниже — evidence до интеграции (baseline 62/77). Актуальный результат после интеграции
+> в `171a073` — в Addendum 2 в конце файла: T-1/T-3 в baseline, 69/87, 709/962, 136/117.
 
 - **T-1 `bpu_smc_ibtb_other`** implemented/validated (`proposals/WTESTS.md`): SMC+fence.i
   train IBTB indirect→patch direct `jal`; raw IBTB hit=1, class=other, prio=btb_wins,
@@ -589,3 +608,36 @@ Addendum 2026-12-25 (WTESTS)); в baseline не интегрированы (base
   implies q≤7. Add **N-3** waiver with RTL rationale (was remaining candidate).
 - **T-2 CG-07 `x_bht_n_btb_n`** (6 bins): BHT16/BTB256 legal; needs CFG build + covdb merge +
   directed alias test (sketch in `WTESTS.md`); fallback config-scoped waiver.
+
+
+---
+
+## Addendum 2 — 2026-12-25: baseline `171a073` (C31F + WTESTS integrated)
+
+- **Интеграция:** `171a073` (2026-12-25): C31F (5 IRQ/WFI/reset tests + 4 ISS/TB файла,
+  `mtime`/IPIC-16 модель) и WTESTS (T-1 `bpu_smc_ibtb_other`, T-3
+  `bpu_ras_early_trained` + special `_mid`; `run_cov.sh`) в baseline; `run_xsim_codecov.sh`
+  список синхронизирован. **69 BPU tests, 87 core runs** (62 plain + 25 special);
+  RTL unchanged == `bpd@7781aa6`.
+- **Clean regression:** L2 **69/69**; imem **414/414** (6×69; первый битый лог
+  `sweep_imem.log` — артефакт 6×6/гонки, не использовать; clean rerun PASS); dmem
+  **414/414**; ISA **56/56**; core **87/87**; X4 L1 **130/0**, core **76/76**;
+  CFG matrix **52/52**; CG-09 **13/13 → 31/34**.
+- **Default coverage (87 runs):** **709/962 = 73.70%**, xcrg Score **86.1011**;
+  CG-13 `cg_ibtb` **37/38** (`x_class_hit` 10/10 incl. `other×hit` hit=1; `x_hit_prio`
+  7/8 incl. `hit×btb_wins` hit=1; only `miss×ibtb_wins` W-36 remains).
+- **Waivers:** **136 proposed / 117 remaining** (253 uncovered); adjusted
+  **709/826 = 85.84%**. **W-35/W-37: COVERED / REMOVED from proposed** (T-1 integrated,
+  hit=1). **W-33: keep** с исправленным rationale (T-3 PASS, bin unreachable due
+  TB/model edge timing). **N-3 (`imem×yes`): candidate** (T-4, structurally unreachable);
+  proposed 137 / remaining 116 / adjusted **85.94%** — **optional, not approved**.
+  **T-2 (CG-07, 6): config-scoped plan** (BHT16/BTB256), not implemented; remains proposed.
+  Waivers and CG-09 3 cross **not approved**.
+- **`-a` equivalent** (87 + `wl_stress`): **712/962 = 74.01%**, Score **86.2763**,
+  CG-10 **44/136**, remaining **114**, adjusted **86.20%**.
+- **T-1/T-3/T-4 status:** T-1 **integrated/validated** (in baseline 69/87; closes
+  W-35/W-37); T-3 **integrated/validated** (test PASS, bin unreachable → W-33 keep);
+  T-4 **structural** (N-3 candidate, not approved); T-2 **plan**.
+- **Not approved:** all 136 proposed waivers, N-3 (137), CG-09 3 cross. §0–§9 above
+  describe the historical 77-run baseline (707/962, 138/117, 85.80%) and are not
+  rewritten; current numbers are in this addendum and the top block.

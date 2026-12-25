@@ -1,6 +1,24 @@
 # WTESTS_REPORT — T-1/T-3/T-4 (Q9 waiver minimization + Q10 «добить тесты»)
 
-**Дата:** 2026-12-25. **База:** `/home/toast/pvo_wtests`, HEAD `04e6324` (detached; fixed-RTL baseline: 62 BPU tests / 77 core runs). **RTL `scr1/src/**` не изменялся; коммитов/push нет; другие worktree не затрагивались.** Новые тесты/скрипты — в `wtests.patch` (diff от `04e6324`); apply-check на чистом `04e6324` — OK.
+> **INTEGRATED in `171a073` (2026-12-25):** `wtests.patch` + `run_cov.sh` применены в
+> baseline вместе с C31F: **T-1** `bpu_smc_ibtb_other` и **T-3**
+> `bpu_ras_early_trained` (+ special `_mid`; `PLAIN_ALSO`) в baseline;
+> **69 BPU tests / 87 core runs** (62 plain + 25 special); RTL unchanged ==
+> `bpd@7781aa6`. **T-1** закрыл W-35/W-37: CG-13 **37/38** (`x_class_hit` 10/10 incl.
+> `other×hit` hit=1; `x_hit_prio` 7/8 incl. `hit×btb_wins` hit=1; only `miss×ibtb_wins`
+> W-36 remains) → **136 proposed / 117 remaining**, adjusted **709/826 = 85.84%**;
+> covered **709/962 = 73.70%**, Score **86.1011**; `-a`-эквивалент 712/962 = 74.01%,
+> Score 86.2763, CG-10 44/136, remaining 114, adjusted 86.20%. **T-3** тест PASS, но
+> бин `early×trained` недостижим → **W-33 keep** с исправленным rationale (TB/model edge
+> timing). **T-4** `imem×yes` структурно недостижим → **N-3** кандидат (не утверждён;
+> 137/116/85.94% при принятии). **T-2** CG-07 — config-scoped план (не реализован).
+> Clean regression: L2 69/69, imem/dmem 414/414, ISA 56/56, core 87/87, CFG-13 37/37.
+> Waivers/CG-09 3 cross не утверждены. Текст ниже — pre-integration evidence
+> (64 tests / 80 runs); актуальные числа — этот блок и `INT3.md`/`WAIVERS_REVIEW.md`
+> Addendum 2.
+>
+> **Дата:** 2026-12-25. **База (historical pre-integration):** `/home/toast/pvo_wtests`,
+> HEAD `04e6324` (detached; fixed-RTL baseline: 62 BPU tests / 77 core runs). **RTL `scr1/src/**` не изменялся; коммитов/push нет; другие worktree не затрагивались.** Новые тесты/скрипты — в `wtests.patch` (diff от `04e6324`); apply-check на чистом `04e6324` — OK.
 
 **Краткий итог:** реально закрыт **T-1** — 2 бина CG-13 (`x_class_hit: other×hit`, `x_hit_prio: hit×btb_wins`) тестом `bpu_smc_ibtb_other`. **T-3** реализован (no-crt тест `bpu_ras_early_trained`, L2/core PASS, mid-reset `warm×mid×trained`), но целевой бин `early×trained` **не достигается** из-за порядка обновления модели/момента сброса в TB (`bp_pred_pkg.sv:107-118`), не из-за crt0. **T-4** (`imem×yes`) **структурно недостижим** в этой интеграции: `imem_wait` требует `req_fifo_full` (`scr1_imem_ahb.sv:85`), а при `q_ocpd_h=8` AHB request-FIFO пуст (redirect-term даёт `req=1`, но `ack=1`); 448 full-queue redirect в sweep 28 паттернов `+IMEM_STALL` — ни одного `ack=0`. **T-2** (CG-07, BHT16/BTB256) не реализован — план/ограничение ниже (нужна новая CFG-сборка + coverage merge + directed alias-тест).
 

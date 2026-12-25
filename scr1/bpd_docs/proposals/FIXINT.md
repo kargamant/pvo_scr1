@@ -10,6 +10,25 @@
 | **Logs** | `/tmp/fixint_logs/*`, `/tmp/fixint_*`, `/tmp/x4_fixint`, `/tmp/fixint_cg09`, `/tmp/fixint_cfg` — **ephemeral `/tmp` artifacts; this tracked report is the durable record**. Raw logs may disappear; key numbers are reproduced here and in [`verification_report.md`](../verification_report.md) |
 | **Status** | Clean regression **all executed gates PASS** on `f9eeb05`; D-01/OI-11 and D-02/OI-13 **Fixed / Closed (verified)**. Release is **NOT READY FOR SIGN-OFF** (M2 waiver approval, C31 follow-up, stronger formal, backend ASIC sign-off, coverage-closing tests, final clean-tree release regression and owner sign-off remain open — see §6). **Snapshot note:** this is the clean-regression report at `f9eeb05` (2026-12-25); later 2026-12-25 work is recorded in `verification_report.md`/`owner_decisions.md`: RAS check done, interim xsim flow run (77/77, `-a` 78/78), waiver review prepared (118/11/9; not approved), C31F/WTESTS proposals validated in isolation, backend FPGA core-cluster measured (`proposals/BACKEND.md`; fixed vs pre-fix; ASIC sign-off open, no PDK/OpenSTA/SAIF; raw Vivado utilization/power reports not preserved) |
 
+> **SNAPSHOT NOTE (2026-12-25, added at baseline `171a073`).** This document is a **snapshot at
+> `f9eeb05` / 62 tests / 77 core runs / 67 hex** and its numbers are **historical** after the
+> integration of C31F + WTESTS into **`171a073`**. **Actual baseline is `171a073`** — **69 BPU
+> tests / 87 core runs (62 plain + 25 special) / 74 unique hex**, with RTL unchanged
+> (`== bpd@7781aa6`): L2 **69/69**, ISA **56/56**, dmem/imem **414/414** (6×69), core **87/87 →
+> 709/962 = 73.70%**, Score **86.1011**, **136 proposed / 117 remaining**, adjusted **85.84%**;
+> `-a`-equivalent **712/962 = 74.01%**, Score **86.2763**, CG-10 44/136, remaining 114, adjusted
+> 86.20%; CG-13 **37/38**; X L1 **130/0** + core **76/76**; CFG **52/52** (69/69; CFG-13 37/37;
+> 290 s); codecov **125/125** (provisional); xsim **87/87** (701 s; SCOPE 94.36/91.86/94.67/6.99%);
+> formal re-run + **FORMAL4**. See [`INT3.md`](INT3.md) and [`FORMAL4.md`](FORMAL4.md).
+> **T-1/T-3 are now integrated** (T-1 `bpu_smc_ibtb_other` covers CG-13 `other×hit`/`hit×btb_wins`
+> — **W-35/W-37 covered and removed**; 138→**136** proposed); T-4 structurally unreachable
+> (N-3 candidate); T-2 plan; **W-33 keep** with corrected rationale. Items listed as "not checked"
+> below that are now done in `171a073`: xsim flow (87/87), C31 follow-up integrated/verified with
+> documented limitations, RAS check done, T-1/T-3 integrated, FORMAL4 (default-size bounded, fix A
+> formally proven, variant B proposal). **Backend:** unchanged (RTL identical); FPGA core-cluster
+> measured 2026-12-25 (`BACKEND.md`), **ASIC sign-off remains open** (no PDK/OpenSTA/SAIF).
+> **M4 OPEN; M7 NOT READY.**
+>
 > **Scope note.** This report records one clean regression run of the fixed-RTL baseline
 > (`b91cee9` + collateral `f9eeb05`) executed 2026-12-25. It is **not** a sign-off and does not
 > replace the final clean-tree regression on the release commit. It does not change the

@@ -224,3 +224,89 @@
   и SAIF-активности в окружении нет; power — vectorless-оценка; WNS +2.578 ns на 30 MHz —
   запас ~7.7% периода. **M7 остаётся OPEN/NOT READY** (ASIC target/PDK для STA/power,
   интеграция C31/waiver-тестов, formal stronger, финальный clean-tree regression + sign-off).
+
+
+## 2026-12-25 (4) — интеграция C31F/WTESTS, re-baseline 69/87, FORMAL4
+
+> Ранние записи (2026-12-21, 2026-12-22, 2026-12-25 (1)–(3)) — **исторические снимки** на свои
+> даты/хеши; не переписываются. Актуальный baseline — **`171a073`** (branch `verif_bpd`,
+> 2026-12-25); RTL `scr1/src/**` **не менялся** (== `bpd@7781aa6`, fixes `7c15546`+`7781aa6`,
+> merge `b91cee9`, collateral `f9eeb05`). Durable-отчёты: [`proposals/INT3.md`](proposals/INT3.md),
+> [`proposals/FORMAL4.md`](proposals/FORMAL4.md).
+
+- **Интегрировано в baseline `171a073` (2026-12-25):**
+  - **C31F** (`proposals/c31f.patch`): 4 tracked ISS/TB files (`sim/bpu_l2/iss_main.c`,
+    `sim/rvfi_coverif/rv32_iss.{c,h}`, `tb/uvm/core/dpi_iss.c`) + 5 tests
+    `bpu_irq_{vectored,timer_mtime,ipic,wfi,reset_pending}`; model: vectored `mtvec`,
+    `mtime/mtimecmp`, IPIC 16 lines, WFI, reset-pending.
+  - **WTESTS** (`proposals/wtests.patch`): `bpu_smc_ibtb_other` (T-1), `bpu_ras_early_trained`
+    (T-3) + special `_mid`, `scr1/tb/uvm/core/run_cov.sh`; `run_cov.sh` also got
+    `bpu_irq_reset_pending_mid` (MID_RESET_AT_CYCLE=700) / `_late` (LATE_RESET_AT_END) +
+    `PLAIN_ALSO`; `scr1/sim/run_xsim_codecov.sh` list synced.
+  - **FORMAL4** (`scr1/bpd_docs/formal/formal4/`, `proposals/formal4.patch`,
+    `proposals/FORMAL4.md`) — evidence/proposal, RTL не менялся.
+  - **Baseline: 69 BPU tests (57 hand-written + 12 random), 87 core runs (62 plain + 25 special;
+    74 unique hex = 68 non-stress + 6 benchmark), 56 ISA.**
+- **Чистая регрессия 2026-12-25 (логи `/tmp/int3_logs/*`; durable — `proposals/INT3.md`):**
+  L2 **69/69**; imem **414/414** (6×69; clean rerun after race artifact — old
+  `sweep_imem.log` not used); dmem **414/414** (6×69); ISA **56/56**; L1 9/9; X-sweep L1
+  **130/0** + core **76/76** (65 plain + 11 special; `xfail=0`, SVA0); CFG **52/52**
+  (`failures=0`, `micro_bad=0`, `repeat_match=yes`, **290 s**; CFG-01/02/09/12 **69/69**,
+  CFG-13 **37/37**, CFG-15 37×6/6); CG-09 **13/13 → 31/34** (3 structural cross proposed, not
+  approved); core **87/87 → 709/962 = 73.70%**, xcrg Score **86.1011**; **proposed waivers
+  136** (138 − 2: W-35 `other×hit` and W-37 `hit×btb_wins` covered by T-1 `bpu_smc_ibtb_other`,
+  CG-13 **37/38**; remaining W-36 `miss×ibtb_wins`), **remaining 117**, adjusted
+  **709/826 = 85.84%** (+2 bins vs `f9eeb05`); optional `-a`-equivalent (87 + `wl_stress`):
+  **712/962 = 74.01%**, Score **86.2763**, CG-10 **44/136**, remaining 114, adjusted **86.20%**;
+  code coverage Verilator **125/125** (69 BPU + 56 ISA; provisional): BPU 95.45/95.24/92.86/
+  **51.98**, IFU 94.57/93.79/90.35/74.96, EXU 91.21/88.00/82.11/77.25, scope 93.39/91.99/87.12/
+  **65.96**, RTL 65.65/59.04/68.14/55.21; `uncovered` sha `abdb8455…`, toggle sha `d4588937…`;
+  xsim code coverage **87/87 PASS, rc=0, 701 s**: SCOPE **94.36/91.86/94.67/6.99%** (301/319,
+  237/258, 71/75, 3741/53488; fileavg 35.29), BPU 92.86/94.74/100/3.31, IFU 95.80/93.44/97.96/
+  47.44, EXU 93.33/88.78/78.57/55.26, RTL 68.77/58.99/46.62/15.39, ALL 78.92/63.49/62.11/14.04;
+  formal re-run leaf 59 covers/4-4 mut, EXU 32/32+7/7, IFU 17/17+2/2.
+- **Waivers/remaining (не утверждены):** **136 proposed / 117 remaining**; W-35/W-37 covered
+  and removed; **W-33 keep** with corrected rationale (T-3 integrated; `early×trained`
+  unreachable due to model reset-hook ordering: N≤10 `early×clean`, N≥11 `mid×trained`; not
+  crt0); **N-3 `imem×yes`** candidate (T-4 structurally unreachable; if approved 137/116,
+  adjusted 85.94%); **N-1/N-2** candidates; **T-2** CG-07 BHT16/BTB256 config-scoped plan (not
+  implemented); CG-09 3 structural cross proposed; waiver review 118 keep/11 reclassify/9
+  drop→test prepared (recount needed for T-1); **not approved**.
+- **C31/OI-03 follow-up — Integrated/Verified with documented limitations** (integrated in
+  `171a073`): **NMI absent in SCR1** — architectural non-feature, not claimed; **debug
+  entry/exit with pending IRQ unreachable in TB** (no JTAG/DM driver, `tck=0`) — limitation;
+  **store→IRQ at `MIE=1` microarchitecturally timing-dependent** (`exu2csr_take_irq =
+  csr2exu_irq & ~exu_busy`) — new tests use deterministic `MIE=0` → `csrsi`. Functional scope
+  closed; **owner acceptance of documented limitations remains** (M3 PARTIAL).
+- **T-1/T-3/T-4/T-2:** T-1 `bpu_smc_ibtb_other` integrated (CG-13 `other×hit`, `hit×btb_wins`
+  hit=1; proposed waivers 138→136); T-3 `bpu_ras_early_trained` integrated (+ special `_mid`);
+  `early×trained` unreachable → W-33 keep corrected; T-4 `imem×yes` structurally unreachable →
+  N-3 candidate (not approved); T-2 config-scoped plan (not implemented).
+- **FORMAL4 summary (`proposals/FORMAL4.md`):** default-size **bounded** PASS — BHT1024 d3
+  (1.63 s), BTB256 d3 (22.4 s), IBTB64 d3 (2.59 s); EXU d4 (58.7 s); IFU d1–d6 (79.9 s);
+  RAS4 unbounded PROVEN; **default-size unbounded NOT proven except RAS4**; **fix A formally
+  proven** — `fv_btb_flush.sv` unbounded (P_SIZE=8; covers 15/15; 2/2 mutations), EXU
+  `btb_flush_i=exu_fencei` BMC d4/d5/d6 PASS (covers 35/35 d5; negative control CAUGHT d6),
+  IFU flush wiring BMC d6 PASS + negative control CAUGHT; **variant B** shadow-monitor BMC
+  d4/d5 PASS, covers **38/38** depth 5 — proposal only, RTL unchanged; **corrupt/non-SMC
+  FV-016 limitation remains**; **4-state formal — tool blocker** (only 2-state Yosys 0.71 +
+  z3 5.4.1; no sby/4-state formal). M4 remains **OPEN**.
+- **Backend — без изменений** (RTL identical): FPGA core-cluster measured 2026-12-25
+  (`proposals/BACKEND.md`: fixed vs pre-fix, LUT 13824/14060, FF 7738/7756, WNS +2.578/+1.664 ns
+  @30 MHz, power 0.126/0.128 W vectorless; durable logs; raw utilization/power reports not
+  preserved, regenerate ~20 min); **ASIC sign-off OPEN** (no PDK/OpenSTA/SAIF; owner requires).
+- **Статусы на `171a073`:** D-01/OI-11 — Fixed/Closed (verified); D-02/OI-13 — Fixed/Closed
+  (verified); C31/OI-03 follow-up — Integrated/Verified with documented limitations (owner
+  acceptance of limitations remains); RAS check — done (no architectural error; RTL unchanged);
+  **M2 OPEN** (136 proposed/117 remaining, not approved; `-a`-equiv 712/962);
+  **M3 PARTIAL** (functional scope integrated; owner acceptance of limitations + M4 formal);
+  **M4 OPEN** (FORMAL4 progress: default bounded, fix A formal, variant B proposal;
+  default-unbounded/FV-016/4-state open); **M5 MET** (unchanged); **M6 PARTIAL** (matrix 52/52;
+  CG-09 31/34; Verilator 125/125; xsim 87/87; targets not met; FSM/MC-DC deferred;
+  coverage-closing tests/waiver approval pending); **M7 OPEN / NOT READY** (backend ASIC
+  sign-off, final clean-tree regression/review/owner sign-off pending). Not sign-off.
+- **Что не делалось в этом обновлении:** RTL не менялся; waiver list и CG-09 3 cross не
+  утверждались; T-2 не реализован; coverage-closing tests не добавлялись; 4-state formal не
+  выполнялся (нет инструмента); ASIC synthesis/STA/power не выполнялись; backend FPGA
+  заново не измерялся (только прочитан durable-отчёт); финальный clean-tree regression на
+  release commit, review и sign-off не выполнялись; коммитов/push нет (doc-sync snapshot).

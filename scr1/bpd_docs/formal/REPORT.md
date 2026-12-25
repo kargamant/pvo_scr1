@@ -1,21 +1,30 @@
 # Отчёт: формальная верификация BPU (M4, BPU-FV-001..016)
 
-> **Fixed-RTL re-run on `f9eeb05` (current, 2026-12-24):** baseline is the **fixed RTL**
-> (`bpd` `7c15546` D-01/OI-11 + `7781aa6` D-02/OI-13, merged `b91cee9`; verification
-> collateral `f9eeb05`). Formal re-run **PASSED**: leaf **59 covers, mutations 4/4**
-> (BHT 11 + BTB 10 + IBTB 8 + RAS 2/4/8 10 each; BMC+induction; 4/4); EXU **BMC depth 4,
-> covers 32/32, mutations 7/7**; IFU **BMC depth 8, covers 17/17 depth 10, mutations 2/2**
-> (logs `/tmp/fixint_logs/formal_leaf.log`, `formal_exu.log`, `formal_ifu.log`;
-> `repo_head=f9eeb05…` in provenance; clean regression: [`FIXINT.md`](../proposals/FIXINT.md)).
-> **FV-016 limitation remains:** the SMC + `fence.i`
-> path is closed by D-02 fix A (`btb_flush_i` on `FENCE.I`), but EXU still does not
-> transfer/compare BTB target for direct jump/branch, so the **corrupt / non-SMC**
-> target-mismatch limitation remains (BPU-A-025/F-016 not closed).
-> **Owner requires stronger proofs** (default sizes BHT1024/BTB256/IBTB64, removal of the
-> FV-016 limitation, 4-state X checks) — **M4 is OPEN; "accepted as-is" is NOT claimed.**
-> Historical C31-baseline package validation (leaf 59/4-4, EXU d4 32/32 + 7/7, IFU d8
-> 17/17 + 2/2) is now integrated and revalidated on `f9eeb05`; pre-C31 full 59/74 is
-> historical.
+> **Baseline `171a073` (current, 2026-12-25; INT3):** baseline is the fixed RTL unchanged
+> == `bpd` `7781aa6` (D-01/OI-11 `7c15546` + D-02/OI-13 `7781aa6`, merged `b91cee9`),
+> with integrated C31F + WTESTS collateral (**69 tests / 87 core runs**). **Formal re-run
+> PASSED** on this RTL: leaf **59 covers, mutations 4/4** (BHT 11 + BTB 10 + IBTB 8 + RAS
+> 2/4/8 10 each; BMC+induction, unbounded/small config); EXU **BMC depth 4, covers 32/32,
+> mutations 7/7**; IFU **BMC depth 8, covers 17/17 depth 10, mutations 2/2** (2-state,
+> bounded/small-config; logs `/tmp/int3_logs/formal_leaf.log`, `formal_exu.log`,
+> `formal_ifu.log`). **FORMAL4 (2026-12-25; [`FORMAL4.md`](../proposals/FORMAL4.md),
+> [`formal4/`](formal4/README.md), `formal4.patch`):** default-size **bounded** proofs
+> obtained — RAS4 **unbounded** (BMC d12 + k-induction, repeated); **BHT1024 d3 PASS**
+> (1.63 s), **BTB256 d3 PASS** (22.4 s), **IBTB64 d3 PASS** (2.59 s), d4 and k-induction
+> TIMEOUT 90 s; **EXU default d4 PASS** (58.7 s); **IFU default d6 PASS** (79.9 s), d8
+> TIMEOUT 300 s; **unbounded at default sizes is NOT proven except RAS4**. **Fix A
+> formally proven:** new `fv_btb_flush.sv` leaf — P_SIZE=8 **PROVEN unbounded** (BMC d4 +
+> k-induction; covers **15/15**, mutations **2/2 CAUGHT**); P_SIZE=256 bounded d3;
+> EXU-level flush **BMC d6 PASS**, negative control **CAUGHT**; IFU flush wiring **BMC d6
+> PASS** (+ negative control CAUGHT); `prev_fencei -> valid==0` is non-vacuous only at
+> depth ≥6. **Variant B** (EXU target compare): **shadow-monitor** bounded PASS d4/d5,
+> covers **38/38**; **proposal only — RTL not changed**. **FV-016 corrupt/non-SMC
+> limitation remains** (EXU does not compare BTB target; fix A closes only the SMC +
+> `fence.i` path). **4-state formal blocker:** only Yosys 0.71 + yosys-smtbmc + z3 5.4.1
+> (strictly 2-state) are available; `sby`/Boolector/Bitwuzla/cvc5/Pono/commercial formal
+> and 4-state formal tools are absent — **FV-012 4-state OPEN**. **M4 OPEN**; "accepted
+> as-is" is NOT claimed. Historical fixed-RTL `f9eeb05` (2026-12-24) re-run (leaf 59/4-4,
+> EXU d4 32/32 + 7/7, IFU d8 17/17 + 2/2) and C31-baseline validation are retained below.
 
 > **Historical C31-baseline note (2026-12-20):** baseline formal **не перезапускался** —
 > RTL `scr1/src/**` не изменён (C31 меняет только ISS/TB и добавляет 3 теста
@@ -29,9 +38,14 @@
 > d8 17/17 + 2/2 (`INTEGRATED_C31.md` §3.8). Исторические числа fix A / combined / full
 > integrated — pre-C31 baseline 55 тестов (pre-C31 full 59/74 historical).
 
-**Статус:** частичное закрытие M4 (без overclaim). Доказаны (unbounded) листовые свойства
-BHT, BTB, IBTB, RAS на малых конфигурациях; RAS дополнительно доказан unbounded на
-`P_DEPTH=2` и `8` (триаж `P_DEPTH=2` FAIL закрыт: артефакт Yosys, не баг RTL — §6).
+**Статус:** частичное закрытие M4 (без overclaim); **M4 — OPEN**. Доказаны (unbounded)
+листовые свойства BHT, BTB, IBTB, RAS на малых конфигурациях; RAS дополнительно доказан
+unbounded на `P_DEPTH=2` и `8` (триаж `P_DEPTH=2` FAIL закрыт: артефакт Yosys, не баг RTL
+— §6). **FORMAL4 (2026-12-25):** получены bounded-доказательства на штатных размерах
+(BHT1024/BTB256/IBTB64 — d3; EXU d4; IFU d6; RAS4 — unbounded), формально доказан fix A
+(leaf unbounded P_SIZE=8, EXU/IFU d6), специфицирован вариант B (shadow-monitor d4/d5,
+38/38 covers; RTL не менялся); 4-state formal — blocker (нет инструмента); FV-016
+corrupt/non-SMC limitation остаётся; см. §9 и [`FORMAL4.md`](../proposals/FORMAL4.md).
 FV-012 закрыто для листовых блоков и для reset-части IFU/EXU (bounded). Интеграционный
 miter IFU (`fv_ifu.sv`, `run_integration.sh`) собран в **целевой** конфигурации
 `-DSCR1_CFG_RV32IMC_MAX` (`SCR1_NO_DEC_STAGE` не определён): при A-env-1..7 **bounded BMC
@@ -111,9 +125,12 @@ FV-018/FV-019 полностью (только EXU-часть); утвержде
 
 ## 1. База, инструменты, границы
 
-- **Current re-run (fixed RTL `f9eeb05`, 2026-12-24):** RTL `bpd` `7c15546`/`7781aa6`,
-  merge `b91cee9`, verification collateral `f9eeb05`; `repo_head=f9eeb05…` в provenance
-  логов `/tmp/fixint_logs/formal_leaf.log`, `formal_exu.log`, `formal_ifu.log`.
+- **Current re-run (baseline `171a073`, 2026-12-25):** RTL unchanged == `bpd`
+  `7c15546`/`7781aa6`, merge `b91cee9`; integrated C31F + WTESTS collateral; RTL sha256
+  below are unchanged. `repo_head=171a073…` in provenance of
+  `/tmp/int3_logs/formal_*.log`; FORMAL4 provenance HEAD `46639aa` (RTL identical ==
+  `bpd@7781aa6`; `formal4/`). Historical fixed-RTL re-run on `f9eeb05` (2026-12-24):
+  logs `/tmp/fixint_logs/formal_leaf.log`, `formal_exu.log`, `formal_ifu.log`.
 - **Historical (pre-fix baseline):** Worktree `<repo-root>/pvo_verif_bpd`, ветка `verif_bpd`,
   RTL baseline `bpd@8b25359` (same RTL as `8749fb1`); sha256 проверены и совпадают;
   логи `RESULTS.log`/`RESULTS_extra.log`/`RESULTS_exu.log` в этом каталоге относятся к
@@ -686,9 +703,11 @@ configs, см. верхний блок), но перечисленные ниж�
 путь; FV-016 corrupt/non-SMC limitation остаётся; дефолтные размеры, unbounded и 4-state
 X не доказаны.
 
-- [ ] **Дефолтные размеры** `BHT 1024`, `BTB 256`, `IBTB 64` — не доказаны (только
-      small-config: BHT16/BTB8/IBTB8/RAS2/4/8; EXU BTB/IBTB P_SIZE=8); это первое
-      требование owner.
+- [~] **Дефолтные размеры** `BHT 1024`, `BTB 256`, `IBTB 64`: **bounded**-доказательства
+      получены в FORMAL4 (§9): RAS4 unbounded (BMC d12 + k-induction); BHT1024/BTB256/IBTB64
+      d3 (d4/k-induction TIMEOUT 90 s); EXU default d4 (58.7 s); IFU default d6 (79.9 s;
+      d8 TIMEOUT 300 s). **Unbounded на штатных размерах НЕ доказан (кроме RAS4)** —
+      первое требование owner закрыто лишь частично (bounded, с явной глубиной).
 - [x] **Depth-8 контрпример (до A-env-7) закрыт как artifact:** несогласованное обучение
       BTB/IBTB (PC `0x74` target `0x40004` при фактической цели JAL `0x68E`; обучение для
       невыбранного PC `0x40004`). Закрыт A-env-7; после него depth 8 PASS. Отдельно:
@@ -704,22 +723,113 @@ X не доказаны.
       head_pc[10:1]` в `fv_ifu.sv` (сейчас это A-exu-3 assumption + структурный факт RTL).
       **FV-014:** расширение safe-class/priorities выполнено bounded (covers 17/17,
       IFU-мутации 2/2); остаток — unbounded/k-induction, GSHARE, дефолтные размеры,
-      независимая модель классов и мутации на straddle/приоритеты. **FV-016:** когерентное
-      обучение и limitation зафиксированы bounded (см. §5b); target mismatch direct BTB не
-      обнаруживается EXU — D-02 fix A закрывает SMC+`fence.i` путь, но corrupt/non-SMC
-      target-mismatch остаётся; owner требует снятия ограничения (EXU target compare,
-      BPU-A-025/F-016) — **FV-016 не закрыт, M4 OPEN**. FV-018/F-019 — только EXU-часть.
+      независимая модель классов и мутации на straddle/приоритеты. **FV-016:** fix A **формально доказан** в FORMAL4 (§9): `fv_btb_flush.sv` leaf —
+      P_SIZE=8 PROVEN unbounded, covers 15/15, mutations 2/2; P_SIZE=256 bounded d3;
+      EXU-level flush BMC d6 PASS + negative control CAUGHT; IFU flush wiring BMC d6 PASS.
+      **Corrupt/non-SMC limitation remains** (EXU не сравнивает BTB target); вариант B —
+      только shadow-monitor (d4/d5, 38/38 covers) + proposal, **RTL не менялся**; owner
+      требует снятия ограничения (EXU target compare, BPU-A-025/F-016) — **FV-016 не
+      закрыт, M4 OPEN**. FV-018/F-019 — только EXU-часть.
 - [ ] FV-010: BHT-таблица 1024 в EXU harness не инстанцирована (выходы EXU + leaf FV-001/002
       на `P_SIZE=16`); BTB/IBTB `P_SIZE=8`; дефолтная формула IBTB `PC[6:1]/PC[31:7]`
       следует из RTL-параметра, но формально на 64 записях не доказана; 4-state X нет.
 - [ ] FV-012 — формальный reset для EXU и 4-state X-checks (сейчас листовые + bounded IFU
-      reset + существующая симуляционная база).
-- [ ] Повторить листовые доказательства на дефолтных размерах (`BHT 1024`, `BTB 256`,
-      `IBTB 64`) — либо оптимизировать представление/солвер (SymbiYosys/Yosys-Slang,
-      bitwuzla/boolector, иерархическая/симметрийная редукция), либо обосновать
-      параметрический аргумент; сейчас small-config only.
+      reset + существующая симуляционная база). **4-state formal — blocker (§9.4):**
+      в окружении только 2-state Yosys 0.71 + z3 5.4.1; 4-state formal не выполнен,
+      FV-012 4-state **OPEN**; 4-state simulation (C29 X 76/76) — отдельное evidence.
+- [~] Повторить листовые доказательства на дефолтных размерах (`BHT 1024`, `BTB 256`,
+      `IBTB 64`): **bounded d3 получены (FORMAL4 §9.1)**; unbounded на default-размерах —
+      только RAS4; для BHT/BTB/IBTB d4/k-induction TIMEOUT 90 s; нужна оптимизация
+      представления/солвера (SymbiYosys/Yosys-Slang, bitwuzla/boolector, иерархическая/
+      симметрийная редукция) или параметрический аргумент.
 - [ ] Решить по pbuf/debug-пути (A-env-4): проверить head-steer-флаги при
       `hdu2ifu_pbuf_fetch_i` (наблюдалось чтение stale `q_steered` при пустой очереди).
 - [ ] Утвердить assumptions (листовые: начальный reset; IFU: A-env-1..7; EXU: A-exu-1..5) и
       cover-трассы (листовые 39/39, IFU 17/17, EXU 32/32) на ревью; обновить таблицу
       Приложения C плана после закрытия интеграционных FV.
+
+---
+
+## 9. FORMAL4 (2026-12-25) — штатные размеры, fix A, вариант B, 4-state
+
+> **Follow-up отчёт:** [`FORMAL4.md`](../proposals/FORMAL4.md); harness/скрипты —
+> [`formal4/`](formal4/README.md) (`formal4.patch`, только новые файлы; **RTL не
+> менялся**). База: HEAD `46639aa`, RTL identical == `bpd@7781aa6` (sha256 §1).
+> **M4 остаётся OPEN.** Формальные прогоны — 2-state, Yosys 0.71 + yosys-smtbmc + z3
+> 5.4.1; логи `/tmp/formal4_*`.
+
+### 9.1 Штатные размеры — получены только bounded-доказательства
+
+| Harness | Размеры | Глубина / режим | Результат | Время / оговорка |
+|---|---|---|---|---|
+| BHT leaf | `P_SIZE=1024` (default) | BMC d3 | **PASSED (bounded)** | 1.63 s; d4 TIMEOUT 90 s; k-induction TIMEOUT 90 s |
+| BTB leaf | `P_SIZE=256` (default) | BMC d3 | **PASSED (bounded)** | 22.4 s; d4/k-induction TIMEOUT 90 s |
+| IBTB leaf | `P_SIZE=64` (default) | BMC d3 | **PASSED (bounded)** | 2.59 s; d4/k-induction TIMEOUT 90 s |
+| RAS leaf | `P_DEPTH=4` (default) | BMC d12 + k-induction | **PROVEN unbounded** | повтор default-размера |
+| EXU default | BTB256/IBTB64, `BHT_IDX_W=10`; таблица BHT не инстанцируется | BMC d4 | **PASSED (bounded)** | 58.7 s; covers/mutations на default не перезапускались |
+| IFU default | BHT1024/BTB256/IBTB64/RAS4, target config | BMC d6 | **PASSED (bounded)** | 79.9 s; d8 TIMEOUT 300 s; covers/mutations не перезапускались |
+
+**Итог:** штатные размеры **не являются принципиально недоступными** для bounded BMC
+(листы — секунды, EXU d4 — ~59 s, IFU d6 — ~80 s), но **unbounded на штатных размерах
+НЕ доказан, кроме RAS4**: BHT1024/BTB256/IBTB64 упираются в d4/k-induction TIMEOUT 90 s.
+Bounded-результаты — не sign-off unbounded; для unbounded нужна декомпозиция/абстракция/
+индукция или более сильный solver ([`FORMAL4.md`](../proposals/FORMAL4.md) §3.5).
+
+### 9.2 Fix A (D-02 flush на `fence.i`) — формально доказан
+
+- **Leaf `fv_btb_flush.sv`** (`formal4/run_btb_flush.sh`): `btb_flush_i` — свободный вход
+  (не tied 0), независимая модель учитывает flush с приоритетом над записью.
+  **P_SIZE=8:** BMC d4 PASS (7.3 s) + k-induction `-i -t 2` **PROVEN unbounded** (51.3 s);
+  covers **15/15**; мутации **2/2 CAUGHT** (`no_clear`, `wr_not_gated`). **P_SIZE=256:**
+  BMC d3 PASS (16.4 s); d4/k-induction TIMEOUT 90 s; covers d8 — 8/15 (timeout 60 s);
+  обе мутации CAUGHT. Доказано: flush очищает весь `valid_q`, подавляет same-cycle запись,
+  после flush нет stale hit; при `flush=0` исходная семантика сохраняется.
+- **EXU-level flush** (`run_exu_fencei_flush.sh`): `btb_flush_i` подключён к реальному
+  `exu_fencei`, модель учитывает flush; BMC d4 PASS (2.65 s), d5 PASS (146.3 s),
+  **d6 PASS (292.8 s)**; covers **35/35** depth 5; **negative control d6 — CAUGHT**
+  (160 s; d5 — MISSED: witness `exu_fencei && valid != 0` на шаге 4, assertion
+  `prev_fencei -> valid==0` проверяется на шаге 5, поэтому нужен depth ≥6).
+- **IFU-level flush wiring** (`run_ifu_fencei_flush.sh`): `exu2ifu_fencei_i ->
+  i_btb.btb_flush_i`; малая конфигурация BHT16/BTB8/IBTB8/RAS4, target config:
+  **BMC d6 PASS** (6.4 s); covers d8 — 17/19 (оба новых flush-cover достигнуты; 2 старых
+  cover требуют depth 10); **negative control CAUGHT** (8 s).
+- **Что доказано / не доказано:** fix A закрывает **SMC + `fence.i`** путь (семантика
+  flush unbounded на P_SIZE=8; EXU/IFU wiring — bounded d6; сквозного miter EXU+IFU нет).
+  **Corrupt/SEU/non-SMC target mismatch остаётся** — EXU не переносит и не сравнивает BTB
+  target; **FV-016 limitation не снят**.
+
+### 9.3 Вариант B (EXU target compare) — shadow-monitor + proposal, RTL не менялся
+
+- `run_fv016_variantB.sh` добавляет в копию `fv_exu.sv` shadow-монитор:
+  `varB_target_mismatch = direct_taken_vd && btb_hit && (btb_target != jb_new_pc_ref)`,
+  `varB_mispredict = probe_bp_mispredict | varB_target_mismatch`.
+- **BMC d4 PASS** (4.25 s), **d5 PASS** (113.3 s); covers **38/38** depth 5 (включая
+  witness mismatch на direct jump/branch и coherent hit). Свойства: нет mismatch →
+  поведение совпадает с baseline; mismatch на direct taken → mispredict + redirect на
+  `jb_new_pc`; coherent hit / не-direct → mismatch невозможен.
+- Это **спецификация/монитор**, не RTL-реализация: **RTL-вариант B не применялся**,
+  area/timing не измерялись. Proposal (sideband BTB target + компаратор в EXU, контракт
+  D-02, объём изменений) — [`FORMAL4.md`](../proposals/FORMAL4.md) §4.4. Если owner
+  требует снять corrupt/non-SMC limitation — реализовать вариант B и обновить
+  `fv_exu.sv`/UVM/SMC-тесты; иначе — явно сузить waiver BPU-A-025/F-016.
+
+### 9.4 4-state formal (FV-012) — tool blocker, OPEN
+
+- В окружении **нет 4-state formal tool**: единственный работающий flow — Yosys 0.71 +
+  yosys-smtbmc + z3 5.4.1, строго **2-state**. `sby`/Boolector/Bitwuzla/Yices/cvc5/Pono/
+  VC Formal/JasperGold/Questa Formal отсутствуют; VCS X-2025.06 — только симуляция.
+- 2-state проба: uninitialized reg → свободный Bool; `1'bx` → 2-state константа; в SMT2
+  нет 4-state значений. **4-state formal не выполнен; FV-012 4-state — OPEN (blocker).**
+- 4-state **симуляция** — отдельное evidence: C29 X-sweep **76/76** core runs + L1 130/0
+  ([`x4_xcheck.md`](../x4_xcheck.md)); 2-state formal reset-часть FV-012 остаётся
+  (leaf unbounded, IFU/EXU bounded).
+
+### 9.5 Статус M4 после FORMAL4
+
+**M4 — OPEN** («accepted as-is» не заявляется). Закрыто/усилено: default-size bounded
+(BHT1024/BTB256/IBTB64 d3, EXU d4, IFU d6; RAS4 unbounded); fix A формально доказан
+(SMC+`fence.i`); вариант B специфицирован и проверен как shadow-monitor. Остаётся:
+unbounded на штатных размерах (BHT/BTB/IBTB/EXU/IFU; только RAS4 закрыт), IFU default
+covers/mutations/k-induction, сквозной miter EXU↔IFU, **FV-016 corrupt/non-SMC**
+(вариант B или сужение waiver), 4-state formal (FV-012, tool blocker), ревью assumptions
+A-env/A-exu, unbounded FV-007/008/009/011/014, FV-018/019 полностью.
