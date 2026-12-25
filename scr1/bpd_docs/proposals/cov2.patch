@@ -1,0 +1,101 @@
+diff --git a/scr1/sim/run_codecov.sh b/scr1/sim/run_codecov.sh
+index 65a04fa..b4f1f6c 100755
+--- a/scr1/sim/run_codecov.sh
++++ b/scr1/sim/run_codecov.sh
+@@ -12,8 +12,16 @@
+ #      stream compare, final memory compare, TB PASS, timeout). The simulator writes
+ #      coverage.dat in the build dir; it is moved to <WORK>/cov/<test>.dat after every
+ #      test so each test contributes a separate database (all BPU tests in
+-#      TESTS_DIR by default: 55 at cycle-6 re-run; ISA tests can be added with --with-isa,
+-#      56 ISA tests -> 111-test L2 set).
++#      TESTS_DIR: 83; ISA tests can be added with --with-isa, 56 ISA tests ->
++#      139-test L2 set).
++#   2b. Wait-state coverage runs (COV_WAIT=1, default): the same L2 gate is re-run
++#      on a small minimal BPU subset with IMEM_PATTERN wait states enabled
++#      (COV_WAIT_PATTERNS default "FFFFFFF0 00000000"; COV_WAIT_TESTS default
++#      "bpu_wfi_halt bpu_imem_err"). Dat files are stored as
++#      <test>__imem<pattern>.dat and merged into the same database, so the
++#      default 139-test L2 results are preserved and the wait-state runs add the
++#      IFU discard / queue-stop coverage that needs non-zero I-side wait states.
++#      COV_WAIT=0 disables these extra runs (then only the default set is run).
+ #   3. Merges databases with verilator_coverage (--write, --write-info, --annotate,
+ #      --report) into <WORK>/merged.dat, coverage.info, annotate/ and writes a
+ #      per-file summary (line/toggle/branch/FSM) + uncovered-line list by parsing
+@@ -29,7 +37,11 @@
+ #   --no-run   only (re)merge existing <WORK>/cov/*.dat and regenerate reports
+ # Env: VERILATOR, RISCV_GCC, RISCV_OBJCOPY, CODECOV_EXPR=0 disables --coverage-expr
+ #      (enabled by default), CODECOV_FLAGS (override),
+-#      KEEP_COV=1 keeps per-test .dat files.
++#      KEEP_COV=1 keeps per-test .dat files,
++#      COV_WAIT=1 (default; 0 disables) enables the wait-state coverage runs,
++#      COV_WAIT_PATTERNS="<hex> ..." IMEM_PATTERN values (default "FFFFFFF0 00000000"),
++#      COV_WAIT_TESTS="<name> ...|all" BPU tests for those runs
++#      (default "bpu_wfi_halt bpu_imem_err"; missing tests are skipped).
+ # Exit code: 0 only if every executed test passes the L2 gate and reports are built.
+ set -uo pipefail
+ 
+@@ -54,6 +66,9 @@ ISA_DIR=${ISA_DIR:-$SCR1/build/isa_tests}
+ WITH_ISA=0
+ NOBUILD=0
+ NORUN=0
++COV_WAIT=${COV_WAIT:-1}
++COV_WAIT_PATTERNS=${COV_WAIT_PATTERNS:-"FFFFFFF0 00000000"}
++COV_WAIT_TESTS=${COV_WAIT_TESTS:-"bpu_wfi_halt bpu_imem_err"}
+ while [ $# -gt 0 ]; do
+   case "$1" in
+     -o) OUT=$2; shift 2 ;;
+@@ -120,6 +135,8 @@ if [ "$NORUN" = 0 ]; then
+     echo "verilator=$("$VERILATOR" --version 2>&1 | head -1)"
+     echo "coverage_flags=$COV_FLAGS"
+     echo "config_flags=-DSCR1_TRGT_SIMULATION -DSCR1_CFG_RV32IMC_MAX -DSCR1_RVFI_TAP -DSCR1_BP_PROFILE"
++    echo "default_imem_pattern=${IMEM_PATTERN:-FFFFFFFF}"
++    echo "cov_wait=$COV_WAIT wait_patterns=\"$COV_WAIT_PATTERNS\" wait_tests=\"$COV_WAIT_TESTS\""
+     echo "rtl=committed scr1/src (unmodified)"
+   } > "$WORK/build_info.txt"
+ 
+@@ -166,6 +183,45 @@ if [ "$NORUN" = 0 ]; then
+   done
+   echo "run_codecov: L2 tests: $pass passed, $fail failed${failed:+ (failed:$failed)}"
+   [ "$fail" = 0 ] || exit 1
++
++  # ------------------------------------------------ wait-state coverage runs
++  # I-side wait states are needed to exercise the IFU redirect-while-pending
++  # (imem_resp_discard_req) and fetch-stop-while-queue-full paths; the default
++  # FFFFFFFF run never leaves a pending transaction to discard.  These runs are
++  # additive to the default L2 set above and go through the same strict L2 gate.
++  if [ "$COV_WAIT" = 1 ]; then
++    w_tests=$COV_WAIT_TESTS
++    [ "$w_tests" = "all" ] && w_tests=$tlist
++    w_pass=0; w_fail=0; w_failed=""; w_att=0
++    for wp in $COV_WAIT_PATTERNS; do
++      for wt in $w_tests; do
++        case " $tlist " in *" $wt "*) ;; *) continue ;; esac
++        wimg=${TEST_IMG[$wt]:-}
++        [ -n "$wimg" ] || continue
++        w_att=$((w_att+1))
++        wtag="${wt}__imem${wp}"
++        rm -f "$OUT/coverage.dat"
++        if IMEM_PATTERN="$wp" ALLOW_COMMIT_MISMATCH=0 bash "$HERE/bpu_l2/run_l2.sh" \
++             -b "$OUT" -t "$(dirname "$wimg")" -n "$wt" \
++             > "$WORK/logs/$wtag.l2.log" 2>&1 && grep -q "L2 PASS $wt" "$WORK/logs/$wtag.l2.log"; then
++          w_pass=$((w_pass+1))
++          if [ -f "$OUT/coverage.dat" ]; then
++            mv "$OUT/coverage.dat" "$COV_DIR/$wtag.dat"
++          else
++            echo "run_codecov: WARN no coverage.dat for $wtag" >&2
++          fi
++          printf 'L2 PASS %s [imem=%s]\n' "$wt" "$wp"
++        else
++          w_fail=$((w_fail+1)); w_failed="$w_failed $wtag"
++          echo "L2 FAIL $wtag (see $WORK/logs/$wtag.l2.log)"
++        fi
++      done
++    done
++    if [ "$w_att" -gt 0 ]; then
++      echo "run_codecov: wait-state L2 tests: $w_pass passed, $w_fail failed${w_failed:+ (failed:$w_failed)}"
++    fi
++    [ "$w_fail" = 0 ] || exit 1
++  fi
+ fi
+ 
+ # --------------------------------------------------------------- merge/report
