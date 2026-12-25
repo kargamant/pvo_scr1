@@ -79,11 +79,17 @@ SPECIALS=(
   # (wait on every request) gives hit=5 on bpu_overlap_rvi (0 on baseline-like
   # wait phases).  Additional run: the plain bpu_overlap_rvi run is kept.
   "bpu_overlap_rvi_imemwait0=bpu_overlap_rvi:IMEM_STALL=00000000"
+  # T-3 no-crt reset-vector test: first instruction at 0x200 is a call; mid-run reset
+  # in the head-consume -> retire window (cycle 11) for CG-11 warm x mid x trained.
+  "bpu_ras_early_trained_mid=bpu_ras_early_trained:MID_RESET_AT_CYCLE=11,MID_RESET_LEN=4"
+  # C31F pending-IRQ mid/late reset (bpu_irq_reset_pending; plain run kept via PLAIN_ALSO).
+  "bpu_irq_reset_pending_mid=bpu_irq_reset_pending:MID_RESET_AT_CYCLE=700,MID_RESET_LEN=4"
+  "bpu_irq_reset_pending_late=bpu_irq_reset_pending:LATE_RESET_AT_END"
 )
 # Tests whose hex is also run in the plain loop (the special entry is an ADDITIONAL
 # run, not a replacement).  Negative misaligned tests need +SB_ALLOW_DUT_TRAP and so
 # are special-only.
-PLAIN_ALSO=" bpu_safe bpu_ras bpu_reset_trained bpu_reset_steered bpu_fencei bpu_overlap_rvi "
+PLAIN_ALSO=" bpu_safe bpu_ras bpu_reset_trained bpu_reset_steered bpu_fencei bpu_overlap_rvi bpu_ras_early_trained bpu_irq_reset_pending "
 
 # CG-10 benchmark runs (M5 P01-P05/lfsr/stress): real benchmark images with
 # +BPU_WORKLOAD=<name> and +BPU_BASE_CYCLES=<BPU-off cycles> from

@@ -1,0 +1,1019 @@
+diff --git a/scr1/bpd_docs/formal/formal4/fv_btb_flush.sv b/scr1/bpd_docs/formal/formal4/fv_btb_flush.sv
+new file mode 100644
+index 0000000..3487c62
+--- /dev/null
++++ b/scr1/bpd_docs/formal/formal4/fv_btb_flush.sv
+@@ -0,0 +1,309 @@
++// Formal miter for scr1_pipe_btb with the D-02/OI-13 FENCE.I flush path ENABLED
++// (BPU-FV-003/004/005/012 plus fix-A flush semantics).  FORMAL4 addition; the
++// original fv_btb.sv ties btb_flush_i=0 and proves only the flush-off leaf.
++// Here btb_flush_i is a free environment input: the leaf proves that a flush
++// clears the whole valid vector with priority over a same-cycle training write
++// (write suppressed), that no stale entry can hit after a flush, and that
++// ordinary training/hit semantics still hold when btb_flush_i=0.
++// Independent reference model from verification_plan.md §7.2 / §2.4(5).
++module fv_btb_flush #(
++    parameter int unsigned P_SIZE = 256
++);
++    localparam int unsigned IDX_W = $clog2(P_SIZE);
++    // baseline scr1_arch_description.svh: XLEN=32, SCR1_BP_BHT_IDX_W=10
++    localparam int unsigned XLEN  = 32;
++    localparam int unsigned TAG_W = XLEN - (IDX_W + 2);
++    localparam int unsigned BHT_W = 10;
++
++    logic                       clk;
++    logic                       rst_n;
++    logic                       btb_flush_i;   // D-02/OI-13 port; tied 0 in leaf proofs
++    logic [XLEN-1:0]      query_pc_i;
++    logic                       hit_o;
++    logic [XLEN-1:0]      target_o;
++    logic                       safe_o;
++    logic                       is_cond_o;
++    logic                       rvclo_o;
++    logic [BHT_W-1:0]           bht_index_o;
++    logic                       upd_vd_i;
++    logic [XLEN-1:0]      upd_pc_i;
++    logic [XLEN-1:0]      upd_target_i;
++    logic                       upd_safe_i;
++    logic                       upd_is_cond_i;
++    logic                       upd_rvclo_i;
++
++    // observation taps connected by run_formal.sh after flatten
++    logic [P_SIZE-1:0]                  probe_valid_q;
++    logic [P_SIZE-1:0][TAG_W-1:0]       probe_tag_q;
++    logic [P_SIZE-1:0][XLEN-1:0]  probe_target_q;
++    logic [P_SIZE-1:0]                  probe_safe_q;
++    logic [P_SIZE-1:0]                  probe_is_cond_q;
++    logic [P_SIZE-1:0]                  probe_rvclo_q;
++    logic [P_SIZE-1:0][BHT_W-1:0]       probe_bht_index_q;
++
++    scr1_pipe_btb #(
++        .SCR1_BTB_SIZE  (P_SIZE),
++        .SCR1_BTB_IDX_W (IDX_W)
++    ) dut (
++        .clk              (clk           ),
++        .rst_n            (rst_n         ),
++        .btb_flush_i      (btb_flush_i   ),
++        .btb_query_pc_i   (query_pc_i    ),
++        .btb_hit_o        (hit_o         ),
++        .btb_target_o     (target_o      ),
++        .btb_safe_o       (safe_o        ),
++        .btb_is_cond_o    (is_cond_o     ),
++        .btb_rvclo_o      (rvclo_o       ),
++        .btb_bht_index_o  (bht_index_o   ),
++        .btb_upd_vd_i     (upd_vd_i      ),
++        .btb_upd_pc_i     (upd_pc_i      ),
++        .btb_upd_target_i (upd_target_i  ),
++        .btb_upd_safe_i   (upd_safe_i    ),
++        .btb_upd_is_cond_i(upd_is_cond_i ),
++        .btb_upd_rvclo_i  (upd_rvclo_i   )
++    );
++
++    // D-02/OI-13 flush input is FREE here (driven by the formal environment);
++    // btb_flush_i=0 reduces to the original flush-off leaf behaviour.
++
++    // ------------------------------------------------------------------
++    // Independent reference model
++    // ------------------------------------------------------------------
++    logic [P_SIZE-1:0]                  m_valid;
++    logic [P_SIZE-1:0][TAG_W-1:0]       m_tag;
++    logic [P_SIZE-1:0][XLEN-1:0]  m_target;
++    logic [P_SIZE-1:0]                  m_safe;
++    logic [P_SIZE-1:0]                  m_is_cond;
++    logic [P_SIZE-1:0]                  m_rvclo;
++    logic [P_SIZE-1:0][BHT_W-1:0]       m_bht_index;
++
++    wire [IDX_W-1:0] q_idx = query_pc_i[IDX_W+1:2];
++    wire [TAG_W-1:0] q_tag = query_pc_i[XLEN-1:IDX_W+2];
++    wire [IDX_W-1:0] u_idx = upd_pc_i[IDX_W+1:2];
++    wire [TAG_W-1:0] u_tag = upd_pc_i[XLEN-1:IDX_W+2];
++    wire [BHT_W-1:0] u_bht_idx = upd_pc_i[BHT_W:1];
++
++    // D-02/OI-13: flush clears valid with priority over a same-cycle write;
++    // the data fields are not written when flush is asserted (btb_wr_en).
++    always_ff @(posedge clk, negedge rst_n) begin
++        if (!rst_n) begin
++            m_valid <= '0;
++        end else if (btb_flush_i) begin
++            m_valid <= '0;
++        end else if (upd_vd_i) begin
++            m_valid[u_idx]      <= 1'b1;
++            m_tag[u_idx]        <= u_tag;
++            m_target[u_idx]     <= upd_target_i;
++            m_safe[u_idx]       <= upd_safe_i;
++            m_is_cond[u_idx]    <= upd_is_cond_i;
++            m_rvclo[u_idx]      <= upd_rvclo_i;
++            m_bht_index[u_idx]  <= u_bht_idx;
++        end
++    end
++
++    wire m_hit      = m_valid[q_idx] && (m_tag[q_idx] == q_tag);
++    wire m_safe_o   = m_safe[q_idx];
++    wire m_cond_o   = m_is_cond[q_idx];
++    wire m_rvclo_o  = m_rvclo[q_idx];
++    wire [XLEN-1:0] m_target_o = m_target[q_idx];
++    wire [BHT_W-1:0] m_bht_o   = m_bht_index[q_idx];
++
++    // ------------------------------------------------------------------
++    // Reset / history
++    // ------------------------------------------------------------------
++    logic past_valid;
++    initial past_valid = 1'b0;
++    always @(posedge clk) past_valid <= 1'b1;
++    always @(*) if (!past_valid) assume(!rst_n);
++
++    logic rst_d;
++    always @(posedge clk) rst_d <= !rst_n;
++
++    logic             prev_upd, prev_rst_n, prev_flush;
++    logic [IDX_W-1:0] prev_u_idx;
++    // pre-edge data of the entry indexed by u_idx (to prove a flush suppresses
++    // the same-cycle training write)
++    logic [TAG_W-1:0] prev_tag_at_idx;
++    logic [XLEN-1:0]  prev_target_at_idx;
++    logic             prev_safe_at_idx, prev_cond_at_idx, prev_rvclo_at_idx;
++    logic [BHT_W-1:0] prev_bht_at_idx;
++    logic [XLEN-1:0] prev_upd_target;
++    logic [TAG_W-1:0] prev_u_tag;
++    logic             prev_upd_safe, prev_upd_cond, prev_upd_rvclo;
++    logic [BHT_W-1:0] prev_upd_bht;
++    logic [P_SIZE-1:0] prev_valid_vec;
++    always @(posedge clk) begin
++        prev_upd        <= upd_vd_i;
++        prev_flush      <= btb_flush_i;
++        prev_u_idx      <= u_idx;
++        prev_tag_at_idx    <= probe_tag_q[u_idx];
++        prev_target_at_idx <= probe_target_q[u_idx];
++        prev_safe_at_idx   <= probe_safe_q[u_idx];
++        prev_cond_at_idx   <= probe_is_cond_q[u_idx];
++        prev_rvclo_at_idx  <= probe_rvclo_q[u_idx];
++        prev_bht_at_idx    <= probe_bht_index_q[u_idx];
++        prev_u_tag      <= u_tag;
++        prev_upd_target <= upd_target_i;
++        prev_upd_safe   <= upd_safe_i;
++        prev_upd_cond   <= upd_is_cond_i;
++        prev_upd_rvclo  <= upd_rvclo_i;
++        prev_upd_bht    <= u_bht_idx;
++        prev_rst_n      <= rst_n;
++        prev_valid_vec  <= probe_valid_q;
++    end
++
++    // per-entry field equality masks (only defined data of valid entries must match)
++    wire [P_SIZE-1:0] tag_eq, target_eq, safe_eq, cond_eq, rvclo_eq, bht_eq;
++    genvar gi;
++    generate
++        for (gi = 0; gi < P_SIZE; gi = gi + 1) begin : g_cmp
++            assign tag_eq[gi]    = (probe_tag_q[gi]       == m_tag[gi]);
++            assign target_eq[gi] = (probe_target_q[gi]    == m_target[gi]);
++            assign safe_eq[gi]   = (probe_safe_q[gi]      == m_safe[gi]);
++            assign cond_eq[gi]   = (probe_is_cond_q[gi]   == m_is_cond[gi]);
++            assign rvclo_eq[gi]  = (probe_rvclo_q[gi]     == m_rvclo[gi]);
++            assign bht_eq[gi]    = (probe_bht_index_q[gi] == m_bht_index[gi]);
++        end
++    endgenerate
++
++    // ------------------------------------------------------------------
++    // Assertions
++    // ------------------------------------------------------------------
++    // FV-003: hit iff (valid && tag match); queried fields match stored entry.
++    always @(posedge clk) begin
++        if (past_valid && rst_n) begin
++            assert (hit_o == m_hit);
++            assert (hit_o == (probe_valid_q[q_idx] && (probe_tag_q[q_idx] == q_tag)));
++            if (hit_o)
++                assert (probe_valid_q[q_idx] && (probe_tag_q[q_idx] == q_tag));
++            // fields always equal the stored entry at the queried index (RTL read mux)
++            assert (target_o    == probe_target_q[q_idx]);
++            assert (safe_o      == probe_safe_q[q_idx]);
++            assert (is_cond_o   == probe_is_cond_q[q_idx]);
++            assert (rvclo_o     == probe_rvclo_q[q_idx]);
++            assert (bht_index_o == probe_bht_index_q[q_idx]);
++            // and on a hit they equal the independent model's stored fields
++            if (m_hit) begin
++                assert (target_o    == m_target_o);
++                assert (safe_o      == m_safe_o);
++                assert (is_cond_o   == m_cond_o);
++                assert (rvclo_o     == m_rvclo_o);
++                assert (bht_index_o == m_bht_o);
++            end
++            // state equality with model (valid vector all entries; data of valid entries)
++            assert (probe_valid_q == m_valid);
++            assert ((tag_eq    | ~m_valid) == {P_SIZE{1'b1}});
++            assert ((target_eq | ~m_valid) == {P_SIZE{1'b1}});
++            assert ((safe_eq   | ~m_valid) == {P_SIZE{1'b1}});
++            assert ((cond_eq   | ~m_valid) == {P_SIZE{1'b1}});
++            assert ((rvclo_eq  | ~m_valid) == {P_SIZE{1'b1}});
++            assert ((bht_eq    | ~m_valid) == {P_SIZE{1'b1}});
++        end
++    end
++
++    // FV-004: update writes exactly the trained entry/fields; no write otherwise.
++    always @(posedge clk) begin
++        if (past_valid && rst_n && prev_rst_n) begin
++            if (prev_flush) begin
++                // D-02/OI-13: flush wins over a same-cycle training write; the
++                // valid vector is cleared and no hit is possible on the next
++                // cycle (even for a query that matched a pre-flush entry).
++                assert (probe_valid_q == '0);
++                assert (m_valid == '0);
++                assert (!hit_o);
++                assert (!m_hit);
++                if (prev_upd) begin
++                    // write enable is gated by ~flush: data fields unchanged
++                    assert (probe_tag_q[prev_u_idx]       == prev_tag_at_idx);
++                    assert (probe_target_q[prev_u_idx]    == prev_target_at_idx);
++                    assert (probe_safe_q[prev_u_idx]      == prev_safe_at_idx);
++                    assert (probe_is_cond_q[prev_u_idx]   == prev_cond_at_idx);
++                    assert (probe_rvclo_q[prev_u_idx]     == prev_rvclo_at_idx);
++                    assert (probe_bht_index_q[prev_u_idx] == prev_bht_at_idx);
++                end
++            end else if (prev_upd) begin
++                assert (probe_valid_q[prev_u_idx] == 1'b1);
++                assert (probe_tag_q[prev_u_idx]       == prev_u_tag);
++                assert (probe_target_q[prev_u_idx]    == prev_upd_target);
++                assert (probe_safe_q[prev_u_idx]      == prev_upd_safe);
++                assert (probe_is_cond_q[prev_u_idx]   == prev_upd_cond);
++                assert (probe_rvclo_q[prev_u_idx]     == prev_upd_rvclo);
++                assert (probe_bht_index_q[prev_u_idx] == prev_upd_bht);
++            end else begin
++                // no update and no flush -> valid vector unchanged (no spurious writes)
++                assert (probe_valid_q == prev_valid_vec);
++                // and every previously-valid entry's fields are unchanged
++                // (state equality with model plus stability of model state implies this;
++                //  check the queried entry explicitly as a temporal witness)
++            end
++        end
++    end
++
++    // FV-005: no false hit under tag aliasing: valid entry at same index with
++    // a different tag must not hit, and a different-tag query must miss.
++    always @(posedge clk) begin
++        if (past_valid && rst_n) begin
++            if (m_valid[q_idx] && (m_tag[q_idx] != q_tag))
++                assert (!hit_o);
++            // training PC X must not make a different-tag PC Y with the same
++            // index hit, unless that entry was separately trained to Y.
++            if (prev_upd && prev_rst_n) begin
++                // just after a train to prev_u_tag, query at same index with a
++                // different tag cannot hit
++                if ((q_idx == prev_u_idx) && (q_tag != prev_u_tag))
++                    assert (!hit_o);
++            end
++        end
++    end
++
++    // FV-012 (BTB reset part): reset clears valid state; read hit is 0.
++    always @(posedge clk) begin
++        if (past_valid && rst_d) begin
++            assert (probe_valid_q == '0);
++            assert (!hit_o);
++            assert (m_valid == '0);
++        end
++    end
++
++    // D-02/OI-13 flush: the cycle after a flush, a query for a PC that was
++    // trained before the flush must miss (no stale target survives), and the
++    // hit-equivalence to the model still holds.  Together with the model state
++    // equality (probe_valid_q == m_valid) this proves that only a post-flush
++    // training write can make any entry valid again.
++    always @(posedge clk) begin
++        if (past_valid && rst_n && prev_rst_n && prev_flush) begin
++            if (m_valid[q_idx] && (m_tag[q_idx] == q_tag))
++                assert (hit_o);   // unreachable since m_valid == 0
++            assert (!(probe_valid_q[q_idx] && (probe_tag_q[q_idx] == q_tag)));
++            assert (hit_o == 1'b0);
++        end
++    end
++
++    // ------------------------------------------------------------------
++    // Covers
++    // ------------------------------------------------------------------
++    always @(posedge clk) begin
++        if (past_valid && rst_n) begin
++            cover (hit_o);                                            // hit reachable
++            cover (m_valid[q_idx] && (m_tag[q_idx] != q_tag) && !hit_o); // tag alias miss
++            cover (prev_upd && (q_idx == prev_u_idx) && (q_tag != prev_u_tag)); // alias query after train
++            cover (upd_vd_i && upd_safe_i && upd_is_cond_i && !upd_rvclo_i);
++            cover (upd_vd_i && !upd_safe_i && !upd_is_cond_i && upd_rvclo_i);
++            cover (hit_o && safe_o && is_cond_o && !rvclo_o);
++            cover (hit_o && !safe_o && !is_cond_o && rvclo_o);
++            cover (hit_o && (bht_index_o != '0));
++            cover (probe_valid_q != '0);
++            // fix-A flush covers: flush while entries are valid (would-be stale
++            // target), flush racing a training write, and the flushed PC queried
++            // on the next cycle (must miss).
++            cover (btb_flush_i && (probe_valid_q != '0));
++            cover (btb_flush_i && upd_vd_i);
++            cover (prev_flush && prev_upd);
++            cover (prev_flush && (q_idx == prev_u_idx) && (q_tag == prev_u_tag));
++            cover (prev_flush && !hit_o);
++        end
++        if (past_valid && rst_d) begin
++            cover (hit_o == 1'b0);
++        end
++    end
++endmodule
+diff --git a/scr1/bpd_docs/formal/formal4/README.md b/scr1/bpd_docs/formal/formal4/README.md
+new file mode 100644
+index 0000000..6605e1b
+--- /dev/null
++++ b/scr1/bpd_docs/formal/formal4/README.md
+@@ -0,0 +1,59 @@
++# FORMAL4 — дополнительные формальные эксперименты (BPU, M4)
++
++Каталог добавлен в рамках задачи FORMAL4 (owner Q11, 2026-12-21): проверка
++выполнимости формальных доказательств на **штатных размерах** BPU
++(BHT 1024 / BTB 256 / IBTB 64 / RAS 4), формальное усиление **FV-016 / D-02**
++(flush на `fence.i`) и анализ **4-state** ограничения. RTL `scr1/src/**` не
++изменяется; все скрипты работают с временными копиями через
++`../rtl_prepare.py` (representation-only transforms) и временными копиями
++harness в `/tmp`.
++
++Инструменты: Yosys 0.71 (YoWASP/WASI) + `yosys-smtbmc` + z3 5.4.1 (2-state).
++Полный отчёт: `/home/toast/pvo_formal4/FORMAL4_REPORT.md`; логи: `/tmp/formal4_*`.
++
++## Скрипты
++
++| Скрипт | Что делает | Логи |
++|---|---|---|
++| `run_default_leaf.sh` | Листовые harness на штатных размерах: BHT 1024, BTB 256, IBTB 64, RAS 4. BMC на глубинах `DEPTHS` + k-induction (`WITH_IND=1`). | `/tmp/formal4_leaf/` |
++| `run_default_exu.sh` | EXU harness с BTB 256 / IBTB 64 (BHT index width 10; таблица BHT не инстанцируется). BMC на `DEPTHS`. | `/tmp/formal4_exu/` |
++| `run_default_ifu.sh` | IFU integration miter с BHT 1024 / BTB 256 / IBTB 64 / RAS 4 (target config `-DSCR1_CFG_RV32IMC_MAX`; `BHT_IDX_W=10` в копии harness). BMC на `DEPTHS`. | `/tmp/formal4_ifu/` |
++| `run_btb_flush.sh` | Новый leaf harness `fv_btb_flush.sv`: `btb_flush_i` — свободный вход; unbounded (BMC + k-induction) доказывает семантику D-02 flush (очистка valid с приоритетом над записью, подавление записи, отсутствие stale hit) + 2 мутации. | `/tmp/formal4_btbflush/` |
++| `run_exu_fencei_flush.sh` | EXU harness, в копии которого `btb_flush_i` подключён к реальному `exu_fencei`; проверяет, что после `FENCE.I` BTB пуст и stale hit невозможен; negative control — `btb_flush_i` tied off. | `/tmp/formal4_exuflush/` |
++| `run_ifu_fencei_flush.sh` | IFU harness (малая конфигурация), `exu2ifu_fencei_i` свободен; проверяет связку `exu2ifu_fencei_i -> i_btb.btb_flush_i`: после FENCE.I `i_btb.valid_q == 0`; negative control — `btb_flush_i` tied 0 в копии IFU. | `/tmp/formal4_ifuflush/` |
++| `run_fv016_variantB.sh` | Shadow-monitor варианта B (EXU target compare) на реальных сигналах RTL: контракт компаратора (нет mismatch → поведение = baseline; mismatch → mispredict+redirect; coherent hit/не-direct не затронуты). RTL не меняется. | `/tmp/formal4_variantB/` |
++
++## Быстрый запуск
++
++```bash
++cd scr1/bpd_docs/formal/formal4
++./run_default_leaf.sh bht1024          # DEPTHS="2 4" TIMEOUT=90 по умолчанию
++DEPTHS="3" WITH_IND=0 ./run_default_leaf.sh btb256
++DEPTHS="4" ./run_default_exu.sh
++DEPTHS="6" ./run_default_ifu.sh
++./run_btb_flush.sh                     # P_SIZE=8; P_SIZE=256 BMC_DEPTH=3 ...
++./run_exu_fencei_flush.sh              # DEPTH=4/5/6; NEG_DEPTH=6
++./run_fv016_variantB.sh                # DEPTH=4; COV_DEPTH=5
++```
++
++## Краткие результаты (подробности — в FORMAL4_REPORT.md)
++
++- **RAS 4 (default)**: BMC d12 + k-induction — **PROVEN unbounded** (повтор).
++- **BHT 1024 / BTB 256 / IBTB 64**: BMC **PASS до depth 3** (BHT 1.6 с, IBTB 2.6 с,
++  BTB 22.4 с); depth 4 — **TIMEOUT 90 с**; k-induction — **TIMEOUT 90 с**.
++  Unbounded на штатных размерах **не доказан**.
++- **EXU (BTB 256 / IBTB 64, BHT idx 10)**: BMC **PASS depth 4** (58.7 с, z3 0.99 ГБ);
++  таблица BHT 1024 в harness не инстанцируется; bounded, не unbounded.
++- **IFU (BHT 1024 / BTB 256 / IBTB 64 / RAS 4, target config)**: BMC **PASS depth 6**
++  (79.9 с, z3 2.10 ГБ); depth 8 — TIMEOUT 300 с; bounded, не unbounded.
++- **D-02 flush (fix A)**: leaf `fv_btb_flush` — **PROVEN unbounded** (P_SIZE=8:
++  BMC d4 7.3 с + k-induction 51.3 с, covers 15/15, 2/2 мутации); P_SIZE=256 —
++  BMC d3 PASS (16.4 с), d4 TIMEOUT, k-ind TIMEOUT, covers 8/15 (timeout), мутации
++  2/2 CAUGHT. EXU-level flush — BMC d4/d5/d6 PASS (d6 292.8 с), covers 35/35 depth 5;
++  negative control d6 — CAUGHT 160 с (d5 MISSED). IFU-level flush (wiring) — BMC d6
++  PASS (6.4 с), covers 17/19 depth 8 (оба новых flush-cover достигнуты), negative
++  control CAUGHT 8 с. Подробности — в отчёте.
++- **FV-016 variant B**: shadow-monitor BMC d4 PASS, covers 38/38 depth 5;
++  RTL-вариант B **не реализован** (только proposal в отчёте).
++- **4-state**: 4-state formal tool в окружении **отсутствует**; Yosys/SMT2 —
++  2-state; blocker зафиксирован в отчёте.
+diff --git a/scr1/bpd_docs/formal/formal4/run_btb_flush.sh b/scr1/bpd_docs/formal/formal4/run_btb_flush.sh
+new file mode 100755
+index 0000000..b840d47
+--- /dev/null
++++ b/scr1/bpd_docs/formal/formal4/run_btb_flush.sh
+@@ -0,0 +1,96 @@
++#!/usr/bin/env bash
++# FORMAL4: leaf proof of scr1_pipe_btb WITH the D-02/OI-13 flush path active.
++# btb_flush_i is a free input (bound to FENCE.I in the core); proves unbounded
++# (BMC + k-induction) that flush clears all valid entries with priority over a
++# same-cycle training write, suppresses that write's data, and leaves no stale
++# hit; when flush=0 the original training/hit semantics hold.
++# Also runs two RTL mutations ("teeth") in the temp copy only.
++# Committed RTL is untouched (rtl_prepare.py btb representation copy).
++# Usage: ./run_btb_flush.sh            (P_SIZE=8; env P_SIZE, TIMEOUT, OUT)
++set -u
++export PATH="$HOME/.local/bin:$PATH"
++FORMAL="$(cd "$(dirname "$0")/.." && pwd)"
++REPO="$(cd "$FORMAL/../../.." && pwd)"
++RTL="$REPO/scr1/src"
++P_SIZE="${P_SIZE:-8}"
++TIMEOUT="${TIMEOUT:-120}"
++COV_TIMEOUT="${COV_TIMEOUT:-90}"
++BMC_DEPTH="${BMC_DEPTH:-4}"
++WITH_IND="${WITH_IND:-1}"
++WITH_COV="${WITH_COV:-1}"
++WITH_MUT="${WITH_MUT:-1}"
++OUT="${OUT:-/tmp/formal4_btbflush}"
++mkdir -p "$OUT"
++WORK="$(mktemp -d /tmp/formal4_btbflush_work.XXXXXX)"
++trap 'rm -rf "$WORK"' EXIT
++mkdir -p "$WORK/inc" "$WORK/rtl" "$WORK/harness"
++cp "$RTL"/includes/* "$WORK/inc/"
++cp "$FORMAL/formal4/fv_btb_flush.sv" "$WORK/harness/"
++python3 "$FORMAL/rtl_prepare.py" btb "$RTL/core/pipeline/scr1_pipe_btb.sv" "$WORK/rtl/btb.sv"
++COV_EXPECT=$(grep -cE '^[[:space:]]*cover \(' "$WORK/harness/fv_btb_flush.sv")
++SUMMARY="$OUT/summary.tsv"; : > "$SUMMARY"
++rec() { printf '%s\t%s\t%s\n' "$1" "$2" "$3" | tee -a "$SUMMARY"; }
++
++build_btb_flush() { # $1 = rtl file basename, $2 = out smt2
++  ( cd "$WORK" && yosys -p "read_verilog -formal -sv -Iinc rtl/$1 harness/fv_btb_flush.sv; chparam -set P_SIZE $P_SIZE fv_btb_flush; hierarchy -top fv_btb_flush; proc; flatten; connect -set probe_valid_q dut.valid_q; connect -set probe_tag_q dut.tag_q; connect -set probe_target_q dut.target_q; connect -set probe_safe_q dut.safe_q; connect -set probe_is_cond_q dut.is_cond_q; connect -set probe_rvclo_q dut.rvclo_q; connect -set probe_bht_index_q dut.bht_index_q; prep -top fv_btb_flush; async2sync; dffunmap; write_smt2 -wires $2" > "$2.yosys.log" 2>&1 )
++}
++run_bmc() { # $1 log $2 smt $3 depth $4 timeout
++  local log=$1 smt=$2 d=$3 tmo=$4 t0 t1 rc st
++  t0=$(date +%s%3N); timeout "$tmo" yosys-smtbmc -s z3 -t "$d" "$smt" > "$log" 2>&1; rc=$?; t1=$(date +%s%3N)
++  st=INCOMPLETE; grep -q 'Status: PASSED' "$log" && st=PASSED; grep -q 'Status: FAILED' "$log" && st=FAILED; [ "$rc" = 124 ] && st=TIMEOUT
++  echo "$st rc=$rc wall_ms=$((t1-t0)) log=$log"
++}
++
++echo "== D-02 flush leaf: P_SIZE=$P_SIZE (free btb_flush_i)"
++t0=$(date +%s%3N); build_btb_flush btb.sv flush.smt2; brc=$?; t1=$(date +%s%3N)
++if [ ! -s "$WORK/flush.smt2" ]; then echo "BUILD FAILED rc=$brc"; tail -20 "$WORK/flush.smt2.yosys.log"; exit 4; fi
++echo "build rc=$brc wall_ms=$((t1-t0)) size=$(stat -c%s "$WORK/flush.smt2")"
++r=$(run_bmc "$OUT/flush.bmc.log" "$WORK/flush.smt2" "$BMC_DEPTH" "$TIMEOUT"); rec "flush.BMC.d${BMC_DEPTH}" "${r%% *}" "$r"
++if [ "$WITH_IND" = 1 ]; then
++  t0=$(date +%s%3N); timeout "$TIMEOUT" yosys-smtbmc -s z3 -i -t 2 "$WORK/flush.smt2" > "$OUT/flush.ind.log" 2>&1; rc=$?; t1=$(date +%s%3N)
++  if grep -q 'Temporal induction successful' "$OUT/flush.ind.log" && grep -q 'Status: PASSED' "$OUT/flush.ind.log"; then st=PROVEN_UNBOUNDED; else st=FAILED; [ "$rc" = 124 ] && st=TIMEOUT; fi
++  rec "flush.IND" "$st" "rc=$rc wall_ms=$((t1-t0)) log=$OUT/flush.ind.log"
++else
++  echo "flush.IND skipped (WITH_IND=0)"
++fi
++if [ "$WITH_COV" = 1 ]; then
++  t0=$(date +%s%3N); timeout "$COV_TIMEOUT" yosys-smtbmc -s z3 -c -t 8 "$WORK/flush.smt2" > "$OUT/flush.cov.log" 2>&1; rc=$?; t1=$(date +%s%3N)
++  hits=$(grep -c 'Reached cover statement' "$OUT/flush.cov.log" || true)
++  if grep -q 'Status: PASSED' "$OUT/flush.cov.log" && [ "$hits" = "$COV_EXPECT" ]; then rec "flush.COV" "HIT" "$hits/$COV_EXPECT wall_ms=$((t1-t0))"; else rec "flush.COV" "FAIL" "hits=$hits/$COV_EXPECT rc=$rc wall_ms=$((t1-t0))"; fi
++else
++  echo "flush.COV skipped (WITH_COV=0)"
++fi
++
++if [ "$WITH_MUT" = 1 ]; then
++echo "== flush mutations (expected: FAIL / counterexample)"
++python3 - "$WORK" <<'PY'
++import sys, os
++w = sys.argv[1]
++src = open(os.path.join(w, "rtl/btb.sv")).read()
++muts = [
++ ("no_clear", "    end else if (btb_flush_i) begin\n        valid_q <= '0;",
++  "    end else if (1'b0) begin\n        valid_q <= '0;"),
++ ("wr_not_gated", "assign btb_wr_en = btb_upd_vd_i & ~btb_flush_i;",
++  "assign btb_wr_en = btb_upd_vd_i;"),
++]
++for name, old, new in muts:
++    if src.count(old) != 1:
++        raise SystemExit(f"mutation {name}: pattern matched {src.count(old)} times")
++    open(os.path.join(w, f"rtl/btb_{name}.sv"), "w").write(src.replace(old, new))
++PY
++for m in no_clear wr_not_gated; do
++  build_btb_flush "btb_${m}.sv" "mut_${m}.smt2"
++  if [ ! -s "$WORK/mut_${m}.smt2" ]; then rec "mut.$m" "BUILD_FAIL" "see log"; continue; fi
++  timeout 60 yosys-smtbmc -s z3 -t 4 "$WORK/mut_${m}.smt2" > "$OUT/mut_${m}.log" 2>&1; rc=$?
++  if grep -q 'Status: FAILED' "$OUT/mut_${m}.log"; then
++    rec "mut.$m" "CAUGHT" "$(grep -m1 'Assert failed' "$OUT/mut_${m}.log" | sed 's/^##[[:space:]]*//')"
++  else
++    rec "mut.$m" "MISSED" "rc=$rc log=$OUT/mut_${m}.log"
++  fi
++done
++else
++  echo "flush mutations skipped (WITH_MUT=0)"
++fi
++echo "== summary =="; cat "$SUMMARY"
++if grep -qE $'\t(FAIL|MISSED|BUILD_FAIL)\t' "$SUMMARY"; then echo "FORMAL4_BTBFLUSH: FAILURES"; exit 1; fi
++echo "FORMAL4_BTBFLUSH: PASSED"
+diff --git a/scr1/bpd_docs/formal/formal4/run_default_exu.sh b/scr1/bpd_docs/formal/formal4/run_default_exu.sh
+new file mode 100755
+index 0000000..ae4c6e4
+--- /dev/null
++++ b/scr1/bpd_docs/formal/formal4/run_default_exu.sh
+@@ -0,0 +1,67 @@
++#!/usr/bin/env bash
++# FORMAL4 experiment: EXU training harness with DEFAULT BTB/IBTB sizes
++# (BTB 256, IBTB 64; BHT index width stays 10 = default 1024; the BHT table
++# itself is not instantiated, as in the original EXU harness).
++# Only a harness copy is edited (localparam BTB_P/IBTB_P/IDX_W); committed RTL
++# is untouched (rtl_prepare.py representation copies as in run_exu_formal.sh).
++# Usage: ./run_default_exu.sh  (env: DEPTHS="2 4" TIMEOUT=180)
++set -u
++export PATH="$HOME/.local/bin:$PATH"
++FORMAL="$(cd "$(dirname "$0")/.." && pwd)"
++REPO="$(cd "$FORMAL/../../.." && pwd)"
++RTL="$REPO/scr1/src"
++DEPTHS="${DEPTHS:-2}"
++TIMEOUT="${TIMEOUT:-180}"
++OUT="${OUT:-/tmp/formal4_exu}"
++mkdir -p "$OUT"
++WRAP="$(mktemp -d /tmp/formal4_z3wrap.XXXXXX)"
++cat > "$WRAP/z3" <<'W'
++#!/bin/sh
++exec /usr/bin/time -f 'Z3_MAXRSS_KB=%M' -o "${Z3_RSS_LOG:-/dev/null}" /home/toast/.local/bin/z3 "$@"
++W
++chmod +x "$WRAP/z3"
++export PATH="$WRAP:$PATH"
++WORK="$(mktemp -d /tmp/formal4_exu_work.XXXXXX)"
++trap 'rm -rf "$WORK" "$WRAP"' EXIT
++mkdir -p "$WORK/inc" "$WORK/rtl" "$WORK/harness"
++cp "$RTL"/includes/* "$WORK/inc/"
++cp "$RTL/core/pipeline/scr1_pipe_exu.sv"  "$WORK/rtl/exu.sv"
++cp "$RTL/core/pipeline/scr1_pipe_idu.sv"  "$WORK/rtl/idu.sv"
++cp "$RTL/core/pipeline/scr1_pipe_ialu.sv" "$WORK/rtl/ialu.sv"
++cp "$RTL/core/pipeline/scr1_pipe_lsu.sv"  "$WORK/rtl/lsu.sv"
++cp "$FORMAL/fv_exu.sv" "$WORK/harness/fv_exu.sv"
++python3 - "$WORK/harness/fv_exu.sv" <<'PY'
++import sys
++p = sys.argv[1]; s = open(p).read()
++reps = [
++ ("localparam int unsigned BTB_P      = 8;",  "localparam int unsigned BTB_P      = 256; // FORMAL4 default"),
++ ("localparam int unsigned BTB_IDX_W  = 3;",  "localparam int unsigned BTB_IDX_W  = 8;   // FORMAL4 default"),
++ ("localparam int unsigned IBTB_P     = 8;",  "localparam int unsigned IBTB_P     = 64;  // FORMAL4 default"),
++ ("localparam int unsigned IBTB_IDX_W = 3;",  "localparam int unsigned IBTB_IDX_W = 6;   // FORMAL4 default"),
++]
++for old, new in reps:
++    assert s.count(old) == 1, old
++    s = s.replace(old, new)
++open(p, "w").write(s)
++PY
++python3 "$FORMAL/rtl_prepare.py" search_ms1 "$WORK/inc/scr1_search_ms1.svh" "$WORK/inc/scr1_search_ms1.svh.new"
++mv "$WORK/inc/scr1_search_ms1.svh.new" "$WORK/inc/scr1_search_ms1.svh"
++python3 "$FORMAL/rtl_prepare.py" btb  "$RTL/core/pipeline/scr1_pipe_btb.sv"  "$WORK/rtl/btb.sv"
++python3 "$FORMAL/rtl_prepare.py" ibtb "$RTL/core/pipeline/scr1_pipe_ibtb.sv" "$WORK/rtl/ibtb.sv"
++eval "$(sed -n '/^PROBES=(/,/^)/p' "$FORMAL/run_exu_formal.sh")"
++CONNECT=""
++for p in "${PROBES[@]}"; do CONNECT="$CONNECT; connect -nomap -set ${p%%=*} ${p##*=}"; done
++echo "== build EXU default (BTB256/IBTB64; BHT idx width 10)"
++t0=$(date +%s%3N)
++( cd "$WORK" && yosys -p "read_verilog -formal -sv -DSCR1_CFG_RV32IMC_MAX -Iinc rtl/idu.sv rtl/ialu.sv rtl/lsu.sv rtl/exu.sv rtl/btb.sv rtl/ibtb.sv harness/fv_exu.sv; hierarchy -top fv_exu; proc; flatten$CONNECT; prep -top fv_exu; async2sync; dffunmap; write_smt2 -wires exu_def.smt2" > "$OUT/build.log" 2>&1 )
++BRC=$?; t1=$(date +%s%3N)
++echo "build rc=$BRC wall_ms=$((t1-t0)) size=$(stat -c%s "$WORK/exu_def.smt2" 2>/dev/null) warnings=$(grep -c Warning "$OUT/build.log")"
++if [ ! -s "$WORK/exu_def.smt2" ]; then echo "BUILD FAILED"; tail -30 "$OUT/build.log"; exit 4; fi
++for d in $DEPTHS; do
++  log="$OUT/exu_def.d${d}.bmc.log"
++  t0=$(date +%s%3N)
++  Z3_RSS_LOG="$log.z3time" /usr/bin/time -f 'MAXRSS_KB=%M' -o "$log.time" timeout "$TIMEOUT" yosys-smtbmc -s z3 -t "$d" "$WORK/exu_def.smt2" > "$log" 2>&1
++  rc=$?; t1=$(date +%s%3N)
++  st=INCOMPLETE; grep -q 'Status: PASSED' "$log" && st=PASSED; grep -q 'Status: FAILED' "$log" && st=FAILED; [ "$rc" = 124 ] && st=TIMEOUT
++  echo "exu_def depth=$d status=$st rc=$rc wall_ms=$((t1-t0)) $(cat "$log.time" 2>/dev/null) $(cat "$log.z3time" 2>/dev/null) log=$log"
++done
+diff --git a/scr1/bpd_docs/formal/formal4/run_default_ifu.sh b/scr1/bpd_docs/formal/formal4/run_default_ifu.sh
+new file mode 100755
+index 0000000..8f06c81
+--- /dev/null
++++ b/scr1/bpd_docs/formal/formal4/run_default_ifu.sh
+@@ -0,0 +1,61 @@
++#!/usr/bin/env bash
++# FORMAL4 experiment: IFU integration miter with DEFAULT predictor sizes
++# (BHT 1024, BTB 256, IBTB 64, RAS 4).  Target config -DSCR1_CFG_RV32IMC_MAX.
++# Only harness/include copies are adjusted in the temporary work dir:
++#   - include copy: default sizes (no small-config override)
++#   - fv_ifu copy: BHT_IDX_W 4 -> 10
++# Committed RTL untouched.  Usage: ./run_default_ifu.sh (env DEPTHS="1 2" TIMEOUT=180)
++set -u
++export PATH="$HOME/.local/bin:$PATH"
++FORMAL="$(cd "$(dirname "$0")/.." && pwd)"
++REPO="$(cd "$FORMAL/../../.." && pwd)"
++RTL="$REPO/scr1/src"
++DEPTHS="${DEPTHS:-1 2}"
++TIMEOUT="${TIMEOUT:-180}"
++OUT="${OUT:-/tmp/formal4_ifu}"
++mkdir -p "$OUT"
++WRAP="$(mktemp -d /tmp/formal4_z3wrap.XXXXXX)"
++cat > "$WRAP/z3" <<'W'
++#!/bin/sh
++exec /usr/bin/time -f 'Z3_MAXRSS_KB=%M' -o "${Z3_RSS_LOG:-/dev/null}" /home/toast/.local/bin/z3 "$@"
++W
++chmod +x "$WRAP/z3"
++export PATH="$WRAP:$PATH"
++WORK="$(mktemp -d /tmp/formal4_ifu_work.XXXXXX)"
++trap 'rm -rf "$WORK" "$WRAP"' EXIT
++mkdir -p "$WORK/inc" "$WORK/rtl" "$WORK/harness"
++cp "$RTL"/includes/* "$WORK/inc/"
++cp "$FORMAL/fv_ifu.sv" "$WORK/harness/fv_ifu.sv"
++python3 - "$WORK/harness/fv_ifu.sv" <<'PY'
++import sys
++p = sys.argv[1]; s = open(p).read()
++old = "localparam int unsigned BHT_IDX_W  = 4;   // SCR1_BP_BHT_IDX_W for BHT=16"
++new = "localparam int unsigned BHT_IDX_W  = 10;  // FORMAL4 default (BHT=1024)"
++assert s.count(old) == 1
++open(p, "w").write(s.replace(old, new))
++PY
++cp "$RTL/core/pipeline/scr1_pipe_bht.sv"   "$WORK/rtl/bht.sv"
++cp "$RTL/core/pipeline/scr1_pipe_bpred.sv" "$WORK/rtl/bpred.sv"
++python3 "$FORMAL/rtl_prepare.py" btb  "$RTL/core/pipeline/scr1_pipe_btb.sv"  "$WORK/rtl/btb.sv"
++python3 "$FORMAL/rtl_prepare.py" ibtb "$RTL/core/pipeline/scr1_pipe_ibtb.sv" "$WORK/rtl/ibtb.sv"
++python3 "$FORMAL/rtl_prepare.py" ras  "$RTL/core/pipeline/scr1_pipe_ras.sv"  "$WORK/rtl/ras.sv"
++python3 "$FORMAL/rtl_prepare.py" ifu  "$RTL/core/pipeline/scr1_pipe_ifu.sv"  "$WORK/rtl/ifu.sv"
++# default include: original sizes (BHT 1024 / BTB 256 / IBTB 64 / RAS 4); no ifu_inc override
++eval "$(sed -n '/^PROBES=(/,/^)/p' "$FORMAL/run_integration.sh")"
++CONNECT=""
++for p in "${PROBES[@]}"; do CONNECT="$CONNECT; connect -set ${p%%=*} ${p##*=}"; done
++echo "== build IFU default (BHT1024/BTB256/IBTB64/RAS4; target config RV32IMC_MAX)"
++t0=$(date +%s%3N)
++( cd "$WORK" && yosys -p "read_verilog -formal -sv -DSCR1_CFG_RV32IMC_MAX -Iinc rtl/bht.sv rtl/btb.sv rtl/ibtb.sv rtl/ras.sv rtl/bpred.sv rtl/ifu.sv harness/fv_ifu.sv; hierarchy -top fv_ifu; proc; flatten$CONNECT; prep -top fv_ifu; async2sync; dffunmap; write_smt2 -wires ifu_def.smt2" > "$OUT/build.log" 2>&1 )
++BRC=$?; t1=$(date +%s%3N)
++echo "build rc=$BRC wall_ms=$((t1-t0)) size=$(stat -c%s "$WORK/ifu_def.smt2" 2>/dev/null) warnings=$(grep -c Warning "$OUT/build.log")"
++if [ ! -s "$WORK/ifu_def.smt2" ]; then echo "BUILD FAILED"; tail -30 "$OUT/build.log"; exit 4; fi
++echo "config check: instr_bypass_hits=$(grep -c instr_bypass "$WORK/ifu_def.smt2" || true) clkctrl_hits=$(grep -c ifu2pipe_imem_txns_pnd_o "$WORK/ifu_def.smt2" || true)"
++for d in $DEPTHS; do
++  log="$OUT/ifu_def.d${d}.bmc.log"
++  t0=$(date +%s%3N)
++  Z3_RSS_LOG="$log.z3time" /usr/bin/time -f 'MAXRSS_KB=%M' -o "$log.time" timeout "$TIMEOUT" yosys-smtbmc -s z3 -t "$d" "$WORK/ifu_def.smt2" > "$log" 2>&1
++  rc=$?; t1=$(date +%s%3N)
++  st=INCOMPLETE; grep -q 'Status: PASSED' "$log" && st=PASSED; grep -q 'Status: FAILED' "$log" && st=FAILED; [ "$rc" = 124 ] && st=TIMEOUT
++  echo "ifu_def depth=$d status=$st rc=$rc wall_ms=$((t1-t0)) $(cat "$log.time" 2>/dev/null) $(cat "$log.z3time" 2>/dev/null) log=$log"
++done
+diff --git a/scr1/bpd_docs/formal/formal4/run_default_leaf.sh b/scr1/bpd_docs/formal/formal4/run_default_leaf.sh
+new file mode 100755
+index 0000000..a4dd73f
+--- /dev/null
++++ b/scr1/bpd_docs/formal/formal4/run_default_leaf.sh
+@@ -0,0 +1,76 @@
++#!/usr/bin/env bash
++# FORMAL4 experiment: leaf harnesses at DEFAULT sizes (BHT 1024, BTB 256,
++# IBTB 64, RAS 4).  Committed RTL is untouched: rtl_prepare.py copies/
++# representation-only transforms are used exactly as in run_formal.sh.
++# Usage: ./run_default_leaf.sh [config...]   (default: bht1024 btb256 ibtb64 ras4)
++# Env: DEPTHS="2 4"; TIMEOUT=120 (per BMC/ind run, seconds)
++set -u
++export PATH="$HOME/.local/bin:$PATH"
++FORMAL="$(cd "$(dirname "$0")/.." && pwd)"
++REPO="$(cd "$FORMAL/../../.." && pwd)"
++RTL="$REPO/scr1/src"
++DEPTHS="${DEPTHS:-2 4}"
++TIMEOUT="${TIMEOUT:-120}"
++WITH_IND="${WITH_IND:-1}"
++OUT="${OUT:-/tmp/formal4_leaf}"
++mkdir -p "$OUT"
++WRAP="$(mktemp -d /tmp/formal4_z3wrap.XXXXXX)"
++cat > "$WRAP/z3" <<'W'
++#!/bin/sh
++exec /usr/bin/time -f 'Z3_MAXRSS_KB=%M' -o "${Z3_RSS_LOG:-/dev/null}" /home/toast/.local/bin/z3 "$@"
++W
++chmod +x "$WRAP/z3"
++export PATH="$WRAP:$PATH"
++WORK="$(mktemp -d /tmp/formal4_leaf_work.XXXXXX)"
++trap 'rm -rf "$WORK" "$WRAP"' EXIT
++mkdir -p "$WORK/inc" "$WORK/inc_ras" "$WORK/rtl" "$WORK/harness"
++cp "$RTL"/includes/* "$WORK/inc/"
++cp "$RTL"/includes/* "$WORK/inc_ras/"
++cp "$FORMAL"/fv_bht.sv "$FORMAL"/fv_btb.sv "$FORMAL"/fv_ibtb.sv "$FORMAL"/fv_ras.sv "$WORK/harness/"
++python3 "$FORMAL/rtl_prepare.py" bht  "$RTL/core/pipeline/scr1_pipe_bht.sv"  "$WORK/rtl/bht.sv"
++python3 "$FORMAL/rtl_prepare.py" btb  "$RTL/core/pipeline/scr1_pipe_btb.sv"  "$WORK/rtl/btb.sv"
++python3 "$FORMAL/rtl_prepare.py" ibtb "$RTL/core/pipeline/scr1_pipe_ibtb.sv" "$WORK/rtl/ibtb.sv"
++python3 "$FORMAL/rtl_prepare.py" ras  "$RTL/core/pipeline/scr1_pipe_ras.sv"  "$WORK/rtl/ras.sv"
++python3 "$FORMAL/rtl_prepare.py" ras_inc "$WORK/inc/scr1_arch_description.svh" "$WORK/inc_ras/scr1_arch_description.svh"
++
++build_bht()  { ( cd "$WORK" && yosys -p "read_verilog -formal -sv -Iinc rtl/bht.sv harness/fv_bht.sv; chparam -set P_SIZE $1 fv_bht; hierarchy -top fv_bht; proc; flatten; connect -set probe_valid_q dut.valid_q; connect -set probe_sat_q dut.sat_q; prep -top fv_bht; async2sync; dffunmap; write_smt2 -wires $2" > "$2.yosys.log" 2>&1 ); }
++build_ibtb() { ( cd "$WORK" && yosys -p "read_verilog -formal -sv -Iinc rtl/ibtb.sv harness/fv_ibtb.sv; chparam -set P_SIZE $1 fv_ibtb; hierarchy -top fv_ibtb; proc; flatten; connect -set probe_valid_q dut.valid_q; connect -set probe_tag_q dut.tag_q; connect -set probe_target_q dut.target_q; prep -top fv_ibtb; async2sync; dffunmap; write_smt2 -wires $2" > "$2.yosys.log" 2>&1 ); }
++build_btb()  { ( cd "$WORK" && yosys -p "read_verilog -formal -sv -Iinc rtl/btb.sv harness/fv_btb.sv; chparam -set P_SIZE $1 fv_btb; hierarchy -top fv_btb; proc; flatten; connect -set probe_valid_q dut.valid_q; connect -set probe_tag_q dut.tag_q; connect -set probe_target_q dut.target_q; connect -set probe_safe_q dut.safe_q; connect -set probe_is_cond_q dut.is_cond_q; connect -set probe_rvclo_q dut.rvclo_q; connect -set probe_bht_index_q dut.bht_index_q; prep -top fv_btb; async2sync; dffunmap; write_smt2 -wires $2" > "$2.yosys.log" 2>&1 ); }
++build_ras()  { ( cd "$WORK" && yosys -p "read_verilog -formal -sv -Iinc_ras rtl/ras.sv harness/fv_ras.sv; chparam -set P_DEPTH $1 fv_ras; hierarchy -top fv_ras; proc; flatten; connect -set probe_valid_q dut.stack_q_valid; connect -set probe_ra_q dut.stack_q_ra; prep -top fv_ras; async2sync; dffunmap; write_smt2 -wires $2" > "$2.yosys.log" 2>&1 ); }
++
++run_one() { # name smt depth
++  local name=$1 smt=$WORK/$2 d=$3
++  local log="$OUT/${name}.d${d}.bmc.log"
++  local t0 t1 rc rss
++  t0=$(date +%s%3N)
++  Z3_RSS_LOG="$log.z3time" /usr/bin/time -f 'MAXRSS_KB=%M' -o "$log.time" timeout "$TIMEOUT" yosys-smtbmc -s z3 -t "$d" "$smt" > "$log" 2>&1
++  rc=$?; t1=$(date +%s%3N)
++  status=INCOMPLETE
++  grep -q 'Status: PASSED' "$log" && status=PASSED
++  grep -q 'Status: FAILED' "$log" && status=FAILED
++  [ "$rc" = 124 ] && status=TIMEOUT
++  echo "$name depth=$d status=$status rc=$rc wall_ms=$((t1-t0)) $(cat "$log.time" 2>/dev/null) $(cat "$log.z3time" 2>/dev/null) smt2_bytes=$(stat -c%s "$smt" 2>/dev/null) log=$log"
++}
++run_ind() { # name smt
++  local name=$1 smt=$WORK/$2
++  local log="$OUT/${name}.ind.log"
++  local t0 t1 rc
++  t0=$(date +%s%3N)
++  Z3_RSS_LOG="$log.z3time" /usr/bin/time -f 'MAXRSS_KB=%M' -o "$log.time" timeout "$TIMEOUT" yosys-smtbmc -s z3 -i -t 2 "$smt" > "$log" 2>&1
++  rc=$?; t1=$(date +%s%3N)
++  status=INCOMPLETE
++  grep -q 'Status: PASSED' "$log" && status=PASSED
++  grep -q 'Status: FAILED' "$log" && status=FAILED
++  [ "$rc" = 124 ] && status=TIMEOUT
++  echo "$name k-induction(-i -t 2) status=$status rc=$rc wall_ms=$((t1-t0)) $(cat "$log.time" 2>/dev/null) log=$log"
++}
++
++CFGS="${*:-bht1024 btb256 ibtb64 ras4}"
++for cfg in $CFGS; do
++  case $cfg in
++    bht1024) echo "== build bht P_SIZE=1024"; t0=$(date +%s%3N); build_bht 1024 bht1024.smt2; t1=$(date +%s%3N); echo "build bht1024: $((t1-t0))ms size=$(stat -c%s "$WORK/bht1024.smt2" 2>/dev/null)"; for d in $DEPTHS; do run_one bht1024 bht1024.smt2 "$d"; done; [ "$WITH_IND" = 1 ] && run_ind bht1024 bht1024.smt2 ;;
++    btb256)  echo "== build btb P_SIZE=256"; t0=$(date +%s%3N); build_btb 256 btb256.smt2; t1=$(date +%s%3N); echo "build btb256: $((t1-t0))ms size=$(stat -c%s "$WORK/btb256.smt2" 2>/dev/null)"; for d in $DEPTHS; do run_one btb256 btb256.smt2 "$d"; done; [ "$WITH_IND" = 1 ] && run_ind btb256 btb256.smt2 ;;
++    ibtb64)  echo "== build ibtb P_SIZE=64"; t0=$(date +%s%3N); build_ibtb 64 ibtb64.smt2; t1=$(date +%s%3N); echo "build ibtb64: $((t1-t0))ms size=$(stat -c%s "$WORK/ibtb64.smt2" 2>/dev/null)"; for d in $DEPTHS; do run_one ibtb64 ibtb64.smt2 "$d"; done; [ "$WITH_IND" = 1 ] && run_ind ibtb64 ibtb64.smt2 ;;
++    ras4)    echo "== build ras P_DEPTH=4 (default)"; t0=$(date +%s%3N); build_ras 4 ras4.smt2; t1=$(date +%s%3N); echo "build ras4: $((t1-t0))ms size=$(stat -c%s "$WORK/ras4.smt2" 2>/dev/null)"; run_one ras4 ras4.smt2 12; [ "$WITH_IND" = 1 ] && run_ind ras4 ras4.smt2 ;;
++  esac
++done
+diff --git a/scr1/bpd_docs/formal/formal4/run_exu_fencei_flush.sh b/scr1/bpd_docs/formal/formal4/run_exu_fencei_flush.sh
+new file mode 100755
+index 0000000..67c9b3b
+--- /dev/null
++++ b/scr1/bpd_docs/formal/formal4/run_exu_fencei_flush.sh
+@@ -0,0 +1,84 @@
++#!/usr/bin/env bash
++# FORMAL4: EXU-level proof of the D-02/OI-13 fix-A path: tie the BTB flush
++# input of the EXU harness to the real FENCE.I retire pulse (exu_fencei) and
++# prove that after FENCE.I the BTB valid vector is empty and no stale BTB hit
++# is possible.  Only a temp harness copy is edited; committed RTL untouched.
++# Negative control: a copy with btb_flush_i tied off must FAIL the new assertion.
++# Usage: ./run_exu_fencei_flush.sh  (env DEPTH=4 COV_DEPTH=5 TIMEOUT=180)
++set -u
++export PATH="$HOME/.local/bin:$PATH"
++FORMAL="$(cd "$(dirname "$0")/.." && pwd)"
++REPO="$(cd "$FORMAL/../../.." && pwd)"
++RTL="$REPO/scr1/src"
++DEPTH="${DEPTH:-4}"; COV_DEPTH="${COV_DEPTH:-5}"; TIMEOUT="${TIMEOUT:-180}"
++WITH_COV="${WITH_COV:-1}"; NEG_DEPTH="${NEG_DEPTH:-5}"; NEG_TIMEOUT="${NEG_TIMEOUT:-120}"; ONLY_NEG="${ONLY_NEG:-0}"
++OUT="${OUT:-/tmp/formal4_exuflush}"; mkdir -p "$OUT"
++WORK="$(mktemp -d /tmp/formal4_exuflush_work.XXXXXX)"; trap 'rm -rf "$WORK"' EXIT
++mkdir -p "$WORK/inc" "$WORK/rtl" "$WORK/harness"
++cp "$RTL"/includes/* "$WORK/inc/"
++cp "$RTL/core/pipeline/scr1_pipe_exu.sv"  "$WORK/rtl/exu.sv"
++cp "$RTL/core/pipeline/scr1_pipe_idu.sv"  "$WORK/rtl/idu.sv"
++cp "$RTL/core/pipeline/scr1_pipe_ialu.sv" "$WORK/rtl/ialu.sv"
++cp "$RTL/core/pipeline/scr1_pipe_lsu.sv"  "$WORK/rtl/lsu.sv"
++cp "$FORMAL/fv_exu.sv" "$WORK/harness/fv_exu.sv"
++python3 - "$WORK/harness/fv_exu.sv" <<'PY'
++import sys
++p = sys.argv[1]; s = open(p).read()
++reps = [
++ # 1) tie the BTB flush input to the real FENCE.I retire pulse
++ (".btb_flush_i       (1'b0),   // D-02/OI-13 leaf state proof: flush behaviour is SMC-tested",
++  ".btb_flush_i       (exu_fencei), // FORMAL4: D-02/OI-13 flush tied to FENCE.I retire"),
++ # 2) capture prev_fencei
++ ("    logic                      prev_rst_n;\n    logic                      prev_btb_upd, prev_ibtb_upd;",
++  "    logic                      prev_rst_n;\n    logic                      prev_fencei;   // FORMAL4: D-02 flush history\n    logic                      prev_btb_upd, prev_ibtb_upd;"),
++ ("        prev_rst_n      <= rst_n;\n        prev_btb_upd    <= exu_btb_upd_vd;",
++  "        prev_rst_n      <= rst_n;\n        prev_fencei     <= exu_fencei;\n        prev_btb_upd    <= exu_btb_upd_vd;"),
++ # 3) model: flush clears valid with priority over a same-cycle training write
++ ("        if (prev_btb_upd) begin\n            exp_btb_valid[prev_btb_idx] = 1'b1;",
++  "        if (prev_fencei) begin\n            exp_btb_valid = '0;   // FORMAL4: D-02 flush wins over write\n        end else if (prev_btb_upd) begin\n            exp_btb_valid[prev_btb_idx] = 1'b1;"),
++ # 4) stored-state update assertions only when not flushed
++ ("            if (prev_btb_upd) begin\n                assert (probe_btb_valid_q[prev_btb_idx] == 1'b1);",
++  "            if (prev_fencei) begin\n                // FORMAL4: D-02/OI-13 -- after FENCE.I the BTB is empty and\n                // no stale entry can hit on the following cycle.\n                assert (probe_btb_valid_q == '0);\n                assert (!btb_hit);\n            end\n            if (prev_btb_upd && !prev_fencei) begin\n                assert (probe_btb_valid_q[prev_btb_idx] == 1'b1);"),
++ # 5) covers for the flush path
++ ("            cover (probe_ibtb_valid_q[prev_ibtb_idx] && prev_ibtb_upd);",
++  "            cover (probe_ibtb_valid_q[prev_ibtb_idx] && prev_ibtb_upd);\n            // FORMAL4 D-02 flush covers: FENCE.I while BTB non-empty; empty after.\n            cover (exu_fencei && (probe_btb_valid_q != '0));\n            cover (prev_fencei && (probe_btb_valid_q == '0));\n            cover (prev_fencei && !btb_hit);"),
++]
++for old, new in reps:
++    assert s.count(old) == 1, old[:60]
++    s = s.replace(old, new)
++open(p, "w").write(s)
++PY
++python3 "$FORMAL/rtl_prepare.py" search_ms1 "$WORK/inc/scr1_search_ms1.svh" "$WORK/inc/scr1_search_ms1.svh.new"
++mv "$WORK/inc/scr1_search_ms1.svh.new" "$WORK/inc/scr1_search_ms1.svh"
++python3 "$FORMAL/rtl_prepare.py" btb  "$RTL/core/pipeline/scr1_pipe_btb.sv"  "$WORK/rtl/btb.sv"
++python3 "$FORMAL/rtl_prepare.py" ibtb "$RTL/core/pipeline/scr1_pipe_ibtb.sv" "$WORK/rtl/ibtb.sv"
++eval "$(sed -n '/^PROBES=(/,/^)/p' "$FORMAL/run_exu_formal.sh")"
++CONNECT=""; for p in "${PROBES[@]}"; do CONNECT="$CONNECT; connect -nomap -set ${p%%=*} ${p##*=}"; done
++COV_EXPECT=$(grep -cE '^[[:space:]]*cover \(' "$WORK/harness/fv_exu.sv")
++build() { # $1 harness file, $2 out smt2
++  ( cd "$WORK" && yosys -p "read_verilog -formal -sv -DSCR1_CFG_RV32IMC_MAX -Iinc rtl/idu.sv rtl/ialu.sv rtl/lsu.sv rtl/exu.sv rtl/btb.sv rtl/ibtb.sv harness/$1; hierarchy -top fv_exu; proc; flatten$CONNECT; prep -top fv_exu; async2sync; dffunmap; write_smt2 -wires $2" > "$OUT/$2.build.log" 2>&1 )
++}
++if [ "$ONLY_NEG" != 1 ]; then
++echo "== build EXU harness with btb_flush_i = exu_fencei (BTB8/IBTB8)"
++t0=$(date +%s%3N); build fv_exu.sv flush.smt2; brc=$?; t1=$(date +%s%3N)
++if [ ! -s "$WORK/flush.smt2" ]; then echo "BUILD FAILED rc=$brc"; tail -30 "$OUT/flush.smt2.build.log"; exit 4; fi
++echo "build rc=$brc wall_ms=$((t1-t0)) size=$(stat -c%s "$WORK/flush.smt2") covers_expected=$COV_EXPECT"
++t0=$(date +%s%3N); timeout "$TIMEOUT" yosys-smtbmc -s z3 -t "$DEPTH" "$WORK/flush.smt2" > "$OUT/flush.bmc.log" 2>&1; rc=$?; t1=$(date +%s%3N)
++st=INCOMPLETE; grep -q 'Status: PASSED' "$OUT/flush.bmc.log" && st=PASSED; grep -q 'Status: FAILED' "$OUT/flush.bmc.log" && st=FAILED; [ "$rc" = 124 ] && st=TIMEOUT
++echo "exuflush.BMC depth=$DEPTH status=$st rc=$rc wall_ms=$((t1-t0)) log=$OUT/flush.bmc.log"
++if [ "$st" != PASSED ]; then grep -m10 -E 'Assert failed|Status|ERROR' "$OUT/flush.bmc.log" || tail -10 "$OUT/flush.bmc.log"; fi
++if [ "$WITH_COV" = 1 ]; then
++  t0=$(date +%s%3N); timeout "$TIMEOUT" yosys-smtbmc -s z3 -c -t "$COV_DEPTH" "$WORK/flush.smt2" > "$OUT/flush.cov.log" 2>&1; rc=$?; t1=$(date +%s%3N)
++  hits=$(grep -c 'Reached cover statement' "$OUT/flush.cov.log" || true)
++  if grep -q 'Status: PASSED' "$OUT/flush.cov.log" && [ "$hits" = "$COV_EXPECT" ]; then echo "exuflush.COV HIT $hits/$COV_EXPECT depth=$COV_DEPTH wall_ms=$((t1-t0))"; else echo "exuflush.COV FAIL/INCOMPLETE hits=$hits/$COV_EXPECT rc=$rc wall_ms=$((t1-t0)) log=$OUT/flush.cov.log"; fi
++else
++  echo "exuflush.COV skipped (WITH_COV=0)"
++fi
++fi
++echo "== negative control: btb_flush_i tied off (expect FAILED)"
++sed 's/\.btb_flush_i       (exu_fencei), \/\/ FORMAL4: D-02\/OI-13 flush tied to FENCE.I retire/.btb_flush_i       (1'"'"'b0), \/\/ NEGATIVE CONTROL/' "$WORK/harness/fv_exu.sv" > "$WORK/harness/fv_exu_noflush.sv"
++build fv_exu_noflush.sv noflush.smt2
++if [ ! -s "$WORK/noflush.smt2" ]; then echo "mut.build FAILED"; else
++  timeout "$NEG_TIMEOUT" yosys-smtbmc -s z3 -t "$NEG_DEPTH" "$WORK/noflush.smt2" > "$OUT/noflush.bmc.log" 2>&1; rc=$?
++  if grep -q 'Status: FAILED' "$OUT/noflush.bmc.log"; then echo "mut.flush_tied_off CAUGHT $(grep -m1 'Assert failed' "$OUT/noflush.bmc.log" | sed 's/^##[[:space:]]*//')"; else echo "mut.flush_tied_off MISSED rc=$rc log=$OUT/noflush.bmc.log"; fi
++fi
+diff --git a/scr1/bpd_docs/formal/formal4/run_fv016_variantB.sh b/scr1/bpd_docs/formal/formal4/run_fv016_variantB.sh
+new file mode 100755
+index 0000000..801f630
+--- /dev/null
++++ b/scr1/bpd_docs/formal/formal4/run_fv016_variantB.sh
+@@ -0,0 +1,114 @@
++#!/usr/bin/env bash
++# FORMAL4: FV-016 variant-B (EXU target compare) SHADOW-MONITOR proof.
++# Does NOT change RTL: a copy of fv_exu.sv gets a monitor block that defines
++# the proposed comparator on the real RTL signals (BTB hit/target at the EXU
++# PC vs the resolved target) and proves its contract at bounded depth:
++#   - no mismatch  -> variant B == baseline mispredict/redirect (no regression)
++#   - mismatch     -> variant B raises mispredict + redirect; baseline misses
++#                     it (direct jump) or is direction-only (branch)
++#   - coherent hit / non-direct transfers -> no false mismatch
++# Also runs the existing covers (mismatch witness reachable).
++# Usage: ./run_fv016_variantB.sh  (env DEPTH=4 COV_DEPTH=5 TIMEOUT=180)
++set -u
++export PATH="$HOME/.local/bin:$PATH"
++FORMAL="$(cd "$(dirname "$0")/.." && pwd)"
++REPO="$(cd "$FORMAL/../../.." && pwd)"
++RTL="$REPO/scr1/src"
++DEPTH="${DEPTH:-4}"; COV_DEPTH="${COV_DEPTH:-5}"; TIMEOUT="${TIMEOUT:-180}"
++WITH_COV="${WITH_COV:-1}"
++OUT="${OUT:-/tmp/formal4_variantB}"; mkdir -p "$OUT"
++WORK="$(mktemp -d /tmp/formal4_variantB_work.XXXXXX)"; trap 'rm -rf "$WORK"' EXIT
++mkdir -p "$WORK/inc" "$WORK/rtl" "$WORK/harness"
++cp "$RTL"/includes/* "$WORK/inc/"
++cp "$RTL/core/pipeline/scr1_pipe_exu.sv"  "$WORK/rtl/exu.sv"
++cp "$RTL/core/pipeline/scr1_pipe_idu.sv"  "$WORK/rtl/idu.sv"
++cp "$RTL/core/pipeline/scr1_pipe_ialu.sv" "$WORK/rtl/ialu.sv"
++cp "$RTL/core/pipeline/scr1_pipe_lsu.sv"  "$WORK/rtl/lsu.sv"
++cp "$FORMAL/fv_exu.sv" "$WORK/harness/fv_exu.sv"
++python3 - "$WORK/harness/fv_exu.sv" <<'PY'
++import sys
++p = sys.argv[1]; s = open(p).read()
++block = r'''
++    // ------------------------------------------------------------------
++    // FORMAL4: variant-B (EXU target compare) SHADOW MONITOR — SPEC ONLY.
++    // The baseline EXU carries no BTB target; this monitor defines the
++    // proposed comparator on the real RTL signals (BTB hit/target at the EXU
++    // PC and the resolved target) and proves its contract.  NOT an RTL change.
++    // ------------------------------------------------------------------
++    wire varB_target_mismatch  = direct_taken_vd && btb_hit && (btb_target != jb_new_pc_ref);
++    wire varB_mispredict       = probe_bp_mispredict | varB_target_mismatch;
++    wire varB_redirect_mispred = probe_queue_vd && varB_mispredict;
++
++    always @(posedge clk) begin
++        if (past_valid && rst_n) begin
++            // (1) no mismatch -> variant B is bit-identical to baseline
++            if (!varB_target_mismatch) begin
++                assert (varB_mispredict == probe_bp_mispredict);
++                assert (varB_redirect_mispred == redirect_mispred);
++            end
++            // (2) mismatch on a direct taken transfer -> variant B raises a
++            //     mispredict; baseline does not (direct jump) or only on
++            //     direction (branch).  The redirect target is the resolved
++            //     target jb_new_pc_ref (taken transfer).
++            if (varB_target_mismatch) begin
++                assert (varB_mispredict);
++                assert (varB_redirect_mispred);
++                if (is_direct_jump) begin
++                    assert (!probe_bp_mispredict);
++                    assert (!redirect_mispred);
++                end else begin
++                    assert (probe_bp_mispredict == !probe_exu_bp_predicted_taken);
++                end
++                assert (jb_new_pc_ref == direct_target_ref);
++            end
++            // (3) coherent BTB hit (target == resolved) or no hit: no mismatch
++            if (direct_taken_vd && btb_hit && (btb_target == jb_new_pc_ref))
++                assert (!varB_target_mismatch);
++            if (!direct_taken_vd)
++                assert (!varB_target_mismatch);
++            // (4) non-direct transfers are unaffected by the comparator
++            if (probe_queue_vd && !(is_direct_jump || q_branch))
++                assert (!varB_target_mismatch);
++        end
++    end
++
++    always @(posedge clk) begin
++        if (past_valid && rst_n) begin
++            cover (varB_target_mismatch);
++            cover (varB_target_mismatch && is_direct_jump);
++            cover (varB_target_mismatch && q_branch);
++            cover (varB_target_mismatch && !probe_bp_mispredict);
++            cover (varB_target_mismatch && probe_exu_rdy);
++            cover (direct_taken_vd && btb_hit && (btb_target == jb_new_pc_ref));
++        end
++    end
++'''
++idx = s.rfind("endmodule")
++assert idx != -1
++s = s[:idx] + block + "\n" + s[idx:]
++open(p, "w").write(s)
++PY
++python3 "$FORMAL/rtl_prepare.py" search_ms1 "$WORK/inc/scr1_search_ms1.svh" "$WORK/inc/scr1_search_ms1.svh.new"
++mv "$WORK/inc/scr1_search_ms1.svh.new" "$WORK/inc/scr1_search_ms1.svh"
++python3 "$FORMAL/rtl_prepare.py" btb  "$RTL/core/pipeline/scr1_pipe_btb.sv"  "$WORK/rtl/btb.sv"
++python3 "$FORMAL/rtl_prepare.py" ibtb "$RTL/core/pipeline/scr1_pipe_ibtb.sv" "$WORK/rtl/ibtb.sv"
++eval "$(sed -n '/^PROBES=(/,/^)/p' "$FORMAL/run_exu_formal.sh")"
++CONNECT=""; for p in "${PROBES[@]}"; do CONNECT="$CONNECT; connect -nomap -set ${p%%=*} ${p##*=}"; done
++COV_EXPECT=$(grep -cE '^[[:space:]]*cover \(' "$WORK/harness/fv_exu.sv")
++echo "== build variant-B shadow monitor (EXU small config BTB8/IBTB8; BHT idx 10)"
++t0=$(date +%s%3N)
++( cd "$WORK" && yosys -p "read_verilog -formal -sv -DSCR1_CFG_RV32IMC_MAX -Iinc rtl/idu.sv rtl/ialu.sv rtl/lsu.sv rtl/exu.sv rtl/btb.sv rtl/ibtb.sv harness/fv_exu.sv; hierarchy -top fv_exu; proc; flatten$CONNECT; prep -top fv_exu; async2sync; dffunmap; write_smt2 -wires varB.smt2" > "$OUT/build.log" 2>&1 )
++brc=$?; t1=$(date +%s%3N)
++if [ ! -s "$WORK/varB.smt2" ]; then echo "BUILD FAILED rc=$brc"; tail -30 "$OUT/build.log"; exit 4; fi
++echo "build rc=$brc wall_ms=$((t1-t0)) size=$(stat -c%s "$WORK/varB.smt2") covers_expected=$COV_EXPECT"
++t0=$(date +%s%3N); timeout "$TIMEOUT" yosys-smtbmc -s z3 -t "$DEPTH" "$WORK/varB.smt2" > "$OUT/varB.bmc.log" 2>&1; rc=$?; t1=$(date +%s%3N)
++st=INCOMPLETE; grep -q 'Status: PASSED' "$OUT/varB.bmc.log" && st=PASSED; grep -q 'Status: FAILED' "$OUT/varB.bmc.log" && st=FAILED; [ "$rc" = 124 ] && st=TIMEOUT
++echo "varB.BMC depth=$DEPTH status=$st rc=$rc wall_ms=$((t1-t0)) log=$OUT/varB.bmc.log"
++if [ "$st" != PASSED ]; then grep -m10 -E 'Assert failed|Status|ERROR' "$OUT/varB.bmc.log" || tail -10 "$OUT/varB.bmc.log"; fi
++if [ "$WITH_COV" = 1 ]; then
++  t0=$(date +%s%3N); timeout "$TIMEOUT" yosys-smtbmc -s z3 -c -t "$COV_DEPTH" "$WORK/varB.smt2" > "$OUT/varB.cov.log" 2>&1; rc=$?; t1=$(date +%s%3N)
++  hits=$(grep -c 'Reached cover statement' "$OUT/varB.cov.log" || true)
++  if grep -q 'Status: PASSED' "$OUT/varB.cov.log" && [ "$hits" = "$COV_EXPECT" ]; then echo "varB.COV HIT $hits/$COV_EXPECT depth=$COV_DEPTH wall_ms=$((t1-t0))"; else echo "varB.COV FAIL/INCOMPLETE hits=$hits/$COV_EXPECT rc=$rc wall_ms=$((t1-t0)) log=$OUT/varB.cov.log"; fi
++else
++  echo "varB.COV skipped (WITH_COV=0)"
++fi
+diff --git a/scr1/bpd_docs/formal/formal4/run_ifu_fencei_flush.sh b/scr1/bpd_docs/formal/formal4/run_ifu_fencei_flush.sh
+new file mode 100755
+index 0000000..0bf3fd3
+--- /dev/null
++++ b/scr1/bpd_docs/formal/formal4/run_ifu_fencei_flush.sh
+@@ -0,0 +1,99 @@
++#!/usr/bin/env bash
++# FORMAL4: IFU-level proof of the D-02/OI-13 fix-A wiring:
++#   exu2ifu_fencei_i (free input) -> scr1_pipe_ifu.i_btb.btb_flush_i
++# Proves (bounded BMC) that after a FENCE.I pulse the BTB valid vector is empty
++# at the IFU level.  Only temp harness/RTL copies are edited; committed RTL is
++# untouched.  Negative control: IFU copy with i_btb.btb_flush_i tied to 0 must
++# FAIL the new assertion.  Small config (BHT16/BTB8/IBTB8/RAS4), target config.
++# Usage: ./run_ifu_fencei_flush.sh (env DEPTH=6 COV_DEPTH=8 TIMEOUT=180)
++set -u
++export PATH="$HOME/.local/bin:$PATH"
++FORMAL="$(cd "$(dirname "$0")/.." && pwd)"
++REPO="$(cd "$FORMAL/../../.." && pwd)"
++RTL="$REPO/scr1/src"
++DEPTH="${DEPTH:-6}"; COV_DEPTH="${COV_DEPTH:-8}"; TIMEOUT="${TIMEOUT:-180}"
++WITH_COV="${WITH_COV:-1}"
++OUT="${OUT:-/tmp/formal4_ifuflush}"; mkdir -p "$OUT"
++WORK="$(mktemp -d /tmp/formal4_ifuflush_work.XXXXXX)"; trap 'rm -rf "$WORK"' EXIT
++mkdir -p "$WORK/inc" "$WORK/inc_ifu" "$WORK/rtl" "$WORK/harness"
++cp "$RTL"/includes/* "$WORK/inc/"
++cp "$RTL"/includes/* "$WORK/inc_ifu/"
++cp "$FORMAL/fv_ifu.sv" "$WORK/harness/fv_ifu.sv"
++cp "$RTL/core/pipeline/scr1_pipe_bht.sv"   "$WORK/rtl/bht.sv"
++cp "$RTL/core/pipeline/scr1_pipe_bpred.sv" "$WORK/rtl/bpred.sv"
++python3 "$FORMAL/rtl_prepare.py" btb  "$RTL/core/pipeline/scr1_pipe_btb.sv"  "$WORK/rtl/btb.sv"
++python3 "$FORMAL/rtl_prepare.py" ibtb "$RTL/core/pipeline/scr1_pipe_ibtb.sv" "$WORK/rtl/ibtb.sv"
++python3 "$FORMAL/rtl_prepare.py" ras  "$RTL/core/pipeline/scr1_pipe_ras.sv"  "$WORK/rtl/ras.sv"
++python3 "$FORMAL/rtl_prepare.py" ifu  "$RTL/core/pipeline/scr1_pipe_ifu.sv"  "$WORK/rtl/ifu.sv"
++python3 "$FORMAL/rtl_prepare.py" ifu_inc "$WORK/inc/scr1_arch_description.svh" "$WORK/inc_ifu/scr1_arch_description.svh"
++python3 - "$WORK/harness/fv_ifu.sv" <<'PY'
++import sys
++p = sys.argv[1]; s = open(p).read()
++reps = [
++ (".exu2ifu_fencei_i             (1'b0),   // D-02/OI-13: flush path is SMC-tested, not in this integration proof",
++  ".exu2ifu_fencei_i             (exu2ifu_fencei_i), // FORMAL4: D-02/OI-13 flush path enabled (free input)"),
++ ("    logic                  prev_rst_n;",
++  "    logic                  prev_rst_n;\n    logic                  prev_fencei;   // FORMAL4: D-02 flush history\n    logic [7:0]            probe_btb_valid_q; // FORMAL4: i_btb.valid_q (BTB8 small config)"),
++ ("        prev_rst_n                    <= rst_n;",
++  "        prev_rst_n                    <= rst_n;\n        prev_fencei                   <= exu2ifu_fencei_i;"),
++]
++for old, new in reps:
++    assert s.count(old) == 1, old[:50]
++    s = s.replace(old, new)
++block = r'''
++    // FORMAL4: D-02/OI-13 fix-A wiring at the IFU level.  exu2ifu_fencei_i is a
++    // free input; the IFU connects it to i_btb.btb_flush_i.  After a FENCE.I
++    // pulse the BTB valid vector must be empty (no stale target can hit).
++    always @(posedge clk) begin
++        if (past_valid && rst_n && prev_rst_n && prev_fencei) begin
++            assert (probe_btb_valid_q == 8'd0);
++        end
++    end
++
++    always @(posedge clk) begin
++        if (past_valid && rst_n) begin
++            cover (exu2ifu_fencei_i && (probe_btb_valid_q != 8'd0));
++            cover (prev_fencei && (probe_btb_valid_q == 8'd0));
++        end
++    end
++'''
++idx = s.rfind("endmodule")
++assert idx != -1
++s = s[:idx] + block + "\n" + s[idx:]
++open(p, "w").write(s)
++PY
++eval "$(sed -n '/^PROBES=(/,/^)/p' "$FORMAL/run_integration.sh")"
++PROBES+=("probe_btb_valid_q=dut.i_btb.valid_q")
++CONNECT=""; for p in "${PROBES[@]}"; do CONNECT="$CONNECT; connect -set ${p%%=*} ${p##*=}"; done
++COV_EXPECT=$(grep -cE '^[[:space:]]*cover \(' "$WORK/harness/fv_ifu.sv")
++build() { # $1 ifu rtl basename, $2 out smt2
++  ( cd "$WORK" && yosys -p "read_verilog -formal -sv -DSCR1_CFG_RV32IMC_MAX -Iinc_ifu rtl/bht.sv rtl/btb.sv rtl/ibtb.sv rtl/ras.sv rtl/bpred.sv rtl/$1 harness/fv_ifu.sv; hierarchy -top fv_ifu; proc; flatten$CONNECT; prep -top fv_ifu; async2sync; dffunmap; write_smt2 -wires $2" > "$OUT/$2.build.log" 2>&1 )
++}
++echo "== build IFU harness with exu2ifu_fencei_i free (BHT16/BTB8/IBTB8/RAS4; target config)"
++t0=$(date +%s%3N); build ifu.sv ifuflush.smt2; brc=$?; t1=$(date +%s%3N)
++if [ ! -s "$WORK/ifuflush.smt2" ]; then echo "BUILD FAILED rc=$brc"; tail -30 "$OUT/ifuflush.smt2.build.log"; exit 4; fi
++echo "build rc=$brc wall_ms=$((t1-t0)) size=$(stat -c%s "$WORK/ifuflush.smt2") covers_expected=$COV_EXPECT"
++echo "config check: instr_bypass_hits=$(grep -c instr_bypass "$WORK/ifuflush.smt2" || true) clkctrl_hits=$(grep -c ifu2pipe_imem_txns_pnd_o "$WORK/ifuflush.smt2" || true)"
++t0=$(date +%s%3N); timeout "$TIMEOUT" yosys-smtbmc -s z3 -t "$DEPTH" "$WORK/ifuflush.smt2" > "$OUT/ifuflush.bmc.log" 2>&1; rc=$?; t1=$(date +%s%3N)
++st=INCOMPLETE; grep -q 'Status: PASSED' "$OUT/ifuflush.bmc.log" && st=PASSED; grep -q 'Status: FAILED' "$OUT/ifuflush.bmc.log" && st=FAILED; [ "$rc" = 124 ] && st=TIMEOUT
++echo "ifuflush.BMC depth=$DEPTH status=$st rc=$rc wall_ms=$((t1-t0)) log=$OUT/ifuflush.bmc.log"
++if [ "$st" != PASSED ]; then grep -m10 -E 'Assert failed|Status|ERROR' "$OUT/ifuflush.bmc.log" || tail -10 "$OUT/ifuflush.bmc.log"; fi
++if [ "$WITH_COV" = 1 ]; then
++  t0=$(date +%s%3N); timeout "$TIMEOUT" yosys-smtbmc -s z3 -c -t "$COV_DEPTH" "$WORK/ifuflush.smt2" > "$OUT/ifuflush.cov.log" 2>&1; rc=$?; t1=$(date +%s%3N)
++  hits=$(grep -c 'Reached cover statement' "$OUT/ifuflush.cov.log" || true)
++  if grep -q 'Status: PASSED' "$OUT/ifuflush.cov.log" && [ "$hits" = "$COV_EXPECT" ]; then echo "ifuflush.COV HIT $hits/$COV_EXPECT depth=$COV_DEPTH wall_ms=$((t1-t0))"; else echo "ifuflush.COV FAIL/INCOMPLETE hits=$hits/$COV_EXPECT rc=$rc wall_ms=$((t1-t0)) log=$OUT/ifuflush.cov.log"; fi
++else echo "ifuflush.COV skipped"; fi
++echo "== negative control: i_btb.btb_flush_i tied to 0 (expect FAILED)"
++python3 - "$WORK/rtl/ifu.sv" "$WORK/rtl/ifu_noflush.sv" <<'PY'
++import sys
++s = open(sys.argv[1]).read()
++old = ".btb_flush_i      (exu2ifu_fencei_i             ),  // D-02/OI-13: FENCE.I invalidates all entries"
++new = ".btb_flush_i      (1'b0),  // NEGATIVE CONTROL: flush disconnected"
++assert s.count(old) == 1
++open(sys.argv[2], "w").write(s.replace(old, new))
++PY
++build ifu_noflush.sv noflush.smt2
++if [ ! -s "$WORK/noflush.smt2" ]; then echo "mut.build FAILED"; else
++  timeout 120 yosys-smtbmc -s z3 -t "$DEPTH" "$WORK/noflush.smt2" > "$OUT/noflush.bmc.log" 2>&1; rc=$?
++  if grep -q 'Status: FAILED' "$OUT/noflush.bmc.log"; then echo "mut.ifu_flush_disconnected CAUGHT $(grep -m1 'Assert failed' "$OUT/noflush.bmc.log" | sed 's/^##[[:space:]]*//')"; else echo "mut.ifu_flush_disconnected MISSED rc=$rc log=$OUT/noflush.bmc.log"; fi
++fi

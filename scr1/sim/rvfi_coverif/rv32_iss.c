@@ -97,13 +97,55 @@ uint32_t rv32_rvc_expand(uint16_t c){
 }
 
 void rv32_set_full_traps(rv32_iss_t *s, int enable){ s->full_traps = enable ? 1 : 0; }
-void rv32_set_irq(rv32_iss_t *s, uint32_t pending){ s->irq_pending = pending & 0x888u; }
+void rv32_set_irq(rv32_iss_t *s, uint32_t pending){ s->irq_pending = pending & 0x88u; }
+void rv32_set_time(rv32_iss_t *s, uint64_t mtime){ s->mtime = mtime; }
 
-/* IRQ lines visible in mip/IRQ entry. In SCR1 baseline builds SCR1_IPIC_EN is set: the
- * external line reaches mip.MEIP through the IPIC (line 0 pending & enabled). */
+/* ---- IPIC model (SCR1_IPIC_EN builds; mirrors scr1/src/core/pipeline/scr1_ipic.sv) ----
+ * 16 lines -> level/edge detection -> IPR -> (IPR & IER) priority request -> MEIP.
+ * The RTL synchronizer (2 flops) and the per-cycle edge sample are collapsed: the model
+ * is timing-free, so a line change is sampled when rv32_set_irq_lines() is next called.
+ * Tests that change a line wait long enough for the RTL synchronizer before reading. */
+static uint32_t ipic_lowest(uint32_t v){
+    uint32_t i = 0;
+    while (i < 16u && !((v >> i) & 1u)) i++;
+    return i;
+}
+static uint32_t ipic_req(const rv32_iss_t *s){
+    return (s->ipic_ipr & s->ipic_ier) & 0xFFFFu;
+}
+static uint32_t ipic_m_req(const rv32_iss_t *s){
+    uint32_t req = ipic_req(s);
+    if (!req) return 0u;
+    uint32_t idx = ipic_lowest(req);
+    if (s->ipic_cisv >= 16u) return 1u;
+    return idx < (s->ipic_cisv & 15u);
+}
+static void ipic_refresh(rv32_iss_t *s, uint32_t clr_req){
+    uint32_t lines = s->ipic_lines & 0xFFFFu;
+    uint32_t lvl   = (lines ^ (s->ipic_iinvr & 0xFFFFu)) & 0xFFFFu;
+    uint32_t edge  = ((s->ipic_lines_prev ^ lines) & lvl) & 0xFFFFu;
+    uint32_t next  = s->ipic_ipr & 0xFFFFu;
+    for (uint32_t i = 0; i < 16u; i++) {
+        uint32_t b = 1u << i;
+        uint32_t clear = (clr_req & b) && (!(lvl & b) || (s->ipic_imr & b));
+        if (clear) next &= ~b;
+        else if (!(s->ipic_imr & b)) {
+            if (lvl & b) next |= b; else next &= ~b;
+        } else if (edge & b) next |= b;
+    }
+    s->ipic_ipr = next;
+    s->ipic_lines_prev = lines;
+}
+void rv32_set_irq_lines(rv32_iss_t *s, uint32_t lines){
+    s->ipic_lines = lines & 0xFFFFu;
+    ipic_refresh(s, 0u);
+}
+
+/* IRQ lines visible in mip/IRQ entry. SCR1 baseline builds have SCR1_IPIC_EN, so the
+ * external line reaches mip.MEIP through the IPIC output (IPR & IER, priority/service). */
 static uint32_t irq_effective(const rv32_iss_t *s){
-    uint32_t p = s->irq_pending & 0x888u;
-    if (!(s->ipic_ier & 1u)) p &= ~(1u << 11);
+    uint32_t p = s->irq_pending & 0x88u;
+    if (ipic_m_req(s)) p |= (1u << 11);
     return p;
 }
 
@@ -126,19 +168,23 @@ static int csr_read_val(rv32_iss_t *s, uint32_t csr, uint32_t *val, int *timing)
         case 0x341: v=s->csr_mepc & ~1u; break;
         case 0x342: v=s->csr_mcause & 0x8000000Fu; break;
         case 0x343: v=s->csr_mtval; break;
-        case 0x344: v=irq_effective(s); break;   /* mip: pending IRQ lines (IPIC-gated ext) */
+        case 0x344: v=irq_effective(s); break;   /* mip: pending IRQ lines (IPIC-driven MEIP) */
         case 0x7E0: v=s->csr_mcounten & 0x5u; break;
-        /* IPIC (0xBF0..0xBF7): minimal model needed for the external-IRQ directed test */
-        case 0xBF0: v=0x10u; break;                       /* CISV: void vector */
-        case 0xBF1: v=0u; break;                          /* CICSR: no vector in service */
-        case 0xBF2: v=((s->irq_pending>>11)&1u) & ~s->ipic_imr; break; /* IPR: line 0 level */
-        case 0xBF3: v=0u; break;                          /* ISVR */
+        /* IPIC (0xBF0..0xBF7): full 16-line model (see rv32_set_irq_lines) */
+        case 0xBF0: v=(s->ipic_cisv < 16u) ? s->ipic_cisv : 0x10u; break; /* CISV */
+        case 0xBF1: { /* CICSR: {IE, IP} of the interrupt currently in service */
+            uint32_t i=s->ipic_cisv;
+            v=(i<16u) ? ((((s->ipic_ipr>>i)&1u)) | (((s->ipic_ier>>i)&1u)<<1)) : 0u;
+            break; }
+        case 0xBF2: v=s->ipic_ipr & 0xFFFFu; break;       /* IPR */
+        case 0xBF3: v=s->ipic_isvr & 0xFFFFu; break;      /* ISVR */
         case 0xBF4: case 0xBF5: v=0u; break;              /* EOI / SOI */
         case 0xBF6: v=s->ipic_idxr & 0xFu; break;         /* IDX */
         case 0xBF7: { uint32_t i=s->ipic_idxr&0xFu;
-            v=((((s->irq_pending>>11)&1u) & ~(s->ipic_imr>>i)) << 0)
+            v=(((s->ipic_ipr>>i)&1u)<<0)
              |(((s->ipic_ier>>i)&1u)<<1) | (((s->ipic_imr>>i)&1u)<<2)
-             |(((s->ipic_iinvr>>i)&1u)<<3) | (3u<<8) | (i<<12); break; } /* ICSR */
+             |(((s->ipic_iinvr>>i)&1u)<<3) | (((s->ipic_isvr>>i)&1u)<<4)
+             | (3u<<8) | (i<<12); break; } /* ICSR */
         default:
             if(csr>=0xC00 && csr<=0xC1F){ is_cnt=1; is_hi=0; }             /* user HPM counters */
             else if(csr>=0xC80 && csr<=0xC9F){ is_cnt=1; is_hi=1; }
@@ -151,11 +197,16 @@ static int csr_read_val(rv32_iss_t *s, uint32_t csr, uint32_t *val, int *timing)
     if(ok && is_cnt){
         uint32_t supplied=0;
         int have=0;
-        tm = rv32_is_timing_csr(csr);
-        if(tm && s->env.timing_csr && s->env.timing_csr(s->env.ctx, csr, s->order, &supplied)) have=1;
-        if(have) v=supplied;
-        else if(idx==2) v = is_hi ? (uint32_t)(s->order>>32) : (uint32_t)s->order; /* minstret/instret */
-        else v=0;   /* mcycle/time are cycle-dependent; supplied via env.timing_csr when needed */
+        if(idx==1){   /* time/timeh: the value of the machine timer (soc2csr_mtimer_val_i) */
+            v = is_hi ? (uint32_t)(s->mtime>>32) : (uint32_t)s->mtime;
+            tm = 0;
+        } else {
+            tm = rv32_is_timing_csr(csr);
+            if(tm && s->env.timing_csr && s->env.timing_csr(s->env.ctx, csr, s->order, &supplied)) have=1;
+            if(have) v=supplied;
+            else if(idx==2) v = is_hi ? (uint32_t)(s->order>>32) : (uint32_t)s->order; /* minstret/instret */
+            else v=0;   /* mcycle/cycle are cycle-dependent; supplied via env.timing_csr when needed */
+        }
     }
     *val=v; if(timing) *timing=tm;
     return ok;
@@ -174,13 +225,40 @@ static int csr_write_val(rv32_iss_t *s, uint32_t csr, uint32_t w){
         case 0x343: s->csr_mtval=w; return 1;
         case 0x344: return 1;   /* mip is derived from IRQ lines: write ignored, no exception */
         case 0x7E0: s->csr_mcounten=w & 0x5u; return 1;
-        /* IPIC writes: only IER/IMR/IINV for the indexed line are needed by the tests */
-        case 0xBF1: case 0xBF2: case 0xBF4: case 0xBF5: return 1;
+        /* IPIC writes (all 8 registers are legal; CISV/ISVR are read-only/ignored) */
+        case 0xBF0: return 1;                             /* CISV: RO */
+        case 0xBF1: { /* CICSR: set IE of the in-service vector, optional IP clear */
+            uint32_t i=s->ipic_cisv, clr=0;
+            if(i<16u){
+                uint32_t b=1u<<i;
+                if(w&2u) s->ipic_ier|=b; else s->ipic_ier&=~b;
+                if(w&1u) clr=b;
+                ipic_refresh(s, clr);
+            }
+            return 1; }
+        case 0xBF2: ipic_refresh(s, w & 0xFFFFu); return 1; /* IPR: write-1-to-clear */
+        case 0xBF3: return 1;                             /* ISVR: RO */
+        case 0xBF4: { /* EOI: end current in-service interrupt, advance CISV to next ISVR */
+            uint32_t i=s->ipic_cisv;
+            if(i<16u){
+                s->ipic_isvr &= ~(1u<<i);
+                s->ipic_cisv = s->ipic_isvr ? ipic_lowest(s->ipic_isvr) : 16u;
+            }
+            return 1; }
+        case 0xBF5: { /* SOI: start lowest pending+enabled if request is active */
+            uint32_t req=ipic_req(s);
+            if(req){
+                uint32_t idx=ipic_lowest(req), mreq=ipic_m_req(s);
+                if(mreq){ s->ipic_isvr |= (1u<<idx); s->ipic_cisv=idx; }
+                ipic_refresh(s, 1u<<idx);
+            }
+            return 1; }
         case 0xBF6: s->ipic_idxr=w & 0xFu; return 1;
         case 0xBF7: { uint32_t i=s->ipic_idxr&0xFu, b=1u<<i;
             if(w&2u) s->ipic_ier|=b; else s->ipic_ier&=~b;
             if(w&4u) s->ipic_imr|=b; else s->ipic_imr&=~b;
             if(w&8u) s->ipic_iinvr|=b; else s->ipic_iinvr&=~b;
+            ipic_refresh(s, (w&1u) ? b : 0u);
             return 1; }
         default:
             if(csr>=0xB00 && csr<=0xB1F) return (csr&0x1fu)==1 ? 0 : 1; /* mcycle/minstret writable */
@@ -199,7 +277,10 @@ void rv32_reset(rv32_iss_t *s, const rv32_env_t *env, uint32_t reset_pc){
     s->csr_mie=0; s->csr_mscratch=0; s->csr_mepc=0;
     s->csr_mcause=0; s->csr_mtval=0; s->csr_mcounten=5; /* CY=1, IR=1 */
     s->irq_pending=0;
-    s->ipic_idxr=0; s->ipic_ier=0; s->ipic_imr=0; s->ipic_iinvr=0;
+    s->mtime=0;
+    s->ipic_lines=0; s->ipic_lines_prev=0;
+    s->ipic_ipr=0; s->ipic_ier=0; s->ipic_imr=0; s->ipic_iinvr=0;
+    s->ipic_idxr=0; s->ipic_isvr=0; s->ipic_cisv=16u;
 }
 
 void rv32_step(rv32_iss_t *s, rv32_retire_t *r){

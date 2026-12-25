@@ -161,8 +161,11 @@ SPECIALS=(
   "bpu_late_trained=bpu_fencei:LATE_RESET_AT_END"
   "bpu_late_steered=bpu_safe:LATE_RESET_AT_END"
   "bpu_overlap_rvi_imemwait0=bpu_overlap_rvi:IMEM_STALL=00000000"
+  "bpu_ras_early_trained_mid=bpu_ras_early_trained:MID_RESET_AT_CYCLE=11,MID_RESET_LEN=4"
+  "bpu_irq_reset_pending_mid=bpu_irq_reset_pending:MID_RESET_AT_CYCLE=700,MID_RESET_LEN=4"
+  "bpu_irq_reset_pending_late=bpu_irq_reset_pending:LATE_RESET_AT_END"
 )
-PLAIN_ALSO=" bpu_safe bpu_ras bpu_reset_trained bpu_reset_steered bpu_fencei bpu_overlap_rvi "
+PLAIN_ALSO=" bpu_safe bpu_ras bpu_reset_trained bpu_reset_steered bpu_fencei bpu_overlap_rvi bpu_ras_early_trained bpu_irq_reset_pending "
 BENCH_RUNS=(
   "wl_loops=p01_loops:BPU_WORKLOAD=loops,BPU_BASE_CYCLES=44250,TEST_TIMEOUT_NS=900000"
   "wl_pattern=p02_pattern:BPU_WORKLOAD=pattern,BPU_BASE_CYCLES=32480,TEST_TIMEOUT_NS=900000"
