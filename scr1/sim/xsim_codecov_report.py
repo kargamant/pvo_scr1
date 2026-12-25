@@ -426,8 +426,8 @@ def main():
         errors.append("%d file(s) could not be mapped to src/ or tb/ under %s (UNMAPPED); "
                       "check that the snapshot/cc_dir matches this build (rebuild without --no-build)"
                       % (summary["UNMAPPED"]["files"], scr1))
-    if rows and summary["ALL"]["stmt_total"] == 0 and summary["ALL"]["branch_total"] == 0:
-        errors.append("all parsed coverage counts are zero (%d files); report is unusable" % len(rows))
+    if (not rows) or (summary["ALL"]["stmt_total"] == 0 and summary["ALL"]["branch_total"] == 0):
+        errors.append("all parsed coverage counts are zero or no files parsed (%d files); report is unusable" % len(rows))
     if errors:
         for e in errors:
             print("xsim_codecov_report: ERROR: %s" % e, file=sys.stderr)

@@ -432,10 +432,10 @@ fully toggled by the SMC tests. These reset/tied points are unchanged in both th
      interim tool is **xsim 2023.2** (`xelab --cc_type sbct` + `xcrg`, statement/
      branch/condition/toggle only); **xsim flow implemented and run 2026-12-25** (`proposals/XSIM_COV.md`: default 77/77, `-a` 78/78; SCOPE 94.36/91.86/93.33/6.35%; FSM/MC-DC not measured).
 3. **To close M6 code coverage** (recommended, in order):
-   * implement/run the interim **xsim 2023.2** code-coverage flow (`xelab --cc_type
-     sbct` + `xcrg`) on the 62-test core suite and record its statement/branch/
-     condition/toggle numbers; keep FSM/MC-DC explicitly deferred until a supporting
-     tool is available (not a waiver);
+   * interim **xsim 2023.2** code-coverage flow (`xelab --cc_type sbct` + `xcrg`) is
+     implemented and was run 2026-12-25 on the 62-test core suite (default 77/77, `-a`
+     78/78; SCOPE 94.36/91.86/93.33/6.35%; `proposals/XSIM_COV.md`); keep FSM/MC-DC
+     explicitly deferred until a supporting tool is available (not a waiver);
    * add a wait-state coverage run (`IMEM_PATTERN`/`DMEM_PATTERN` sweep, e.g.
      `55555555`/`7FFFFFFF`) to cover the IFU discard path;
    * add/execute tests for WFI, debug program-buffer fetch, TDU triggers, illegal
