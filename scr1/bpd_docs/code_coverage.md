@@ -11,7 +11,7 @@
 > measured** (tool later, deferred, not waived); §5.3 targets not met; coverage-closing tests
 > not yet added; Verilator numbers below remain **provisional** (separate definition/flow).
 > Waiver review: [`proposals/WAIVERS_REVIEW.md`](proposals/WAIVERS_REVIEW.md) (138: 118 keep /
-> 11 reclassify / 9 drop→test; recommended 129/131; **not approved**; tests T-1..T-4 pending).
+> 11 reclassify / 9 drop→test; recommended 129/131; **not approved**; T-1/T-3/T-4 implemented/validated in isolation (`WTESTS.md`; T-1 closes 2 bins; T-3/T-4 non-reachable), T-2 plan; not integrated).
 
 
 > **Fixed-RTL baseline `f9eeb05` (current, 2026-12-24):** the baseline is now the **fixed RTL**

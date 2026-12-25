@@ -1297,7 +1297,7 @@ ISA 56/56, dmem/imem 372/372, X 69/69, core 77/77, B10 verified, TP-064 verified
 C31/OI-03 follow-up; RAS check completed 2026-12-25; formal 4-state); **M4 OPEN** (bounded/small-config PASSED;
 owner требует сильнее: default sizes, FV-016 limitation, 4-state); **M5 MET (in-scope)** (fixed
 RTL −20.67% / −24.60%); **M6 PARTIAL** (matrix 52/52, CG-09 31/34, codecov 118/118 provisional;
-targets §5.3 не met; xsim interim flow implemented/run 2026-12-25 (77/77, `-a` 78/78); FSM/MC-DC deferred; exclusions not approved (review 118/11/9 prepared; tests T-1..T-4 pending));
+targets §5.3 не met; xsim interim flow implemented/run 2026-12-25 (77/77, `-a` 78/78); FSM/MC-DC deferred; exclusions not approved (review 118/11/9 prepared; T-1/T-3/T-4 implemented/validated in isolation (`WTESTS.md`; T-1 closes 2 bins; T-3/T-4 non-reachable), T-2 plan; not integrated));
 **M7 OPEN / NOT READY FOR SIGN-OFF** (backend FPGA core-cluster measured 2026-12-25 (`proposals/BACKEND.md`); ASIC sign-off open (no PDK/OpenSTA/SAIF); final clean-tree
 regression at release commit, review and sign-off pending).
 

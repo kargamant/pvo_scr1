@@ -8,7 +8,7 @@
 | **Design (RTL) baseline** | `bpd@8b25359` + fixed-RTL commits **`7c15546`** (`1 defect early`) and **`7781aa6`** (`2 flush table`); merged into the verification branch by **`b91cee9`**. `git diff origin/bpd..HEAD -- scr1/src` is empty: RTL in `f9eeb05` **is** `bpd@7781aa6` |
 | **Approval** | Project owner, 2026-12-22: RTL fixes committed to branch `bpd`; contract changes (steerability gating / BTB flush on `fence.i`) approved |
 | **Logs** | `/tmp/fixint_logs/*`, `/tmp/fixint_*`, `/tmp/x4_fixint`, `/tmp/fixint_cg09`, `/tmp/fixint_cfg` — **ephemeral `/tmp` artifacts; this tracked report is the durable record**. Raw logs may disappear; key numbers are reproduced here and in [`verification_report.md`](../verification_report.md) |
-| **Status** | Clean regression **all executed gates PASS** on `f9eeb05`; D-01/OI-11 and D-02/OI-13 **Fixed / Closed (verified)**. Release is **NOT READY FOR SIGN-OFF** (M2 waiver approval, C31 follow-up, stronger formal, backend, coverage-closing tests, final clean-tree release regression and owner sign-off remain open — see §6) |
+| **Status** | Clean regression **all executed gates PASS** on `f9eeb05`; D-01/OI-11 and D-02/OI-13 **Fixed / Closed (verified)**. Release is **NOT READY FOR SIGN-OFF** (M2 waiver approval, C31 follow-up, stronger formal, backend ASIC sign-off, coverage-closing tests, final clean-tree release regression and owner sign-off remain open — see §6). **Snapshot note:** this is the clean-regression report at `f9eeb05` (2026-12-25); later 2026-12-25 work is recorded in `verification_report.md`/`owner_decisions.md`: RAS check done, interim xsim flow run (77/77, `-a` 78/78), waiver review prepared (118/11/9; not approved), C31F/WTESTS proposals validated in isolation, backend FPGA core-cluster measured (`proposals/BACKEND.md`; fixed vs pre-fix; ASIC sign-off open, no PDK/OpenSTA/SAIF; raw Vivado utilization/power reports not preserved) |
 
 > **Scope note.** This report records one clean regression run of the fixed-RTL baseline
 > (`b91cee9` + collateral `f9eeb05`) executed 2026-12-25. It is **not** a sign-off and does not
@@ -150,7 +150,7 @@ the config-matrix CFG-01 row reproduced the same fixed-RTL cycles.
   77/77, `-a` 78/78; SCOPE 94.36/91.86/93.33/6.35%**; coverage-closing tests pending;
   FSM/MC-DC deferred; waivers/exclusions not approved; **waiver review prepared
   2026-12-25: 118 keep/11 reclassify/9 drop→test, recommended 129/131**).
-  **M7 OPEN / NOT READY FOR SIGN-OFF** (backend and the above items pending, plus final
+  **M7 OPEN / NOT READY FOR SIGN-OFF** (backend ASIC sign-off pending — FPGA core-cluster measured 2026-12-25, `proposals/BACKEND.md`; and the above items pending, plus final
   clean-tree regression at the release commit).
 
 ---

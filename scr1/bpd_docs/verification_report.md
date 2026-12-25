@@ -44,7 +44,7 @@
 > детерминированность timing); **RAS flush на `fence.i`** — **проверено 2026-12-25**: архитектурной ошибки нет (stale RAS prediction исправляется EXU по `ras_hit`; `ras_miss=2`; RTL не менялся; directed test `bpu_ras_fencei` — proposal; optional blanket flush не принят; [`proposals/RAS_CHECK.md`](proposals/RAS_CHECK.md)); **формальные —
 > сильнее** (штатные размеры, снять FV-016 limitation, 4-state); **backend** (синтез/timing/
 > area/power) — **FPGA core-cluster измерен 2026-12-25 (`proposals/BACKEND.md`); ASIC sign-off открыт (нет PDK/OpenSTA/SAIF)**; **waivers** — отдельный пересмотренный/минимизированный список
-> **подготовлен** (`proposals/WAIVERS_REVIEW.md`, `WAIVERS_LIST.md`, `REMAINING_117.md`: 0 устаревших; 118 keep / 11 reclassify / 9 drop→test; рекомендация 129 (−9) или 131; **не утверждены**, текущие 138/117 остаются; тесты T-1..T-4 не запускались); **код-покрытие** — interim **xsim** (`--cc_type sbct`) **flow реализован и прогнан 2026-12-25** (default 77/77, `-a` 78/78; SCOPE 94.36/91.86/93.33/6.35% toggle bits; [`proposals/XSIM_COV.md`](proposals/XSIM_COV.md)); FSM/MC-DC не измеряются — инструмент позже (deferred, не waiver); тесты на закрытие пробелов ещё не добавлены;
+> **подготовлен** (`proposals/WAIVERS_REVIEW.md`, `WAIVERS_LIST.md`, `REMAINING_117.md`: 0 устаревших; 118 keep / 11 reclassify / 9 drop→test; рекомендация 129 (−9) или 131; **не утверждены**, текущие 138/117 остаются; T-1/T-3/T-4 реализованы/проанализированы в изоляции (`proposals/WTESTS.md`: T-1 closes 2 bins; T-3/T-4 non-reachable), T-2 — план; не интегрированы); **код-покрытие** — interim **xsim** (`--cc_type sbct`) **flow реализован и прогнан 2026-12-25** (default 77/77, `-a` 78/78; SCOPE 94.36/91.86/93.33/6.35% toggle bits; [`proposals/XSIM_COV.md`](proposals/XSIM_COV.md)); FSM/MC-DC не измеряются — инструмент позже (deferred, не waiver); тесты на закрытие пробелов ещё не добавлены;
 > TP-071/F-026 profile counters, P06/P07/P09 — out-of-scope; `bpsim` dropped (final).
 >
 > **2026-12-25 round-25 proposals (not in baseline):** C31 follow-up tests+models validated in isolation (`proposals/C31F.md`; 67/67 L2, 56/56 ISA, core 17/17; baseline remains 62/77); waiver-closure T-1 closes 2 CG-13 bins on 64-test run (709/962, 86.1011; `proposals/WTESTS.md`; if T-1 integrated waivers 138→136, +N-3 →137; T-3 kept/removed → 64/80 or 63/78); T-3/T-4 non-reachable rationales (W-33/N-3); backend FPGA measurements fixed vs pre-fix (`proposals/BACKEND.md`: LUT 13824 vs 14060, FF 7738 vs 7756, WNS +2.578 vs +1.664 ns @30 MHz, power 0.126 vs 0.128 W vectorless; FPGA core-cluster only, not ASIC).
@@ -1345,7 +1345,7 @@ Vivado xsim 2023.2 `--cc_type sbct`: default **77/77 PASS**, `-a` **78/78 PASS**
 позже, deferred, не waiver); тесты на закрытие пробелов ещё не добавлялись; Verilator 118/118 —
 отдельные provisional числа. Waiver review — [`proposals/WAIVERS_REVIEW.md`](proposals/WAIVERS_REVIEW.md)
 (138: 118 keep/11 reclassify/9 drop→test; recommended 129/131; **не утверждено**; 138/117
-остаются; tests T-1..T-4 pending).
+остаются; T-1/T-3/T-4 implemented/validated in isolation (`WTESTS.md`; T-1 closes 2 bins; T-3/T-4 non-reachable), T-2 plan; not integrated).
 
 ### 5.4 Known limitations и открытые пункты
 
