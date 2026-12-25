@@ -1336,7 +1336,7 @@ regression at release commit, review and sign-off pending).
 - [ ] C31/OI-03 follow-up (vectored `mtvec`, `mtime` model, other IPIC inputs, NMI/debug/WFI/
       late-reset with pending IRQ, deterministic timing): **OPEN** (owner 2026-12-21).
 - [x] RAS flush on `fence.i`: **checked 2026-12-25** (`proposals/RAS_CHECK.md`): архитектурной ошибки нет, stale RAS prediction исправляется EXU (`ras_miss=2`); RTL не менялся; directed test `bpu_ras_fencei` — proposal (`proposals/ras_fencei_test.patch`); optional blanket flush не принят. Не открытый пункт M3; владелец может решить добавить тест в baseline.
-- [ ] Backend (synthesis/STA/area/power): **OPEN** (owner 2026-12-21: required; not performed).
+- [ ] Backend (synthesis/STA/area/power): **FPGA core-cluster measured 2026-12-25 (proposals/BACKEND.md: fixed vs pre-fix, Vivado post-route 30 MHz); ASIC sign-off OPEN** (owner 2026-12-21: required; no PDK/OpenSTA/SAIF).
 - [ ] Final clean-tree regression on release commit, report review, docs baseline hash, owner
       sign-off: **PENDING**.
 - [x] B10/TP-063/F-026 Integrated/Verified; TP-064 Implemented/Verified (RM-01 mutation controls);
@@ -1378,7 +1378,7 @@ them; the 138 proposed / 117 remaining are not approved. D-01/D-02 were fixed, n
 | BPU-RISK-16 | Coverage tooling unavailable (no SFC/`covergroup` support or no license) | M | M | Model is tool-independent; fallback = procedural bin counters/cover properties with identical definitions and mapped tests; mapping documented in the coverage report (`A-08`, `OI-08`) |
 | BPU-RISK-17 | Wrong tree used for a regression (uncommitted changes present in a developer workspace) | M | H | Dedicated clean worktree/checkout of the baseline commit; flow records and checks the commit hash; no mixing of workspace results (`A-06`) |
 | BPU-RISK-18 | Requirements/scope changes after plan approval cause rework | M | M | Change control: plan changes through a new revision; decision log maintained; work staged to keep edits local |
-| BPU-RISK-19 | Backend (synthesis/STA/area/power) not executed | H (currently open) | H | **Owner 2026-12-21: backend required for sign-off**; must be executed on the fixed/final RTL and evidenced; functional clean regression alone is not sign-off |
+| BPU-RISK-19 | Backend: FPGA core-cluster measured 2026-12-25 (proposals/BACKEND.md); ASIC sign-off open | М / В | **Owner 2026-12-21: backend required for sign-off**; FPGA measurements done on fixed vs pre-fix RTL (durable logs), ASIC target/PDK/STA/power still required; functional clean regression alone is not sign-off |
 
 ---
 
